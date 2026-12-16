@@ -296,9 +296,10 @@ func show_main_menu() -> void:
 	var nb := _btn("New Game", func(): _start(false))
 	nb.custom_minimum_size.y = 50
 	v.add_child(nb)
-	var qb := _btn("Quit", func(): get_tree().quit())
-	qb.custom_minimum_size.y = 50
-	v.add_child(qb)
+	if not OS.has_feature("web"):
+		var qb := _btn("Quit", func(): get_tree().quit())
+		qb.custom_minimum_size.y = 50
+		v.add_child(qb)
 	var c := _lbl("WASD + mouse to move, E to interact, H for help in game", 15, Color(0.6, 0.7, 0.8))
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(c)
@@ -387,9 +388,10 @@ func _open_pause() -> void:
 	v.add_child(_btn("Help", func():
 		close_panel()
 		help_panel.visible = true))
-	v.add_child(_btn("Save & Quit", func():
-		main.save_now()
-		get_tree().quit()))
+	if not OS.has_feature("web"):
+		v.add_child(_btn("Save & Quit", func():
+			main.save_now()
+			get_tree().quit()))
 	v.add_child(_lbl("Tip: the game auto-saves every night.", 14, Color(0.7, 0.8, 0.9)))
 	_open(r[0])
 	get_tree().paused = true

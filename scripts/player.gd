@@ -41,7 +41,15 @@ func setup(p_main) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not enabled:
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	# Browsers drop the mouse lock on Esc: a click puts it back.
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if event is InputEventMouseButton and event.pressed:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseMotion and event.relative.length() > 250.0:
+		return  # ignore the jump some browsers send right after locking the mouse
+	if event is InputEventMouseMotion:
 		rotation.y -= event.relative.x * mouse_sens
 		pitch = clampf(pitch - event.relative.y * mouse_sens, -1.45, 1.45)
 		cam.rotation.x = pitch
