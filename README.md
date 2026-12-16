@@ -55,6 +55,8 @@ external art assets.
   waterfall back into the tank that churns the surface and sends bubbles plunging down; canister filters sit
   beside the stand with hoses over the rim and a spray bar pushing a current across the tank. Specks in the
   water drift with the current and get pulled into the intake. If the power goes out, the filters stop.
+  Fish react to the current: playful swimmers hang in the jet nose-first, let it sweep them away and swim back;
+  small fish get pushed around more than big ones, shy fish keep out of it, and dead fish drift with it.
 - **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish, bagged
   plants, and a store bag once they've paid.
 - **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green

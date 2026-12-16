@@ -180,6 +180,11 @@ func _pick_action() -> void:
 			target = hp
 			timer = 10.0
 			return
+	# playful swimmers love the filter current: they hold position in it, let it carry them, swim back
+	if not crawler and tank.flow_power > 0.0 and randf() < play * 0.3 + 0.05:
+		state = "current"
+		timer = randf_range(5.0, 10.0)
+		return
 	r = randf()
 	if r < play * 0.45:
 		var pl = tank.get_random_plant()
@@ -197,6 +202,8 @@ func _pick_action() -> void:
 				randf_range(-1, 1)) * L * 2.5, L)
 			return
 	target = tank.random_point(sp.zone if not crawler else "bottom", L)
+	if shy > 0.5 and tank.flow_at(target).length() > tank.flow_power * 0.35:
+		target = tank.random_point(sp.zone if not crawler else "bottom", L)
 
 func _process(delta: float) -> void:
 	t += delta
@@ -208,7 +215,18 @@ func _process(delta: float) -> void:
 		return
 	timer -= delta
 	var spd := speed * (0.35 if data.sick else 1.0) * clampf(data.health / 60.0, 0.4, 1.0)
+	var flow: Vector3 = tank.flow_at(position)
+	var riding := false
 	match state:
+		"current":
+			# hold just downstream of the outflow, nose into the current
+			var hold: Vector3 = tank.clamp_point(tank.flow_src + tank.flow_dir * (0.05 + L) +
+				Vector3(sin(phase) * 0.04, cos(phase * 1.7) * 0.02, 0), L)
+			riding = fmod(t + phase, 3.2) < 1.1      # every few seconds, relax and get swept along
+			target = position if riding else hold
+			spd *= 1.4
+			if timer <= 0.0:
+				_pick_action()
 		"wander", "sick":
 			if position.distance_to(target) < L * 0.5 or timer <= 0.0:
 				_pick_action()
@@ -278,6 +296,16 @@ func _process(delta: float) -> void:
 		desired = to.normalized() * spd * clampf(to.length() / (L * 1.5), 0.25, 1.0)
 	vel = vel.lerp(desired, clampf(delta * 2.5, 0, 1))
 	position += vel * delta
+	# the current pushes the fish: small and weak swimmers more, bottom crawlers hardly at all
+	if state not in ["hiding", "go_hide"]:
+		var drift := clampf(0.05 / L, 0.3, 1.0)
+		if crawler:
+			drift = 0.08
+		if data.sick:
+			drift *= 1.6
+		if riding:
+			drift *= 2.2
+		position += flow * drift * delta
 	if state != "hiding" and state != "go_hide":
 		position = tank.clamp_point(position, L * 0.5)
 	if crawler:
@@ -294,6 +322,8 @@ func _process(delta: float) -> void:
 
 func update_look(delta := 1.0) -> void:
 	var d := vel
+	if state == "current" and tank.flow_power > 0.0:
+		d = -tank.flow_dir + vel * 2.0      # face upstream while playing in the current
 	if d.length() < 0.004:
 		return
 	d.y *= 0.5
@@ -311,6 +341,9 @@ func _process_dead(delta: float) -> void:
 		return
 	var top: float = tank.water_h - L * 0.3
 	position.y = move_toward(position.y, top, delta * 0.03)
+	# floating bodies get pushed around by the filter current
+	position = tank.clamp_point(position + tank.flow_at(position) * 0.8 * delta, L * 0.5)
+	position.y = minf(position.y, top)
 	body_root.rotation.z = lerpf(body_root.rotation.z, PI, delta * 0.8)
 	if tail_pivot:
 		tail_pivot.rotation.y = 0.0

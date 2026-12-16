@@ -557,6 +557,11 @@ func refresh_visuals() -> void:
 const FLOW_SHADER := preload("res://shaders/water_flow.gdshader")
 const SURFACE_SHADER := preload("res://shaders/water_surface.gdshader")
 var _powered := true
+# filter current, in water-local space (same space as the fish)
+var flow_src := Vector3.ZERO
+var flow_dir := Vector3.FORWARD
+var flow_power := 0.0       # metres/second right at the outflow
+var flow_halfw := 0.0       # half-length of a spray bar (line-shaped outflow)
 
 func refresh_equipment() -> void:
 	for c in equip_root.get_children():
@@ -571,6 +576,8 @@ func refresh_equipment() -> void:
 		Mk.cyl(equip_root, 0.04, 0.04, 0.35, Color(0.15, 0.15, 0.15), Vector3(W * 0.5 - 0.05, 0.2, D * 0.5 + 0.1), 10)
 	var src := Vector2(0.5, 0.1)
 	var strength := 0.0
+	flow_power = 0.0
+	flow_halfw = 0.0
 	match int(td.filter):
 		1:
 			src = _build_sponge_filter()
@@ -583,6 +590,7 @@ func refresh_equipment() -> void:
 			strength = 0.75
 	if not _powered:
 		strength = 0.0
+		flow_power = 0.0
 	# animated water surface (ripples from the outflow + waves carried by the current)
 	var q := QuadMesh.new()
 	q.size = Vector2(W - 0.014, D - 0.014)
@@ -626,6 +634,7 @@ func _build_sponge_filter() -> Vector2:
 		b.lifetime = (tube_top - tube_bot) / 0.31
 		# water spilling out of the top of the tube, pushing a gentle current
 		_flow_specks(Vector3(x, tube_top - 0.01, z + 0.01), Vector3(-0.3, -0.1, 1), 0.07, 20, Vector3(0.01, 0.005, 0.01))
+		_set_flow(Vector3(x, tube_top - 0.01, z + 0.01), Vector3(-0.3, -0.1, 1), 0.045, 0.0)
 		var pop := _particles(Vector3(x, tube_top, z), Vector3(0, 1, 0), 0.05, 0.25, 14, 60.0, Vector3(0, -0.3, 0), 0.003,
 			Color(0.95, 0.98, 1.0, 0.7), Vector3(0.006, 0.002, 0.006))
 		pop.initial_velocity_max = 0.09
@@ -673,6 +682,7 @@ func _build_hob_filter(top: float) -> Vector2:
 			Color(0.95, 0.98, 1.0, 0.8), Vector3(0.05, 0.002, 0.01))
 		# current carried across the tank, and specks drifting into the intake
 		_flow_specks(Vector3(x, surf - 0.05, back + 0.08), Vector3(0, -0.15, 1), 0.14, 40, Vector3(0.05, 0.03, 0.01))
+		_set_flow(Vector3(x, surf - 0.04, back + 0.07), Vector3(0, -0.35, 1), 0.1, 0.03)
 		var suck := _particles(Vector3(ix, in_bot - 0.02, back + 0.12), Vector3(0, 0, -1), 0.05, 1.6, 12, 35.0,
 			Vector3.ZERO, 0.0025, Color(1, 1, 1, 0.4), Vector3(0.04, 0.04, 0.02))
 		suck.damping_min = 0.0
@@ -716,9 +726,35 @@ func _build_canister_filter(top: float) -> Vector2:
 		jets.damping_min = 0.08
 		jets.damping_max = 0.12
 		_flow_specks(center + Vector3(0, -0.04, 0.02), Vector3(0, -0.3, 1), 0.12, 50, Vector3(bar_len * 0.5, 0.05, 0.01))
+		_set_flow(center, Vector3(0, -0.12, 1), 0.13, bar_len * 0.5)
 		_particles(Vector3(in_x, in_bot - 0.02, in_z + 0.08), Vector3(0, 0, -1), 0.05, 1.6, 12, 35.0, Vector3.ZERO, 0.0025,
 			Color(1, 1, 1, 0.4), Vector3(0.04, 0.04, 0.02))
 	return Vector2(in_x - bar_len * 0.5, out_z + 0.02)
+
+func _set_flow(tank_local: Vector3, dir: Vector3, power: float, halfw: float) -> void:
+	flow_src = tank_local - water_root.position
+	flow_dir = dir.normalized()
+	flow_power = power
+	flow_halfw = halfw
+
+## Current velocity at a water-local point: a jet from the outflow that spreads and weakens
+## as it crosses the tank, plus a slow return flow along the bottom.
+func flow_at(p: Vector3) -> Vector3:
+	if flow_power <= 0.0:
+		return Vector3.ZERO
+	var rel := p - flow_src
+	if flow_halfw > 0.0:   # spray bar runs along X
+		rel.x = signf(rel.x) * maxf(absf(rel.x) - flow_halfw, 0.0)
+	var along := rel.dot(flow_dir)
+	if along < -0.04:
+		return Vector3(0, 0, -0.12 * flow_power) if p.y < water_h * 0.3 else Vector3.ZERO
+	var lateral := (rel - flow_dir * along).length()
+	var width := 0.05 + maxf(along, 0.0) * 0.35          # the jet widens as it travels
+	var fade := exp(-maxf(along, 0.0) / maxf(D * 0.9, 0.2))
+	var v := flow_dir * flow_power * fade * exp(-pow(lateral / width, 2.0))
+	if p.y < water_h * 0.3:
+		v += Vector3(0, 0, -0.12 * flow_power)
+	return v
 
 ## Tiny suspended particles that drift along with the current, making the flow visible.
 func _flow_specks(pos: Vector3, dir: Vector3, speed: float, amount: int, box: Vector3) -> CPUParticles3D:
