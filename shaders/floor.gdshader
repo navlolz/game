@@ -1,6 +1,6 @@
 shader_type spatial;
-uniform vec4 a : source_color = vec4(0.82, 0.84, 0.86, 1.0);
-uniform vec4 b : source_color = vec4(0.72, 0.76, 0.8, 1.0);
+uniform vec4 a : source_color = vec4(0.78, 0.78, 0.76, 1.0);
+uniform vec4 b : source_color = vec4(0.55, 0.62, 0.66, 1.0);
 uniform float tile = 1.0;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }

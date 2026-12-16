@@ -1,0 +1,75 @@
+# Aquarium Shop Simulator (Godot 4)
+
+A first-person fish-store management game in the spirit of store simulators. Order stock, keep your tanks
+clean, decorate aquariums, check out customers, pay your bills, hire staff and grow your store.
+
+Everything (store, fish, plants, decorations, customers, truck) is generated from code, so there are no
+external art assets.
+
+## Running
+
+1. Install **Godot 4.3** or newer (standard version, not .NET): https://godotengine.org/download
+2. Open Godot, click **Import**, choose this folder's `project.godot`.
+3. Press **F5** (Run Project).
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD / arrows | Move |
+| Mouse | Look |
+| Shift | Sprint |
+| E / Left click | Interact (pick up, stock, use, open) |
+| F / Right click | Secondary (take item back, release all fish, clear shelf label) |
+| Q | Drop / throw the box you're carrying |
+| R | Pack up an empty tank or shelf (to move it) |
+| H | Help |
+| Esc | Close window / pause menu |
+
+## How to play
+
+- **Computer (back room):** order supplies, live fish and furniture; set prices; buy licenses, upgrades
+  and expansions; hire staff; pay bills. Orders arrive on a **delivery truck** at the back door.
+- **Shelves:** carry a product box to a shelf slot and press E to stock it. Customers take items off shelves.
+- **Fish:** carry a fish box to a tank and press E (one fish) or F (all). Saltwater fish need a reef tank.
+- **Decorating:** use plant and decoration boxes on a tank. Fish **hide inside** skulls, castles, caves, logs,
+  huts and shipwrecks, and **peck at and play around** live plants (the plants wiggle when nibbled).
+- **Equipment:** use filters, LED lights, heaters, air pumps, CO2, gravel/sand, medicine, bacteria starter and
+  fertilizer directly on a tank.
+- **Tank care:** algae grows on the glass, and the water gets murky from waste and leftover food. Dirty water
+  makes fish **sick** (pale with white spots, swimming tilted near the bottom). Sick fish die without
+  **medicine**. Dead fish float belly-up and upset customers. Look at a tank and press E to feed, scrub, change
+  water, medicate and net out dead fish.
+- **Day / night:** the store opens at 8 AM (flip the sign at the front door) and closes at 8 PM. After the last
+  customer leaves you get an **end-of-day report**, then sleep to start the next day (auto-save).
+- **Bills:** electricity, water and rent build up daily and are billed every 3 days. Late bills get fees; very
+  late ones cut the power (filters/lights off), shut off the water, or lock you out.
+- **Checkout:** scan each item, then charge the card or count out the correct change for cash.
+- **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green
+  markers, buy upgrades (auto-feeders, UV sterilizers, advertising, music, express delivery...), licenses
+  (planted, pro equipment, cichlid, reef, exotic) and three store expansions. Once you've earned enough, hire a
+  **Cashier**, **Aquarists** (tank maintenance) and **Stockers** (refill shelves from the storage rack).
+
+## Content
+
+- 40 fish species (freshwater community fish, cichlids, bottom dwellers, shrimp, snails, exotics, saltwater fish).
+- 15 live plants and corals, 13 decorations, 7 substrates, and 50+ store products across 10 categories.
+
+## Project layout
+
+```
+scripts/autoload/data.gd   catalog: products, fish, plants, decor, fixtures, upgrades, staff
+scripts/autoload/game.gd   state: money, time, bills, orders, save/load
+scripts/main.gd            world building and the simulation loop
+scripts/player.gd          first-person controller and carrying
+scripts/world/             tank, fish, shelf, register, box, truck, customer, employee
+scripts/ui/hud.gd          HUD and all menus
+shaders/                   fish patterns, swaying plants, floor tiles
+tests/                     headless smoke test and screenshot scripts
+```
+
+Run the automated smoke test (fast-forwards three days):
+
+```
+godot --headless --path . res://tests/smoke_test.tscn
+```

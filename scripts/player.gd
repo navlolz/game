@@ -1,0 +1,137 @@
+extends CharacterBody3D
+## First-person player: walk, look, pick up and carry boxes, interact with the store.
+
+var main
+var cam: Camera3D
+var ray: RayCast3D
+var hand: Node3D
+var held = null
+var enabled := true
+var look_target = null
+var look_hit := Vector3.ZERO
+var mouse_sens := 0.0025
+var pitch := 0.0
+var step_t := 0.0
+
+func setup(p_main) -> void:
+	main = p_main
+	collision_layer = 8
+	collision_mask = 1
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.75
+	cs.shape = cap
+	cs.position.y = 0.875
+	add_child(cs)
+	cam = Camera3D.new()
+	cam.position.y = 1.62
+	cam.fov = 72
+	cam.near = 0.03
+	add_child(cam)
+	ray = RayCast3D.new()
+	ray.target_position = Vector3(0, 0, -2.6)
+	ray.collision_mask = 1 | 2 | 4
+	ray.collide_with_areas = true
+	cam.add_child(ray)
+	hand = Node3D.new()
+	hand.position = Vector3(0.0, -0.42, -0.75)
+	cam.add_child(hand)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not enabled:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotation.y -= event.relative.x * mouse_sens
+		pitch = clampf(pitch - event.relative.y * mouse_sens, -1.45, 1.45)
+		cam.rotation.x = pitch
+	elif event.is_action_pressed("interact") or event.is_action_pressed("click"):
+		_use("interact")
+	elif event.is_action_pressed("secondary") or event.is_action_pressed("rclick"):
+		_use("secondary")
+	elif event.is_action_pressed("pack"):
+		_use("pack")
+	elif event.is_action_pressed("drop"):
+		drop()
+
+func _use(action: String) -> void:
+	if look_target != null and is_instance_valid(look_target) and look_target.has_method("interact"):
+		look_target.interact(self, action, look_hit)
+
+func _physics_process(delta: float) -> void:
+	var input := Vector2.ZERO
+	if enabled:
+		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
+	var spd := 5.2 if Input.is_action_pressed("sprint") else 3.3
+	velocity.x = dir.x * spd
+	velocity.z = dir.z * spd
+	if not is_on_floor():
+		velocity.y -= 18.0 * delta
+	elif enabled and Input.is_action_just_pressed("jump"):
+		velocity.y = 4.5
+	move_and_slide()
+	if dir.length() > 0.1 and is_on_floor():
+		step_t += delta * spd * 2.2
+		cam.position.y = 1.62 + sin(step_t) * 0.025
+	_update_look()
+	if held != null and is_instance_valid(held):
+		hand.position.y = -0.42 + sin(step_t * 0.5) * 0.01
+
+func _update_look() -> void:
+	look_target = null
+	if not ray.is_colliding():
+		return
+	var col = ray.get_collider()
+	look_hit = ray.get_collision_point()
+	var n = col
+	while n != null and not (n is Node and n.has_meta("interact")):
+		n = n.get_parent() if n is Node else null
+		if n == main:
+			n = null
+	if n != null:
+		look_target = n.get_meta("interact")
+
+func prompt_text() -> String:
+	if look_target != null and is_instance_valid(look_target) and look_target.has_method("get_prompt"):
+		return look_target.get_prompt(self, look_hit)
+	if held != null and is_instance_valid(held):
+		return "Carrying: %s   [Q] Drop" % held.title()
+	return ""
+
+func pick_up(box) -> void:
+	if held != null:
+		return
+	held = box
+	box.freeze = true
+	box.collision_layer = 0
+	box.collision_mask = 0
+	box.get_parent().remove_child(box)
+	hand.add_child(box)
+	box.position = Vector3.ZERO
+	box.rotation = Vector3.ZERO
+	if box.content.type == "fixture":
+		box.position = Vector3(0, -0.1, -0.3)
+	main.on_held_changed()
+
+func drop() -> void:
+	if held == null or not is_instance_valid(held):
+		held = null
+		return
+	var box = held
+	held = null
+	var gt: Transform3D = box.global_transform
+	hand.remove_child(box)
+	main.box_root.add_child(box)
+	box.global_transform = gt
+	box.collision_layer = 4
+	box.collision_mask = 1 | 4
+	box.freeze = false
+	box.linear_velocity = -cam.global_transform.basis.z * 2.0 + velocity * 0.5
+	main.on_held_changed()
+
+func release_held() -> void:
+	if held != null and is_instance_valid(held):
+		held.queue_free()
+	held = null
+	main.on_held_changed()
