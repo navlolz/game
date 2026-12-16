@@ -136,6 +136,7 @@ func pick_up(box) -> void:
 	box.rotation = Vector3.ZERO
 	if box.content.type == "fixture":
 		box.position = Vector3(0, -0.1, -0.3)
+	Sfx.play("pickup", -6.0)
 	main.on_held_changed()
 
 func drop() -> void:
@@ -152,6 +153,7 @@ func drop() -> void:
 	box.collision_mask = 1 | 4
 	box.freeze = false
 	box.linear_velocity = -cam.global_transform.basis.z * 2.0 + velocity * 0.5
+	Sfx.play("drop", -8.0)
 	main.on_held_changed()
 
 func release_held() -> void:

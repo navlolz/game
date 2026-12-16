@@ -11,6 +11,8 @@ var target_node = null
 var happy := true
 var pays_cash := false
 var queue_index := -1
+var complaints := []         # reasons, for their FinFeed review
+var reviewed := false
 var hands_mode := "carry"   # carry = basket + bags, counter = items put down, paid = shopping bag + bags
 
 func setup(p_main, p_wants: Array) -> void:
@@ -63,6 +65,7 @@ func _delay_next() -> void:
 	wait_t = 1.2
 
 func _complain(text: String, reason: String, rep: float) -> void:
+	complaints.append(reason)
 	say(text, 3.0, Color(1, 0.6, 0.5))
 	Game.complain(reason)
 	Game.change_rep(-rep)
@@ -198,6 +201,9 @@ func finish_checkout() -> void:
 	_leave()
 
 func _leave() -> void:
+	if not reviewed and main.social != null:
+		reviewed = true
+		main.social.customer_left_store(self)
 	state = "leave"
 	go_to(main.exit_point)
 

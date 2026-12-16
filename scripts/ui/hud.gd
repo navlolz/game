@@ -44,6 +44,8 @@ func setup(p_main) -> void:
 	root.add_child(game_ui)
 	_build_hud()
 	Game.notify.connect(_on_notify)
+	Game.achievement_unlocked.connect(_on_achievement)
+	Game.new_post.connect(_on_new_post)
 
 func _make_theme() -> void:
 	theme_res = Theme.new()
@@ -86,6 +88,7 @@ func _btn(text: String, cb: Callable, disabled := false) -> Button:
 	b.text = text
 	b.disabled = disabled
 	b.pressed.connect(cb)
+	b.pressed.connect(func(): Sfx.play("click", -10.0))
 	b.focus_mode = Control.FOCUS_NONE
 	return b
 
@@ -199,7 +202,7 @@ func _build_hud() -> void:
 	notif_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	notif_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game_ui.add_child(notif_box)
-	var hint := _lbl("H: Help   E: Interact   F: Secondary   Q: Drop   R: Pack up   C: Crouch   Esc: Menu", 14, Color(0.8, 0.85, 0.9))
+	var hint := _lbl("H: Help   E: Interact   F: Secondary   Q: Drop   R: Pack up   C: Crouch   P: FinFeed   Esc: Menu", 14, Color(0.8, 0.85, 0.9))
 	hint.anchor_top = 1.0
 	hint.anchor_bottom = 1.0
 	hint.offset_top = -28
@@ -366,14 +369,37 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_open_pause()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("phone") and not report_open:
+		if current_panel != null and current_panel.has_meta("feed"):
+			close_panel()
+		elif current_panel == null:
+			open_finfeed()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("help") and current_panel == null:
 		help_panel.visible = not help_panel.visible
 
 # ================================================================= pause
 func _open_pause() -> void:
-	var r := _make_panel("Paused", Vector2(420, 360))
+	var r := _make_panel("Paused", Vector2(460, 470))
 	var v: VBoxContainer = r[1]
 	v.add_child(_btn("Resume", close_panel))
+	for row in [["Music", Sfx.music_volume, true], ["Sound effects", Sfx.sfx_volume, false]]:
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.value = row[1]
+		sl.custom_minimum_size.x = 240
+		var is_music: bool = row[2]
+		sl.value_changed.connect(func(val):
+			if is_music:
+				Sfx.set_volumes(val, Sfx.sfx_volume)
+			else:
+				Sfx.set_volumes(Sfx.music_volume, val)
+				Sfx.play("click", -6.0))
+		var l := _lbl(row[0])
+		l.custom_minimum_size.x = 150
+		v.add_child(_hbox([l, sl]))
 	v.add_child(_btn("Save Game", func(): main.save_now()))
 	v.add_child(_btn("Help", func():
 		close_panel()
@@ -394,7 +420,7 @@ func open_computer() -> void:
 	comp_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(comp_tabs)
 	for tname in ["Order Supplies", "Live Fish", "Furniture", "Prices", "Licenses & Upgrades", "Expansion", "Staff",
-			"Bills", "Store"]:
+			"Bills", "FinFeed", "Achievements", "Store"]:
 		var c := VBoxContainer.new()
 		c.name = tname
 		comp_tabs.add_child(c)
@@ -430,6 +456,10 @@ func _refresh_computer() -> void:
 			_tab_bills(tab)
 		"Store":
 			_tab_store(tab)
+		"FinFeed":
+			_feed_view(tab, 1220)
+		"Achievements":
+			_tab_achievements(tab)
 
 func _tab_order(tab: Control, type: String) -> void:
 	var h := HBoxContainer.new()
@@ -691,6 +721,183 @@ func _tab_bills(tab: Control) -> void:
 		if b.paid:
 			paid += 1
 	tab.add_child(_lbl("\nBills paid so far: %d" % paid, 15, Color(0.7, 0.7, 0.7)))
+
+# ================================================================= FinFeed & achievements
+## Five little stars, drawn so no special font glyphs are needed.
+class StarRow extends Control:
+	var value := 5.0
+	var star_size := 16.0
+	func _init(v: float, sz := 16.0) -> void:
+		value = v
+		star_size = sz
+		custom_minimum_size = Vector2(sz * 5.4, sz)
+	func _draw() -> void:
+		for i in range(5):
+			var c := Vector2(i * star_size * 1.08 + star_size * 0.5, star_size * 0.52)
+			var pts := PackedVector2Array()
+			for k in range(10):
+				var r := star_size * (0.5 if k % 2 == 0 else 0.22)
+				var a := -PI * 0.5 + k * PI / 5.0
+				pts.append(c + Vector2(cos(a), sin(a)) * r)
+			var fill := clampf(value - i, 0.0, 1.0)
+			draw_colored_polygon(pts, Color(0.35, 0.35, 0.4) if fill < 0.5 else Color(1.0, 0.8, 0.2))
+
+func open_finfeed() -> void:
+	var r := _make_panel("FinFeed", Vector2(560, 840))
+	r[0].set_meta("feed", true)
+	_feed_view(r[1], 520)
+	_open(r[0])
+
+func _feed_view(parent: Control, width: float) -> void:
+	var soc = main.social
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	var nm := _lbl("@" + Game.store_name.to_lower().replace(" ", ""), 20, Color(0.7, 0.95, 1))
+	head.add_child(nm)
+	head.add_child(StarRow.new(soc.average_rating(), 18))
+	head.add_child(_lbl("%.1f avg   %d followers   %d posts" % [soc.average_rating(), Game.followers, Game.posts.size()],
+		16, Color(0.85, 0.85, 0.9)))
+	parent.add_child(head)
+	var hint := _lbl("Customers post here after visiting. Good reviews bring followers, and followers bring customers.",
+		14, Color(0.65, 0.75, 0.85))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = width
+	parent.add_child(hint)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.custom_minimum_size = Vector2(width, 560)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(sc)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 12)
+	list.custom_minimum_size.x = width - 20
+	sc.add_child(list)
+	if Game.posts.is_empty():
+		list.add_child(_lbl("No posts yet. Open the store and keep your customers happy!", 17, Color(0.8, 0.8, 0.85)))
+	var shown := 0
+	for post in Game.posts:
+		if shown >= 25:
+			break
+		shown += 1
+		list.add_child(_post_card(post, width - 30))
+
+func _post_card(post: Dictionary, width: float) -> Control:
+	var card := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.1, 0.16, 0.24)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(12)
+	card.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	card.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	var av := PanelContainer.new()
+	var avs := StyleBoxFlat.new()
+	avs.bg_color = Color(String(post.color))
+	avs.set_corner_radius_all(20)
+	av.add_theme_stylebox_override("panel", avs)
+	av.custom_minimum_size = Vector2(40, 40)
+	var ini := _lbl(String(post.user).left(1).to_upper(), 20, Color.WHITE)
+	ini.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ini.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	av.add_child(ini)
+	top.add_child(av)
+	var who := VBoxContainer.new()
+	who.add_child(_lbl("@" + String(post.user), 17, Color(0.95, 0.95, 1)))
+	who.add_child(_lbl("Day %d, %s" % [int(post.day), Game.fmt_time(float(post.min))], 13, Color(0.6, 0.7, 0.8)))
+	top.add_child(who)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	top.add_child(StarRow.new(float(post.stars), 18))
+	v.add_child(top)
+	var tex: Texture2D = main.social.photo_texture(String(post.photo))
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(width - 30, (width - 30) * 9.0 / 16.0)
+		v.add_child(tr)
+	var txt := _lbl(String(post.text), 16, Color(0.9, 0.92, 0.95))
+	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.custom_minimum_size.x = width - 30
+	v.add_child(txt)
+	var like := Button.new()
+	like.focus_mode = Control.FOCUS_NONE
+	var upd := func():
+		like.text = ("Liked  %d" if post.liked else "Like  %d") % int(post.likes)
+		like.add_theme_color_override("font_color", Color(1, 0.45, 0.6) if post.liked else Color(0.85, 0.85, 0.9))
+	upd.call()
+	like.pressed.connect(func():
+		main.social.toggle_like(post)
+		upd.call())
+	v.add_child(_hbox([like]))
+	return card
+
+func _tab_achievements(tab: Control) -> void:
+	var got := Game.achievements.size()
+	tab.add_child(_lbl("Achievements: %d / %d unlocked" % [got, Data.ACHIEVEMENTS.size()], 20, Color(0.6, 0.9, 1)))
+	var sc := _scroll(600)
+	tab.add_child(sc[0])
+	var v: VBoxContainer = sc[1]
+	for a in Data.ACHIEVEMENTS:
+		var done := Game.achievements.has(a.id)
+		var cur := minf(float(Game.stats.get(a.stat, 0.0)), float(a.goal))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		var nm := _lbl(("[DONE] " if done else "") + a.name, 18, Color(0.5, 1, 0.6) if done else Color(1, 1, 1))
+		nm.custom_minimum_size.x = 300
+		row.add_child(nm)
+		var d := _lbl(a.desc, 15, Color(0.8, 0.85, 0.9))
+		d.custom_minimum_size.x = 420
+		row.add_child(d)
+		var pb := ProgressBar.new()
+		pb.max_value = float(a.goal)
+		pb.value = cur
+		pb.show_percentage = false
+		pb.custom_minimum_size = Vector2(180, 18)
+		row.add_child(pb)
+		row.add_child(_lbl("%d / %d" % [int(cur), int(a.goal)], 14, Color(0.75, 0.8, 0.85)))
+		row.add_child(_lbl("+%s" % Mk.money(a.reward), 14, Color(1, 0.9, 0.5)))
+		v.add_child(row)
+
+var _toast: PanelContainer
+func _on_achievement(a: Dictionary) -> void:
+	Sfx.play("achievement", -2.0)
+	if _toast != null and is_instance_valid(_toast):
+		_toast.queue_free()
+	_toast = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.12, 0.1, 0.02, 0.95)
+	sb.border_color = Color(1, 0.8, 0.25)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(12)
+	sb.set_content_margin_all(14)
+	_toast.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	_toast.add_child(v)
+	v.add_child(_lbl("ACHIEVEMENT UNLOCKED", 15, Color(1, 0.8, 0.3)))
+	v.add_child(_lbl(a.name, 24, Color(1, 1, 1)))
+	v.add_child(_lbl("%s   +%s" % [a.desc, Mk.money(a.reward)], 15, Color(0.9, 0.9, 0.8)))
+	_toast.position = Vector2(560, 110)
+	_toast.custom_minimum_size.x = 480
+	root.add_child(_toast)
+	var t := _toast
+	var tw := t.create_tween()
+	t.modulate.a = 0.0
+	tw.tween_property(t, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(4.0)
+	tw.tween_property(t, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(t.queue_free)
+
+func _on_new_post(post: Dictionary) -> void:
+	Sfx.play("post", -6.0)
+	var stars := int(post.stars)
+	Game.emit_signal("notify", "New FinFeed review: %d star%s from @%s - press P to read it." % [stars,
+		"" if stars == 1 else "s", post.user], Color(1, 0.85, 0.4) if stars >= 4 else Color(1, 0.6, 0.5))
 
 func _tab_store(tab: Control) -> void:
 	var name_edit := LineEdit.new()

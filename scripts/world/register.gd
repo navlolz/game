@@ -99,6 +99,7 @@ func setup(p_main) -> void:
 	beep_player = AudioStreamPlayer.new()
 	beep_player.stream = _make_beep()
 	beep_player.volume_db = -8.0
+	beep_player.bus = "SFX"
 	add_child(beep_player)
 	_update_displays()
 
@@ -212,11 +213,17 @@ func front_waiting():
 func finish(c, received: float) -> void:
 	Game.earn(received)
 	Game.today.customers += 1
+	Game.track("customers")
+	Sfx.play_3d("kaching", global_position + Vector3(0, 1.2, 0), -4.0)
 	for it in c.cart:
 		if it.kind == "fish":
 			Game.today.fish_sold += it.qty
+			Game.track("fish_sold", it.qty)
+			if Data.FISH[it.id].water == "salt":
+				Game.track("salt_sold", it.qty)
 		else:
 			Game.today.items_sold += it.qty
+			Game.track("items_sold", it.qty)
 	leave(c)
 	c.finish_checkout()
 
@@ -352,7 +359,7 @@ func _start_payment() -> void:
 func take_cash() -> void:
 	if phase != "pay_cash":
 		return
-	_beep(1200.0)
+	Sfx.play("bill", -2.0)
 	for n in cash_nodes:
 		var tw: Tween = n.create_tween()
 		tw.tween_property(n, "position", Vector3(DRAWER_OPEN_X, DRAWER_Y + 0.05, DRAWER_Z), 0.3)
@@ -378,6 +385,7 @@ func change_counted() -> float:
 func add_change(v: float) -> void:
 	if phase != "change":
 		return
+	Sfx.play("coin" if ItemVis.is_coin(v) else "bill", -6.0, randf_range(0.95, 1.08))
 	var p := ItemVis.money_piece(v)
 	var nb := 0
 	var nc := 0
@@ -444,11 +452,14 @@ func give_change() -> void:
 	var diff := snappedf(counted - due, 0.01)
 	if absf(diff) < 0.005:
 		Game.emit_signal("notify", "Perfect change!", Color(0.5, 1, 0.6))
+		Game.track("perfect_change")
+		c.set_meta("perfect_change", true)
 	elif diff > 0:
 		Game.emit_signal("notify", "You gave %s too much change!" % Mk.money(diff), Color(1, 0.7, 0.4))
 	else:
 		Game.emit_signal("notify", "You short-changed the customer by %s! They're annoyed." % Mk.money(-diff),
 			Color(1, 0.5, 0.4))
+		c.complaints.append("Wrong change")
 		Game.change_rep(-2.0)
 		Game.complain("Wrong change")
 		c.happy = false

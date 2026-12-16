@@ -8,6 +8,7 @@ const BoxScript := preload("res://scripts/world/box.gd")
 const CustomerScript := preload("res://scripts/world/customer.gd")
 const EmployeeScript := preload("res://scripts/world/employee.gd")
 const RegisterScript := preload("res://scripts/world/register.gd")
+const SocialScript := preload("res://scripts/world/social.gd")
 const TruckScript := preload("res://scripts/world/truck.gd")
 const InteractScript := preload("res://scripts/world/interactable.gd")
 const HudScript := preload("res://scripts/ui/hud.gd")
@@ -30,6 +31,7 @@ var box_root: Node3D
 var people_root: Node3D
 var marker_root: Node3D
 var register
+var social
 var interior_lights := []
 var tanks := []
 var shelves := []
@@ -119,6 +121,10 @@ func _build_world() -> void:
 	add_child(marker_root)
 	_build_shell()
 	_build_backroom()
+	social = Node.new()
+	social.set_script(SocialScript)
+	add_child(social)
+	social.setup(self)
 	register = Node3D.new()
 	register.set_script(RegisterScript)
 	register.position = Vector3(-6.0, 0, 3.0)
@@ -385,6 +391,7 @@ func _spawn_fixture(f: Dictionary) -> Node3D:
 		n.set_script(TankScript)
 		n.setup(self, f)
 		tanks.append(n)
+		Game.track_max("tanks_owned", tanks.size())
 	else:
 		n.set_script(ShelfScript)
 		n.setup(self, f)
@@ -522,6 +529,7 @@ func _send_truck(order: Dictionary) -> void:
 	truck.setup(TRUCK_Z, DOCK_X)
 	truck.unloaded.connect(func(): _unload(order))
 	Game.emit_signal("notify", "A delivery truck is arriving at the back door!", Color(0.6, 0.85, 1))
+	Sfx.play_3d("horn", Vector3(4.5, 1.5, -13.0), -4.0)
 
 func _unload(order: Dictionary) -> void:
 	var i := 0
@@ -713,6 +721,7 @@ func customer_left(c) -> void:
 func customer_rate() -> float:
 	var kinds := available_items().size()
 	var r := 2.0 + Game.reputation / 25.0 + 1.6 * Game.upgrade_level("advertising") + 1.2 * Game.expansion
+	r += minf(Game.followers / 250.0, 2.5)   # FinFeed followers come to visit
 	r *= clampf(0.4 + kinds * 0.12, 0.4, 1.4)
 	var m := Game.minutes
 	if (m > 11.5 * 60 and m < 13.5 * 60) or (m > 16.5 * 60 and m < 18.5 * 60):
@@ -754,6 +763,7 @@ func _process(delta: float) -> void:
 	_animate_doors(delta)
 	_update_daylight()
 
+var _door_open := false
 func _animate_doors(delta: float) -> void:
 	var near := false
 	for c in customers:
@@ -761,6 +771,9 @@ func _animate_doors(delta: float) -> void:
 			near = true
 	if player and player.global_position.distance_to(Vector3(0, 0, 6.1)) < 2.5:
 		near = true
+	if near and not _door_open:
+		Sfx.play_3d("chime", Vector3(0, 2.4, 6.1), -6.0)
+	_door_open = near
 	for i in range(door_panels.size()):
 		var p: Node3D = door_panels[i]
 		var s := -1.0 if i == 0 else 1.0

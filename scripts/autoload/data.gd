@@ -107,7 +107,8 @@ func _init() -> void:
 
 func _p(id: String, nm: String, cat: String, cost: float, price: float, box: int, size: String, shape: String,
 		col: String, extra := {}) -> void:
-	var d := {"id": id, "name": nm, "cat": cat, "cost": cost, "price": price, "box": box, "size": size,
+	# boxes hold twice the listed amount (fewer, bigger deliveries)
+	var d := {"id": id, "name": nm, "cat": cat, "cost": cost, "price": price, "box": box * 2, "size": size,
 		"shape": shape, "color": Color(col), "lic": ""}
 	for k in extra:
 		d[k] = extra[k]
@@ -224,7 +225,43 @@ func _f(id: String, nm: String, cost: float, price: float, size: float, shape: S
 		"hardy": 0.5, "lic": "", "algae": 0.0}
 	for k in extra:
 		d[k] = extra[k]
+	# fish bags hold twice as many (big fish still come in small numbers)
+	if float(d.size) < 4.0:
+		d.batch = int(d.batch) * 2
 	FISH[id] = d
+
+## Achievements: unlocked when Game.stats[stat] reaches goal. reward = cash bonus.
+var ACHIEVEMENTS := [
+	{"id": "first_sale", "name": "Open for Business", "desc": "Check out your first customer.", "stat": "customers", "goal": 1, "reward": 25},
+	{"id": "cust_50", "name": "Regulars", "desc": "Serve 50 customers.", "stat": "customers", "goal": 50, "reward": 100},
+	{"id": "cust_250", "name": "Local Favorite", "desc": "Serve 250 customers.", "stat": "customers", "goal": 250, "reward": 400},
+	{"id": "fish_25", "name": "Fish Monger", "desc": "Sell 25 fish.", "stat": "fish_sold", "goal": 25, "reward": 75},
+	{"id": "fish_250", "name": "School's In", "desc": "Sell 250 fish.", "stat": "fish_sold", "goal": 250, "reward": 400},
+	{"id": "items_100", "name": "Stocked Up", "desc": "Sell 100 supplies.", "stat": "items_sold", "goal": 100, "reward": 150},
+	{"id": "rev_1k", "name": "Four Figures", "desc": "Earn $1,000 in total sales.", "stat": "revenue", "goal": 1000, "reward": 100},
+	{"id": "rev_10k", "name": "Big Fish", "desc": "Earn $10,000 in total sales.", "stat": "revenue", "goal": 10000, "reward": 750},
+	{"id": "change_10", "name": "Exact Change", "desc": "Give perfect cash change 10 times.", "stat": "perfect_change", "goal": 10, "reward": 50},
+	{"id": "change_100", "name": "Human Calculator", "desc": "Give perfect cash change 100 times.", "stat": "perfect_change", "goal": 100, "reward": 300},
+	{"id": "fry_1", "name": "It's a Baby!", "desc": "Have fry born in one of your tanks.", "stat": "fry_born", "goal": 1, "reward": 40},
+	{"id": "fry_100", "name": "Fish Nursery", "desc": "Have 100 fry born.", "stat": "fry_born", "goal": 100, "reward": 300},
+	{"id": "grown_25", "name": "Home Grown", "desc": "Raise 25 fry into adults.", "stat": "fry_grown", "goal": 25, "reward": 200},
+	{"id": "tanks_3", "name": "Fish Room", "desc": "Own 3 aquariums.", "stat": "tanks_owned", "goal": 3, "reward": 75},
+	{"id": "tanks_8", "name": "Wall of Water", "desc": "Own 8 aquariums.", "stat": "tanks_owned", "goal": 8, "reward": 400},
+	{"id": "clean_25", "name": "Squeaky Clean", "desc": "Scrub algae or change water 25 times.", "stat": "cleanings", "goal": 25, "reward": 75},
+	{"id": "plants_20", "name": "Green Thumb", "desc": "Plant 20 live plants.", "stat": "plants_planted", "goal": 20, "reward": 100},
+	{"id": "decor_10", "name": "Interior Designer", "desc": "Place 10 tank decorations.", "stat": "decor_placed", "goal": 10, "reward": 75},
+	{"id": "staff_1", "name": "The Boss", "desc": "Hire your first employee.", "stat": "staff_hired", "goal": 1, "reward": 50},
+	{"id": "expand_1", "name": "Growing Business", "desc": "Expand the store.", "stat": "expansions", "goal": 1, "reward": 200},
+	{"id": "days_7", "name": "One Week In", "desc": "Run the store for 7 days.", "stat": "days", "goal": 7, "reward": 100},
+	{"id": "days_30", "name": "Veteran Shopkeeper", "desc": "Run the store for 30 days.", "stat": "days", "goal": 30, "reward": 500},
+	{"id": "bills_10", "name": "Responsible Adult", "desc": "Pay 10 bills on time.", "stat": "bills_on_time", "goal": 10, "reward": 150},
+	{"id": "five_star_10", "name": "Five Stars", "desc": "Get 10 five-star reviews on FinFeed.", "stat": "five_star", "goal": 10, "reward": 150},
+	{"id": "followers_100", "name": "Influencer", "desc": "Reach 100 FinFeed followers.", "stat": "followers", "goal": 100, "reward": 200},
+	{"id": "followers_1000", "name": "Going Viral", "desc": "Reach 1,000 FinFeed followers.", "stat": "followers", "goal": 1000, "reward": 800},
+	{"id": "likes_20", "name": "Community Manager", "desc": "Like 20 posts on FinFeed.", "stat": "likes_given", "goal": 20, "reward": 50},
+	{"id": "rep_90", "name": "Best in Town", "desc": "Reach 90% reputation.", "stat": "reputation", "goal": 90, "reward": 300},
+	{"id": "reef", "name": "Reef Keeper", "desc": "Sell a saltwater fish.", "stat": "salt_sold", "goal": 1, "reward": 150},
+]
 
 ## Species that breed in the store. All times are in game hours.
 ## kind: live = gives birth to free-swimming fry, eggs = lays a clutch that hatches.

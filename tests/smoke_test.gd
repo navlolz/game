@@ -13,8 +13,14 @@ func _ready() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	main.hud._start(false)
+	Game.achievement_unlocked.connect(_on_ach)
 	Game.sec_per_game_min = 0.01
 	print("started; fixtures=", Game.fixtures.size(), " tanks=", main.tanks.size(), " shelves=", main.shelves.size())
+
+var _rewards := 0.0
+func _on_ach(a: Dictionary) -> void:
+	_rewards += float(a.reward)
+	print("ACHIEVEMENT ", a.name)
 
 func _process(_d: float) -> void:
 	frames += 1
@@ -65,7 +71,7 @@ func _process(_d: float) -> void:
 		var c = reg.front_waiting()
 		if c != null and reg.cust == c and reg.phase == "scan":
 			reg.enter_player_mode()
-			var money_before: float = Game.money
+			var money_before: float = Game.money - _rewards
 			var tot: float = c.total()
 			for k in range(reg.units.size()):
 				reg.scan_unit(k)
@@ -89,7 +95,7 @@ func _process(_d: float) -> void:
 				reg.done_t = 0.0
 				reg._process(0.016)
 			assert(reg.cust == null, "customer not finished")
-			assert(absf(Game.money - money_before - tot) < 0.01, "money mismatch %f vs %f" % [Game.money - money_before, tot])
+			assert(absf(Game.money - _rewards - money_before - tot) < 0.01, "money mismatch %f vs %f" % [Game.money - money_before, tot])
 			assert(c.hands_mode == "paid")
 			main.hud.close_panel()
 			assert(not reg.player_busy)

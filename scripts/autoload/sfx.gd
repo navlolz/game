@@ -1,0 +1,290 @@
+extends Node
+## All game audio, synthesized in code (no sound files): effects, tank bubbling loops and store music.
+## Sfx.play("kaching")  /  Sfx.play_3d("splash", pos)  /  Sfx.bubble_player() for a looping 3D tank sound.
+
+const RATE := 22050
+const MUSIC_RATE := 11025
+
+var sounds := {}            # name -> AudioStreamWAV
+var pool := []
+var pool_i := 0
+var music_player: AudioStreamPlayer
+var music_volume := 0.6     # 0..1
+var sfx_volume := 0.8       # 0..1
+var _music_buf := PackedFloat32Array()
+var _music_pos := 0
+var _music_len := 0
+var _bubble_stream: AudioStreamWAV
+
+const SETTINGS_PATH := "user://settings.cfg"
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for b in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(b) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
+			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	_load_settings()
+	for i in range(10):
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		pool.append(p)
+	music_player = AudioStreamPlayer.new()
+	music_player.bus = "Music"
+	add_child(music_player)
+	_build_sounds()
+	# the music loop is synthesized a bit at a time so the game never hitches
+	_music_len = int(MUSIC_RATE * _music_seconds())
+	_music_buf.resize(_music_len)
+	_apply_volumes()
+
+# ------------------------------------------------------------------ public
+func play(snd: String, vol_db := 0.0, pitch := 1.0) -> void:
+	if not sounds.has(snd):
+		return
+	var p: AudioStreamPlayer = pool[pool_i]
+	pool_i = (pool_i + 1) % pool.size()
+	p.stream = sounds[snd]
+	p.volume_db = vol_db
+	p.pitch_scale = pitch
+	p.play()
+
+func play_3d(snd: String, pos: Vector3, vol_db := 0.0, pitch := 1.0) -> void:
+	if not sounds.has(snd) or get_tree().current_scene == null:
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.bus = "SFX"
+	p.stream = sounds[snd]
+	p.volume_db = vol_db
+	p.pitch_scale = pitch
+	p.unit_size = 3.0
+	p.max_distance = 25.0
+	get_tree().current_scene.add_child(p)
+	p.global_position = pos
+	p.finished.connect(p.queue_free)
+	p.play()
+
+## A looping bubbling / trickling sound for a tank. Add it as a child of the tank.
+func bubble_player(strength: float) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.bus = "SFX"
+	p.stream = _bubble_stream
+	p.volume_db = lerpf(-22.0, -12.0, clampf(strength, 0.0, 1.0))
+	p.unit_size = 0.9
+	p.max_distance = 7.0
+	p.pitch_scale = randf_range(0.9, 1.1)
+	p.autoplay = true
+	return p
+
+func set_volumes(music: float, sfx: float) -> void:
+	music_volume = clampf(music, 0.0, 1.0)
+	sfx_volume = clampf(sfx, 0.0, 1.0)
+	_apply_volumes()
+	var cf := ConfigFile.new()
+	cf.set_value("audio", "music", music_volume)
+	cf.set_value("audio", "sfx", sfx_volume)
+	cf.save(SETTINGS_PATH)
+
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) == OK:
+		music_volume = float(cf.get_value("audio", "music", music_volume))
+		sfx_volume = float(cf.get_value("audio", "sfx", sfx_volume))
+
+func _apply_volumes() -> void:
+	for pair in [["Music", music_volume], ["SFX", sfx_volume]]:
+		var i := AudioServer.get_bus_index(pair[0])
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(pair[1], 0.0001)))
+		AudioServer.set_bus_mute(i, pair[1] <= 0.001)
+
+# ------------------------------------------------------------------ synthesis helpers
+func _wav(samples: PackedFloat32Array, rate := RATE, loop := false) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in range(samples.size()):
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_end = samples.size()
+	return w
+
+func _buf(sec: float) -> PackedFloat32Array:
+	var b := PackedFloat32Array()
+	b.resize(int(RATE * sec))
+	return b
+
+## Adds a decaying tone. f1 -> f2 glide, harmonics adds a bell-like overtone.
+func _tone(b: PackedFloat32Array, start: float, dur: float, f1: float, f2: float, amp: float, decay: float,
+		bell := 0.0, square := 0.0) -> void:
+	var s0 := int(start * RATE)
+	var n := int(dur * RATE)
+	var ph := 0.0
+	for i in range(n):
+		if s0 + i >= b.size():
+			break
+		var t := float(i) / RATE
+		var f := lerpf(f1, f2, float(i) / n)
+		ph += TAU * f / RATE
+		var v := sin(ph)
+		if bell > 0.0:
+			v += bell * sin(ph * 2.76) + bell * 0.5 * sin(ph * 5.4)
+		if square > 0.0:
+			v = lerpf(v, signf(v), square)
+		var env := exp(-t * decay) * minf(1.0, i / 60.0)
+		b[s0 + i] += v * amp * env
+
+func _noise(b: PackedFloat32Array, start: float, dur: float, amp: float, decay: float, smooth := 0.5) -> void:
+	var s0 := int(start * RATE)
+	var n := int(dur * RATE)
+	var last := 0.0
+	for i in range(n):
+		if s0 + i >= b.size():
+			break
+		last = lerpf(last, randf_range(-1.0, 1.0), 1.0 - smooth)   # one-pole low-pass
+		b[s0 + i] += last * amp * exp(-float(i) / RATE * decay) * minf(1.0, i / 40.0)
+
+func _build_sounds() -> void:
+	var b := _buf(0.05)
+	_tone(b, 0, 0.05, 1400, 1100, 0.35, 60.0, 0.0, 0.6)
+	sounds.click = _wav(b)
+	b = _buf(0.12)
+	_tone(b, 0, 0.12, 320, 640, 0.4, 18.0)
+	sounds.pickup = _wav(b)
+	b = _buf(0.2)
+	_noise(b, 0, 0.2, 0.7, 22.0, 0.9)
+	_tone(b, 0, 0.15, 120, 70, 0.5, 25.0)
+	sounds.drop = _wav(b)
+	b = _buf(1.4)
+	_tone(b, 0.0, 1.0, 988, 988, 0.3, 4.0, 0.25)
+	_tone(b, 0.45, 0.95, 784, 784, 0.3, 4.0, 0.25)
+	sounds.chime = _wav(b)
+	b = _buf(0.8)
+	_noise(b, 0, 0.06, 0.5, 40.0, 0.3)
+	_tone(b, 0.05, 0.75, 1568, 1568, 0.25, 6.0, 0.3)
+	_tone(b, 0.05, 0.75, 2093, 2093, 0.2, 6.0, 0.3)
+	sounds.kaching = _wav(b)
+	b = _buf(0.25)
+	_tone(b, 0, 0.25, 2600, 2600, 0.22, 18.0, 0.4)
+	_tone(b, 0, 0.25, 3700, 3700, 0.12, 22.0)
+	sounds.coin = _wav(b)
+	b = _buf(0.14)
+	_noise(b, 0, 0.14, 0.35, 18.0, 0.2)
+	sounds.bill = _wav(b)
+	b = _buf(0.18)
+	_tone(b, 0, 0.18, 880, 990, 0.3, 14.0)
+	sounds.notify = _wav(b)
+	b = _buf(1.2)
+	var notes := [523.25, 659.25, 783.99, 1046.5]
+	for k in range(notes.size()):
+		_tone(b, k * 0.09, 1.1 - k * 0.09, notes[k], notes[k], 0.22, 3.5 if k == 3 else 9.0, 0.2)
+	sounds.achievement = _wav(b)
+	b = _buf(0.5)
+	_noise(b, 0, 0.5, 0.6, 7.0, 0.6)
+	_tone(b, 0.02, 0.2, 500, 1400, 0.12, 15.0)
+	sounds.splash = _wav(b)
+	b = _buf(0.7)
+	_tone(b, 0, 0.32, 330, 330, 0.25, 1.0, 0.0, 0.7)
+	_tone(b, 0, 0.32, 415, 415, 0.2, 1.0, 0.0, 0.7)
+	_tone(b, 0.38, 0.32, 330, 330, 0.25, 1.0, 0.0, 0.7)
+	_tone(b, 0.38, 0.32, 415, 415, 0.2, 1.0, 0.0, 0.7)
+	sounds.horn = _wav(b)
+	b = _buf(0.12)
+	_tone(b, 0, 0.12, 600, 1250, 0.35, 16.0)
+	sounds.like = _wav(b)
+	b = _buf(0.4)
+	_noise(b, 0, 0.18, 0.25, 12.0, 0.7)
+	_tone(b, 0.12, 0.28, 1175, 1175, 0.25, 10.0, 0.2)
+	sounds.post = _wav(b)
+	b = _buf(0.25)
+	_tone(b, 0, 0.25, 150, 140, 0.3, 6.0, 0.0, 0.8)
+	sounds.error = _wav(b)
+	b = _buf(0.35)
+	_noise(b, 0, 0.35, 0.3, 9.0, 0.85)
+	sounds.scrub = _wav(b)
+	b = _buf(0.3)
+	_tone(b, 0, 0.3, 700, 300, 0.2, 9.0)
+	for k in range(6):
+		_tone(b, randf_range(0.0, 0.2), 0.05, 1200, 1800, 0.08, 40.0)
+	sounds.feed = _wav(b)
+	# tank bubbling loop: soft rumble with random bubble "blips"
+	b = _buf(2.0)
+	_noise(b, 0, 2.0, 0.18, 0.0, 0.93)
+	for k in range(26):
+		var f := randf_range(500.0, 1400.0)
+		_tone(b, randf_range(0.0, 1.9), 0.06, f, f * 1.6, 0.13, 45.0)
+	for i in range(400):   # fade the seam so the loop is click-free
+		var a := float(i) / 400.0
+		b[b.size() - 1 - i] *= a
+		b[i] *= a
+	_bubble_stream = _wav(b, RATE, true)
+
+# ------------------------------------------------------------------ music
+# A mellow 8-bar loop: soft pad chords, walking bass and a pentatonic pluck melody.
+const BPM := 84.0
+const CHORDS := [[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 67],
+	[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65]]
+
+func _music_seconds() -> float:
+	return CHORDS.size() * 4.0 * 60.0 / BPM
+
+func _midi(n: float) -> float:
+	return 440.0 * pow(2.0, (n - 69.0) / 12.0)
+
+var _melody := []
+
+func _process(_d: float) -> void:
+	if _music_pos >= _music_len:
+		return
+	if _melody.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		var notes_pent := [72, 74, 76, 79, 81, 84]
+		var beat := 60.0 / BPM
+		var t := 0.0
+		while t < _music_seconds() - beat:
+			if rng.randf() < 0.7:
+				_melody.append([t, _midi(notes_pent[rng.randi() % notes_pent.size()])])
+			t += beat * (0.5 if rng.randf() < 0.5 else 1.0)
+	var end_i := mini(_music_pos + 4000, _music_len)
+	var bar_len := 4.0 * 60.0 / BPM
+	var beat2 := 60.0 / BPM
+	for i in range(_music_pos, end_i):
+		var t := float(i) / MUSIC_RATE
+		var bar := int(t / bar_len) % CHORDS.size()
+		var tb := fmod(t, bar_len)
+		var ch: Array = CHORDS[bar]
+		var v := 0.0
+		var pad_env := minf(1.0, tb * 3.0) * minf(1.0, (bar_len - tb) * 4.0)
+		for n in ch:
+			var f := _midi(n)
+			v += (sin(TAU * f * t) + 0.3 * sin(TAU * f * 1.003 * t)) * 0.045 * pad_env
+		var bt := fmod(t, beat2)
+		var bass_note: int = ch[0] - 12 + (7 if int(tb / beat2) % 2 == 1 else 0)
+		v += sin(TAU * _midi(bass_note) * t) * 0.12 * exp(-bt * 3.0)
+		var tick := fmod(t, beat2 * 0.5)
+		v += (randf() - 0.5) * 0.02 * exp(-tick * 60.0)
+		_music_buf[i] = v
+	# melody plucks for this chunk
+	var t0 := float(_music_pos) / MUSIC_RATE
+	var t1 := float(end_i) / MUSIC_RATE
+	for m in _melody:
+		var mt: float = m[0]
+		var f: float = m[1]
+		var s := maxi(int(mt * MUSIC_RATE), _music_pos)
+		var e := mini(int((mt + 1.2) * MUSIC_RATE), end_i)
+		if mt > t1 or mt + 1.2 < t0:
+			continue
+		for i in range(s, e):
+			var dt := float(i) / MUSIC_RATE - mt
+			_music_buf[i] += (sin(TAU * f * dt) + 0.25 * sin(TAU * f * 2.0 * dt)) * 0.07 * exp(-dt * 4.0) * minf(1.0, dt * 200.0)
+	_music_pos = end_i
+	if _music_pos >= _music_len:
+		music_player.stream = _wav(_music_buf, MUSIC_RATE, true)
+		music_player.volume_db = -4.0
+		music_player.play()

@@ -18,7 +18,7 @@ const BILL_PERIOD := 3
 var sec_per_game_min := 0.6   # 13 game hours ~ 7.8 real minutes
 
 var store_name := "Coral Cove Aquatics"
-var money := 2000.0
+var money := 1000.0
 var day := 1
 var minutes := float(START_MIN)
 var store_open := false
@@ -42,6 +42,12 @@ var running := false          # true while a game is loaded and the world exists
 var power_out := false
 var water_off := false
 var locked_out := false
+var stats := {}               # lifetime counters for achievements
+var achievements := {}        # id -> day unlocked
+var followers := 0            # FinFeed followers
+var posts := []               # FinFeed posts, newest first
+signal achievement_unlocked(a: Dictionary)
+signal new_post(p: Dictionary)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -54,7 +60,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"sprint": [KEY_SHIFT], "interact": [KEY_E], "secondary": [KEY_F], "drop": [KEY_Q],
 		"pack": [KEY_R], "pause": [KEY_ESCAPE], "help": [KEY_H], "jump": [KEY_SPACE],
-		"crouch": [KEY_C], "crouch_hold": [KEY_CTRL],
+		"crouch": [KEY_C], "crouch_hold": [KEY_CTRL], "phone": [KEY_P],
 	}
 	for a in keys:
 		if not InputMap.has_action(a):
@@ -81,7 +87,7 @@ func reset_today() -> void:
 # ------------------------------------------------------------------ new game
 func new_game() -> void:
 	store_name = "Coral Cove Aquatics"
-	money = 2000.0
+	money = 1000.0
 	day = 1
 	minutes = float(START_MIN)
 	store_open = false
@@ -98,14 +104,18 @@ func new_game() -> void:
 	accrued = {"Electricity": 0.0, "Water": 0.0, "Rent": 0.0}
 	pending_orders = []
 	uid_counter = 1
+	stats = {}
+	achievements = {}
+	followers = 12
+	posts = []
 	power_out = false
 	water_off = false
 	locked_out = false
 	fixtures = []
 	boxes = [
-		{"type": "product", "id": "plant_java_fern", "count": 3, "pos": [3.0, 0.3, -8.5]},
+		{"type": "product", "id": "plant_java_fern", "count": 6, "pos": [3.0, 0.3, -8.5]},
 		{"type": "product", "id": "decor_skull", "count": 2, "pos": [4.2, 0.3, -8.5]},
-		{"type": "fish", "id": "guppy", "count": 4, "pos": [5.4, 0.3, -8.5]},
+		{"type": "fish", "id": "guppy", "count": 8, "pos": [5.4, 0.3, -8.5]},
 	]
 	# Starting tank with a few neons and a plant
 	var tank := new_tank_data("tank_40")
@@ -177,7 +187,28 @@ func spend(v: float, category := "other_spent") -> bool:
 	emit_signal("money_changed", money)
 	return true
 
+# ------------------------------------------------------------------ achievements
+## Adds to a lifetime counter and unlocks any achievement it completes.
+func track(stat: String, amount := 1.0) -> void:
+	stats[stat] = float(stats.get(stat, 0.0)) + amount
+	_check_achievements(stat)
+
+## For "highest ever" values (tanks owned, followers, reputation).
+func track_max(stat: String, value: float) -> void:
+	if value > float(stats.get(stat, 0.0)):
+		stats[stat] = value
+		_check_achievements(stat)
+
+func _check_achievements(stat: String) -> void:
+	for a in Data.ACHIEVEMENTS:
+		if a.stat == stat and not achievements.has(a.id) and float(stats.get(stat, 0.0)) >= float(a.goal):
+			achievements[a.id] = day
+			money += float(a.reward)
+			emit_signal("money_changed", money)
+			emit_signal("achievement_unlocked", a)
+
 func earn(v: float) -> void:
+	track("revenue", v)
 	money += v
 	xp += v
 	today.revenue += v
@@ -192,6 +223,7 @@ func next_level_xp() -> float:
 
 func change_rep(d: float) -> void:
 	reputation = clampf(reputation + d, 0.0, 100.0)
+	track_max("reputation", reputation)
 
 func complain(reason: String) -> void:
 	today.complaints[reason] = today.complaints.get(reason, 0) + 1
@@ -238,6 +270,7 @@ func buy_expansion() -> bool:
 		return false
 	expansion += 1
 	emit_signal("notify", e.name + " complete!", Color(0.5, 1, 0.6))
+	track("expansions")
 	emit_signal("state_changed")
 	return true
 
@@ -255,6 +288,7 @@ func hire(type: String) -> bool:
 	var nm: String = Data.STAFF_NAMES[randi() % Data.STAFF_NAMES.size()]
 	employees.append({"type": type, "name": nm})
 	emit_signal("notify", "Hired %s the %s" % [nm, s.name], Color(0.5, 1, 0.6))
+	track("staff_hired")
 	emit_signal("state_changed")
 	return true
 
@@ -267,7 +301,7 @@ func fire(index: int) -> void:
 
 # ------------------------------------------------------------------ orders
 func delivery_minutes() -> float:
-	return 15.0 if upgrade_level("express_delivery") > 0 else 45.0
+	return 5.0 if upgrade_level("express_delivery") > 0 else 15.0
 
 func order_cost(items: Array) -> float:
 	var total := 0.0
@@ -380,6 +414,7 @@ func end_day_finances() -> Dictionary:
 
 func start_next_day() -> void:
 	day += 1
+	track_max("days", day)
 	minutes = float(START_MIN)
 	closing = false
 	store_open = false
@@ -426,6 +461,8 @@ func pay_bill(b: Dictionary) -> bool:
 	if not spend(b.amount, "bills_paid"):
 		return false
 	b.paid = true
+	if not b.get("late", false):
+		track("bills_on_time")
 	# lift penalties immediately
 	var still_e := false
 	var still_w := false
@@ -472,6 +509,7 @@ func save_game(world_boxes: Array) -> void:
 		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "employees": employees, "bills": bills,
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
 		"power_out": power_out, "water_off": water_off, "locked_out": locked_out,
+		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -528,6 +566,13 @@ func load_game() -> bool:
 	power_out = bool(d.get("power_out", false))
 	water_off = bool(d.get("water_off", false))
 	locked_out = bool(d.get("locked_out", false))
+	stats = d.get("stats", {})
+	achievements = d.get("achievements", {})
+	followers = int(d.get("followers", 12))
+	posts = d.get("posts", [])
+	for p in posts:
+		p.likes = int(p.likes)
+		p.stars = int(p.stars)
 	minutes = float(START_MIN)
 	store_open = false
 	closing = false

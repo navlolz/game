@@ -275,6 +275,7 @@ func add_fish(sp: String) -> bool:
 	td.fish.append(f)
 	_spawn_fish(f)
 	fish_nodes[-1].position = Vector3(randf_range(-0.05, 0.05), water_h - 0.03, D * 0.3)
+	_sfx("splash", -10.0, 1.3)
 	if bioload() > spec.cap:
 		Game.emit_signal("notify", "Tank is overstocked - fish will get stressed!", Color(1, 0.7, 0.3))
 	refresh_visuals()
@@ -325,6 +326,8 @@ func add_plant(id: String) -> bool:
 	td.plants.append(p)
 	_spawn_plant(p)
 	refresh_visuals()
+	Game.track("plants_planted")
+	_sfx("splash", -10.0)
 	return true
 
 func add_decor(id: String) -> bool:
@@ -340,6 +343,8 @@ func add_decor(id: String) -> bool:
 	td.decor.append(d)
 	_spawn_decor(d)
 	refresh_visuals()
+	Game.track("decor_placed")
+	_sfx("splash", -10.0, 0.8)
 	return true
 
 func remove_last_item() -> String:
@@ -368,6 +373,7 @@ func feed() -> void:
 		if not f.dead:
 			f.hunger = maxf(0.0, f.hunger - 65.0)
 	td.fed += 1.0
+	_sfx("feed", -6.0)
 	for i in range(clampi(living_fish().size() * 2, 4, 24)):
 		var b := Mk.box(water_root, Vector3(0.007, 0.002, 0.007), Color(0.9, 0.55, 0.2),
 			Vector3(randf_range(-W * 0.3, W * 0.3), water_h - 0.005, randf_range(-D * 0.3, D * 0.3)))
@@ -383,6 +389,8 @@ func eat_food(bit, _fish) -> void:
 
 func scrub() -> void:
 	td.algae = td.algae * 0.1
+	Game.track("cleanings")
+	_sfx("scrub", -6.0)
 	refresh_visuals()
 
 func water_change() -> bool:
@@ -392,6 +400,8 @@ func water_change() -> bool:
 	td.dirt = td.dirt * 0.3
 	td.algae = td.algae * 0.85
 	Game.today.water_changes += 1
+	Game.track("cleanings")
+	_sfx("splash", -4.0, 0.7)
 	refresh_visuals()
 	return true
 
@@ -604,6 +614,11 @@ func refresh_equipment() -> void:
 	if not _powered:
 		strength = 0.0
 		flow_power = 0.0
+	# bubbling / trickling sound near the tank while the filter or air pump runs
+	if _powered and (int(td.filter) > 0 or td.air):
+		var bp := Sfx.bubble_player(strength if strength > 0.0 else 0.4)
+		bp.position = water_root.position + Vector3(src.x, water_h, src.y)
+		equip_root.add_child(bp)
 	# animated water surface (ripples from the outflow + waves carried by the current)
 	var q := QuadMesh.new()
 	q.size = Vector2(W - 0.014, D - 0.014)
@@ -744,6 +759,10 @@ func _build_canister_filter(top: float) -> Vector2:
 			Color(1, 1, 1, 0.4), Vector3(0.04, 0.04, 0.02))
 	return Vector2(in_x - bar_len * 0.5, out_z + 0.02)
 
+func _sfx(snd: String, vol := 0.0, pitch := 1.0) -> void:
+	if is_inside_tree():
+		Sfx.play_3d(snd, global_position + Vector3(0, STAND_H + H * 0.6, D * 0.5), vol, pitch)
+
 func _set_flow(tank_local: Vector3, dir: Vector3, power: float, halfw: float) -> void:
 	flow_src = tank_local - water_root.position
 	flow_dir = dir.normalized()
@@ -876,12 +895,14 @@ func _sim_breeding(hours: float, q: float, bio: float) -> void:
 			td.eggs.erase(e)
 			births[e.sp] = births.get(e.sp, 0) + _add_fry(e.sp, int(e.n), Vector3(e.x, e.y, e.z))
 	for sp in births:
+		Game.track("fry_born", births[sp])
 		if births[sp] > 0:
 			Game.emit_signal("notify", "Your %s had %d babies! Fry can be sold once they grow up." % [
 				Data.FISH[sp].name, births[sp]], Color(0.6, 1, 0.75))
 	if eaten > 0:
 		Game.emit_signal("notify", "%d fry got eaten! Add plants and caves so babies can hide." % eaten, Color(1, 0.7, 0.4))
 	if grown > 0:
+		Game.track("fry_grown", grown)
 		Game.emit_signal("notify", "%d fry grew up and are ready to sell." % grown, Color(0.6, 1, 0.75))
 	_refresh_eggs()
 

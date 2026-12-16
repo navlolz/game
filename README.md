@@ -25,6 +25,7 @@ external art assets.
 | F / Right click | Secondary (take item back, release all fish, clear shelf label) |
 | Q | Drop / throw the box you're carrying |
 | R | Pack up an empty tank or shelf (to move it) |
+| P | FinFeed (social media reviews of your store) |
 | H | Help |
 | Esc | Close window / pause menu |
 
@@ -63,6 +64,14 @@ external art assets.
   has a male and a female, clean water, isn't too full or hungry, and has what it needs (some want live plants
   or a cave). Fry start tiny, hide in plants and caves, and grow into sellable adults over 2-3 days - free stock!
   Bigger fish eat fry, so give babies cover. The tank panel shows each species' breeding status.
+- **FinFeed:** customers post reviews on a social network after visiting, often with a photo of your tanks.
+  Stars depend on their visit (prices, stock, dirty tanks, dead fish, waiting in line, wrong change, pretty
+  planted tanks, baby fish). Good reviews win followers, and followers bring more customers. Like posts to
+  build your community. Press P or use the computer's FinFeed tab.
+- **Achievements:** 29 goals (sales, perfect change, breeding, cleaning, followers...) that pay cash bonuses.
+  See the computer's Achievements tab.
+- **Sound:** all sounds and the background music are generated in code: door chime, register, coins and
+  bills, splashes, bubbling filters, the delivery truck horn and more. Volume sliders are in the pause menu.
 - **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish, bagged
   plants, and a store bag once they've paid.
 - **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green
