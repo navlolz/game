@@ -48,13 +48,57 @@ func say(text: String, dur := 3.0, col := Color.WHITE) -> void:
 	bubble.visible = true
 	bubble_t = dur
 
+var goal := Vector3.ZERO
+var repath_t := 0.0
+var waiting_path := false
+
 func go_to(target: Vector3) -> void:
-	var from := global_position
-	path = NavigationServer3D.map_get_path(main.nav_map, from, target, true)
-	if path.is_empty():
-		path = PackedVector3Array([target])
+	goal = target
 	path_i = 0
 	arrived = false
+	path = PackedVector3Array()
+	waiting_path = true
+	_try_path()
+
+func _try_path() -> void:
+	var p := PackedVector3Array()
+	if NavigationServer3D.map_get_iteration_id(main.nav_map) > 0:
+		p = NavigationServer3D.map_get_path(main.nav_map, global_position, goal, true)
+	if p.is_empty():
+		repath_t = 0.4
+		return
+	waiting_path = false
+	path = p
+	path_i = 0
+	if path.size() > 0 and Vector2(path[-1].x, path[-1].z).distance_to(Vector2(goal.x, goal.z)) > 0.6:
+		path.append(goal)
+
+## Fallback route through the doors, used only if navigation is unavailable for a while.
+func _door_route() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var p := global_position
+	var outside_front := p.z > 6.1
+	var goal_outside := goal.z > 6.1
+	var in_back := p.z < -6.1
+	var goal_back := goal.z < -6.1
+	if outside_front != goal_outside:
+		if outside_front:
+			out.append(Vector3(0, 0, 7.4))
+			out.append(Vector3(0, 0, 4.8))
+		else:
+			if in_back:
+				out.append(Vector3(0, 0, -5.0))
+			out.append(Vector3(0, 0, 4.8))
+			out.append(Vector3(0, 0, 7.4))
+	if in_back != goal_back and not outside_front:
+		if in_back:
+			out.append(Vector3(0, 0, -7.0))
+			out.append(Vector3(0, 0, -5.0))
+		else:
+			out.append(Vector3(0, 0, -5.0))
+			out.append(Vector3(0, 0, -7.0))
+	out.append(goal)
+	return out
 
 func face(p: Vector3) -> void:
 	face_dir = Vector3(p.x - global_position.x, 0, p.z - global_position.z)
@@ -65,6 +109,20 @@ func walk_process(delta: float) -> void:
 		if bubble_t <= 0.0:
 			bubble.visible = false
 	var moving := false
+	if waiting_path and not arrived:
+		repath_t -= delta
+		if repath_t <= 0.0:
+			_try_path()
+			if waiting_path and repath_t > 0.0:
+				_wait_total += 0.4
+				if _wait_total > 6.0:
+					path = _door_route()
+					path_i = 0
+					waiting_path = false
+		if waiting_path:
+			_animate(false, delta)
+			return
+	_wait_total = 0.0
 	if not arrived:
 		if path_i >= path.size():
 			arrived = true
@@ -82,6 +140,11 @@ func walk_process(delta: float) -> void:
 				global_position += to.normalized() * step
 				face_dir = to
 				moving = true
+	_animate(moving, delta)
+
+var _wait_total := 0.0
+
+func _animate(moving: bool, delta: float) -> void:
 	if face_dir.length() > 0.01:
 		var target_yaw := atan2(-face_dir.x, -face_dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 8.0, 0, 1))

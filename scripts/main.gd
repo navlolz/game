@@ -22,6 +22,7 @@ var env: Environment
 var sky_mat: ProceduralSkyMaterial
 var sun: DirectionalLight3D
 var nav_region: NavigationRegion3D
+var nav_template: NavigationMesh
 var nav_map: RID
 var shell: Node3D
 var fixture_root: Node3D
@@ -95,21 +96,16 @@ func _build_environment() -> void:
 
 func _build_world() -> void:
 	nav_map = get_world_3d().navigation_map
-	NavigationServer3D.map_set_cell_size(nav_map, 0.1)
-	NavigationServer3D.map_set_cell_height(nav_map, 0.1)
-	nav_region = NavigationRegion3D.new()
+	# Default cell size (0.25) on purpose: custom map cell sizes break navigation on newer Godot versions.
 	var nm := NavigationMesh.new()
-	nm.cell_size = 0.1
-	nm.cell_height = 0.1
-	nm.agent_radius = 0.3
-	nm.agent_height = 1.7
-	nm.agent_max_climb = 0.2
+	nm.agent_radius = 0.25
+	nm.agent_height = 1.75
+	nm.agent_max_climb = 0.25
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_collision_mask = 1
 	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN
 	nm.geometry_source_group_name = "navsrc"
-	nav_region.navigation_mesh = nm
-	add_child(nav_region)
+	nav_template = nm
 	_build_outdoors()
 	shell = Node3D.new()
 	add_child(shell)
@@ -480,11 +476,22 @@ func rebake_nav() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_bake_pending = false
-	if nav_region == null:
+	if nav_template == null:
 		return
 	var rx := right_x()
-	nav_region.navigation_mesh.filter_baking_aabb = AABB(Vector3(-16, -1, -12), Vector3(rx + 32, 5, 25))
-	nav_region.bake_navigation_mesh(false)
+	var nm: NavigationMesh = nav_template.duplicate()
+	nm.filter_baking_aabb = AABB(Vector3(-16, -1, -12), Vector3(rx + 32, 5, 25))
+	var src := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(nm, src, self)
+	NavigationServer3D.bake_from_source_geometry_data(nm, src)
+	# Swap in a brand-new region each time: updating an existing region's mesh
+	# never reaches the navigation server on newer Godot versions (4.5+).
+	var old := nav_region
+	nav_region = NavigationRegion3D.new()
+	nav_region.navigation_mesh = nm
+	add_child(nav_region)
+	if old != null:
+		old.queue_free()
 
 func on_held_changed() -> void:
 	_rebuild_markers()
