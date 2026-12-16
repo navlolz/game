@@ -85,6 +85,8 @@ func _process(_d: float) -> void:
 				reg.give_change()
 			else:
 				reg.take_card()
+				assert(reg.card_node.get_parent() == reg.term_node, "card not moved into the terminal")
+				var card_ref = reg.card_node
 				reg.key_press("9")
 				reg.key_press("OK")   # wrong amount: should be rejected
 				assert(reg.phase == "card")
@@ -94,6 +96,7 @@ func _process(_d: float) -> void:
 				assert(reg.phase == "done")
 				reg.done_t = 0.0
 				reg._process(0.016)
+				assert(card_ref.is_queued_for_deletion(), "card left in the terminal")
 			assert(reg.cust == null, "customer not finished")
 			assert(absf(Game.money - _rewards - money_before - tot) < 0.01, "money mismatch %f vs %f" % [Game.money - money_before, tot])
 			assert(c.hands_mode == "paid")

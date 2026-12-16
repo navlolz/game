@@ -230,7 +230,7 @@ func _build_help() -> Control:
 	r.custom_minimum_size = Vector2(820, 620)
 	r.text = """[font_size=26][color=#7fd8ff]How to run your fish store[/color][/font_size]
 
-[b]Controls:[/b] WASD move, Shift sprint, [b]C[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]E[/b]/Left click interact, [b]F[/b]/Right click secondary, [b]Q[/b] drop box, [b]R[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]H[/b] help, [b]Esc[/b] menu.
+[b]Controls:[/b] WASD move, Shift sprint, [b]C[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]E[/b]/Left click interact, [b]F[/b]/Right click secondary, [b]Q[/b] drop box, [b]R[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]P[/b] FinFeed (post your own photos with New Photo Post), [b]H[/b] help, [b]Esc[/b] menu.
 
 [b]1. Order stock[/b] at the [color=#9fe]computer in the back room[/color]. A delivery truck drops boxes in the back room soon after.
 [b]2. Stock shelves:[/b] pick up a product box and press E on a shelf slot to put items out. Customers buy what's on the shelves. F takes one back.
@@ -758,19 +758,47 @@ class StarRow extends Control:
 			draw_colored_polygon(pts, Color(0.35, 0.35, 0.4) if fill < 0.5 else Color(1.0, 0.8, 0.2))
 
 func open_finfeed() -> void:
-	var r := _make_panel("FinFeed", Vector2(560, 840))
+	var r := _make_panel("FinFeed", Vector2(600, 860))
 	r[0].set_meta("feed", true)
-	_feed_view(r[1], 520)
+	_feed_view(r[1], 560)
 	_open(r[0])
+
+var feed_tab := "feed"   # "feed" (everything) or "profile" (the store's own account)
 
 func _feed_view(parent: Control, width: float) -> void:
 	var soc = main.social
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 8)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var show_tab := func(which: String) -> void:
+		feed_tab = which
+		_clear(body)
+		if which == "profile":
+			_profile_view(body, width)
+		else:
+			_feed_list(body, width)
+	var b_feed := _btn("Feed", func(): show_tab.call("feed"))
+	var b_me := _btn("My Store", func(): show_tab.call("profile"))
+	var b_new := _btn("New Photo Post", start_photo_mode)
+	b_new.add_theme_color_override("font_color", Color(1, 0.9, 0.5))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(b_feed)
+	tabs.add_child(b_me)
+	tabs.add_child(gap)
+	tabs.add_child(b_new)
+	parent.add_child(tabs)
+	parent.add_child(body)
+	show_tab.call(feed_tab)
+
+func _feed_list(parent: Control, width: float) -> void:
+	var soc = main.social
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
-	var nm := _lbl("@" + Game.store_name.to_lower().replace(" ", ""), 20, Color(0.7, 0.95, 1))
-	head.add_child(nm)
 	head.add_child(StarRow.new(soc.average_rating(), 18))
-	head.add_child(_lbl("%.1f avg   %d followers   %d posts" % [soc.average_rating(), Game.followers, Game.posts.size()],
+	head.add_child(_lbl("%.1f avg from %d reviews   %d followers" % [soc.average_rating(), soc.review_count(), Game.followers],
 		16, Color(0.85, 0.85, 0.9)))
 	parent.add_child(head)
 	var hint := _lbl("Customers post here after visiting. Good reviews bring followers, and followers bring customers.",
@@ -778,23 +806,193 @@ func _feed_view(parent: Control, width: float) -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size.x = width
 	parent.add_child(hint)
+	_post_list(parent, width, Game.posts, "No posts yet. Open the store and keep your customers happy!")
+
+func _post_list(parent: Control, width: float, posts: Array, empty_text: String, min_h := 560.0) -> void:
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.custom_minimum_size = Vector2(width, 560)
+	sc.custom_minimum_size = Vector2(width, min_h)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	parent.add_child(sc)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 12)
 	list.custom_minimum_size.x = width - 20
 	sc.add_child(list)
-	if Game.posts.is_empty():
-		list.add_child(_lbl("No posts yet. Open the store and keep your customers happy!", 17, Color(0.8, 0.8, 0.85)))
+	if posts.is_empty():
+		var l := _lbl(empty_text, 17, Color(0.8, 0.8, 0.85))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = width - 30
+		list.add_child(l)
 	var shown := 0
-	for post in Game.posts:
+	for post in posts:
 		if shown >= 25:
 			break
 		shown += 1
 		list.add_child(_post_card(post, width - 30))
+
+## The store's own profile page: avatar, handle, stats and the photos you've posted.
+func _profile_view(parent: Control, width: float) -> void:
+	var soc = main.social
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	top.add_child(_avatar(soc.store_handle(), soc.STORE_COLOR, 72))
+	var who := VBoxContainer.new()
+	who.add_child(_lbl("@" + soc.store_handle(), 22, Color(0.95, 0.97, 1)))
+	who.add_child(_lbl(Game.store_name + "  -  aquarium & fish store", 15, Color(0.7, 0.8, 0.9)))
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 22)
+	for st in [[str(Game.followers), "followers"], [str(soc.own_posts().size()), "posts"],
+			[str(soc.total_own_likes()), "likes"], ["%.1f" % soc.average_rating(), "rating"]]:
+		var col := VBoxContainer.new()
+		col.add_child(_lbl(st[0], 20, Color(1, 1, 1)))
+		col.add_child(_lbl(st[1], 13, Color(0.65, 0.75, 0.85)))
+		stats.add_child(col)
+	who.add_child(stats)
+	top.add_child(who)
+	parent.add_child(top)
+	var tip := _lbl("Post photos of your best tanks. Clean, decorated tanks full of fish get the most likes and followers. "
+		+ "Posting too often wears people out.", 14, Color(0.65, 0.75, 0.85))
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip.custom_minimum_size.x = width
+	parent.add_child(tip)
+	_post_list(parent, width, soc.own_posts(), "You haven't posted anything yet. Press \"New Photo Post\", "
+		+ "aim at a nice tank and click to take the picture.", 470)
+
+func _avatar(nm: String, color: String, size := 40) -> Control:
+	var av := PanelContainer.new()
+	var avs := StyleBoxFlat.new()
+	avs.bg_color = Color(color)
+	avs.set_corner_radius_all(size / 2)
+	av.add_theme_stylebox_override("panel", avs)
+	av.custom_minimum_size = Vector2(size, size)
+	var ini := _lbl(nm.left(1).to_upper(), int(size * 0.5), Color.WHITE)
+	ini.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ini.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	av.add_child(ini)
+	return av
+
+# ------------------------------------------------------------------ photo mode
+var photo_mode := false
+var photo_overlay: Control
+
+## Walk around and frame a shot; left click takes the picture, Esc cancels.
+func start_photo_mode() -> void:
+	close_panel()
+	photo_mode = true
+	if photo_overlay == null:
+		photo_overlay = Control.new()
+		photo_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		photo_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(photo_overlay)
+		# viewfinder corner brackets
+		for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+			for horiz in [true, false]:
+				var r := ColorRect.new()
+				r.color = Color(1, 1, 1, 0.85)
+				r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				r.anchor_left = corner.x
+				r.anchor_right = corner.x
+				r.anchor_top = corner.y
+				r.anchor_bottom = corner.y
+				var w := 70.0 if horiz else 5.0
+				var h := 5.0 if horiz else 70.0
+				var x := 60.0 if corner.x == 0 else -60.0 - w
+				var y := 60.0 if corner.y == 0 else -60.0 - h
+				r.offset_left = x
+				r.offset_right = x + w
+				r.offset_top = y
+				r.offset_bottom = y + h
+				photo_overlay.add_child(r)
+		var lab := _lbl("PHOTO MODE   Left click: take picture   Esc: cancel", 20, Color(1, 1, 1))
+		lab.anchor_left = 0.5
+		lab.anchor_right = 0.5
+		lab.anchor_top = 1.0
+		lab.anchor_bottom = 1.0
+		lab.offset_left = -300
+		lab.offset_right = 300
+		lab.offset_top = -110
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		photo_overlay.add_child(lab)
+	photo_overlay.visible = true
+	game_ui.visible = false
+	help_panel.visible = false
+
+func _end_photo_mode() -> void:
+	photo_mode = false
+	if photo_overlay:
+		photo_overlay.visible = false
+	game_ui.visible = true
+
+func _input(event: InputEvent) -> void:
+	if not photo_mode:
+		return
+	if event.is_action_pressed("pause"):
+		_end_photo_mode()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		get_viewport().set_input_as_handled()
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED   # first click on the web just grabs the mouse
+			return
+		_snap_photo()
+	elif event is InputEventMouseButton or (event is InputEventKey and event.pressed
+			and not event.is_action("crouch") and not event.is_action("jump")):
+		# walking, looking and crouching work; interacting with the store doesn't while framing a shot
+		get_viewport().set_input_as_handled()
+
+func _snap_photo() -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var score: float = main.social.photo_score(cam)
+	photo_overlay.visible = false
+	var id := Game.next_uid()
+	var path: String = await main.social.snap_player_view(id)
+	Sfx.play("click", -2.0, 1.6)
+	_end_photo_mode()
+	open_post_composer(path, score)
+
+## Preview the picture, write a caption and post it from the store's account.
+func open_post_composer(path: String, score: float) -> void:
+	var r := _make_panel("New FinFeed Post", Vector2(600, 700))
+	var v: VBoxContainer = r[1]
+	var tex: Texture2D = main.social.photo_texture(path)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(560, 315)
+		v.add_child(tr)
+	else:
+		v.add_child(_lbl("(The picture couldn't be taken here, but you can still post.)", 15, Color(1, 0.8, 0.6)))
+	var verdict := "Stunning shot! This will do great." if score >= 7.0 else (
+		"Nice photo." if score >= 4.0 else ("It's okay. Get closer to a nice, clean tank for more likes." if score >= 1.5
+		else "There's no tank in this shot. Followers want to see your fish!"))
+	var sr := StarRow.new(score / 2.0, 18)
+	v.add_child(_hbox([_lbl("Photo rating:", 16, Color(0.8, 0.85, 0.9)), sr, _lbl(verdict, 15, Color(0.9, 0.9, 0.7))]))
+	v.add_child(_lbl("Caption", 16, Color(0.7, 0.9, 1)))
+	var cap := LineEdit.new()
+	cap.placeholder_text = "Say something about this photo..."
+	cap.max_length = 140
+	cap.custom_minimum_size.x = 560
+	v.add_child(cap)
+	v.add_child(_btn("Suggest a caption", func(): cap.text = main.social.CAPTIONS.pick_random()))
+	var post_btn := _btn("Post", func():
+		main.social.publish_own(path, cap.text, score)
+		feed_tab = "profile"
+		close_panel()
+		open_finfeed())
+	post_btn.add_theme_color_override("font_color", Color(0.6, 1, 0.7))
+	v.add_child(_hbox([post_btn, _btn("Retake", func():
+		_discard_photo(path)
+		start_photo_mode()), _btn("Discard", func():
+		_discard_photo(path)
+		close_panel())]))
+	_open(r[0])
+
+func _discard_photo(path: String) -> void:
+	if path != "" and FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	main.social.photo_cache.erase(path)
 
 func _post_card(post: Dictionary, width: float) -> Control:
 	var card := PanelContainer.new()
@@ -826,7 +1024,11 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	top.add_child(StarRow.new(float(post.stars), 18))
+	var own: bool = post.get("own", false)
+	if own:
+		top.add_child(_lbl("YOUR STORE", 13, Color(0.5, 0.9, 1)))
+	else:
+		top.add_child(StarRow.new(float(post.stars), 18))
 	v.add_child(top)
 	var tex: Texture2D = main.social.photo_texture(String(post.photo))
 	if tex != null:
@@ -849,6 +1051,9 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	like.pressed.connect(func():
 		main.social.toggle_like(post)
 		upd.call())
+	if post.get("own", false):
+		like.disabled = true
+		like.text = "%d likes" % int(post.likes)
 	v.add_child(_hbox([like]))
 	return card
 

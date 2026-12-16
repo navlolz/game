@@ -139,9 +139,10 @@ func _process(delta: float) -> void:
 			var age_days: int = Game.day - int(po.day)
 			if age_days > 2:
 				continue
-			var gain := randi_range(0, int(1 + Game.followers * 0.004 * po.stars))
+			var weight: float = float(po.get("score", 0.0)) / 2.0 if po.get("own", false) else float(po.stars)
+			var gain := randi_range(0, int(1 + Game.followers * 0.004 * weight))
 			po.likes = int(po.likes) + gain
-			if gain > 0 and po.stars >= 4 and randf() < 0.3:
+			if gain > 0 and weight >= 4.0 and randf() < 0.3:
 				_add_followers(1)
 
 func _publish(post: Dictionary) -> void:
@@ -173,12 +174,125 @@ func toggle_like(post: Dictionary) -> void:
 				_add_followers(1)   # the poster appreciates it and tells their friends
 
 func average_rating() -> float:
-	if Game.posts.is_empty():
-		return 0.0
 	var s := 0.0
+	var n := 0
 	for p in Game.posts:
-		s += float(p.stars)
-	return s / Game.posts.size()
+		if not p.get("own", false):
+			s += float(p.stars)
+			n += 1
+	return s / n if n > 0 else 0.0
+
+func review_count() -> int:
+	var n := 0
+	for p in Game.posts:
+		if not p.get("own", false):
+			n += 1
+	return n
+
+# ------------------------------------------------------------------ the store's own account
+const STORE_COLOR := "1e88b4"
+const CAPTIONS := ["Fresh fish just arrived - come say hi!", "Our planted tank is looking amazing today.",
+	"Tank of the week!", "Who wants to take one of these beauties home?", "Freshly cleaned and sparkling.",
+	"Look at these little guys go!", "New aquascape, what do you think?", "Feeding time is the best time.",
+	"Open today 8 AM to 8 PM. Come visit!", "Our baby fish are growing up so fast."]
+
+func store_handle() -> String:
+	var h := ""
+	for ch in Game.store_name.to_lower():
+		if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9") or ch == "_":
+			h += ch
+	return h if h != "" else "mystore"
+
+func own_posts() -> Array:
+	return Game.posts.filter(func(p): return p.get("own", false))
+
+func total_own_likes() -> int:
+	var n := 0
+	for p in own_posts():
+		n += int(p.likes)
+	return n
+
+## How good a photo is (0..10): which tanks are in the shot, how close and centred they are,
+## and how nice they look (plants, decorations, fish, babies, clean water).
+func photo_score(cam: Camera3D) -> float:
+	if cam == null:
+		return 0.0
+	var vp_size := cam.get_viewport().get_visible_rect().size
+	var best := 0.0
+	var extra := 0.0
+	for t in main.tanks:
+		var c: Vector3 = t.water_root.global_position + t.global_basis * Vector3(0, t.water_h * 0.5, 0)
+		if cam.is_position_behind(c):
+			continue
+		var sp := cam.unproject_position(c)
+		var off := (sp / vp_size - Vector2(0.5, 0.5)).length()   # 0 = dead centre
+		if off > 0.6:
+			continue
+		var dist := cam.global_position.distance_to(c)
+		var framing := clampf(1.0 - off * 1.3, 0.0, 1.0) * clampf(2.2 / maxf(dist, 0.5), 0.2, 1.0)
+		var living: int = t.living_fish().size()
+		var looks: float = clampf(float(t.td.plants.size() + t.td.decor.size()) * 0.7 + living * 0.25, 0.0, 6.0)
+		if not t.fry_counts().is_empty():
+			looks += 1.0
+		looks *= clampf(t.quality() / 100.0, 0.2, 1.0)    # nobody likes a photo of a dirty tank
+		if t.td.fish.any(func(f): return f.dead):
+			looks *= 0.4
+		var sc := framing * (2.0 + looks)
+		if sc > best:
+			extra += best * 0.25
+			best = sc
+		else:
+			extra += sc * 0.25
+	return clampf(best + extra, 0.0, 10.0)
+
+## Snap the player's current view (without the HUD). Returns the saved PNG path, or "".
+func snap_player_view(id: int) -> String:
+	if not can_photograph():
+		return ""
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var img := get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		return ""
+	# crop the middle to 16:9, then shrink to the feed's photo size
+	var w := img.get_width()
+	var h := img.get_height()
+	var cw := mini(w, int(h * 16.0 / 9.0))
+	var ch := mini(h, int(cw * 9.0 / 16.0))
+	img = img.get_region(Rect2i((w - cw) / 2, (h - ch) / 2, cw, ch))
+	img.resize(PHOTO_SIZE.x, PHOTO_SIZE.y, Image.INTERPOLATE_BILINEAR)
+	var path := PHOTO_DIR + "own_%d.png" % id
+	img.save_png(path)
+	photo_cache[path] = ImageTexture.create_from_image(img)
+	return path
+
+## Post from the store's account. Good photos earn likes and followers; posting too often wears people out.
+func publish_own(photo: String, caption: String, score: float) -> Dictionary:
+	var recent := 0
+	for p in own_posts():
+		var ago: float = (Game.day - int(p.day)) * 1440.0 + Game.minutes - float(p.min)
+		if ago < 180.0:
+			recent += 1
+	var fatigue := 1.0 / (1.0 + recent)
+	var post := {
+		"id": Game.next_uid(), "user": store_handle(), "color": STORE_COLOR, "own": true,
+		"stars": 0, "text": caption.strip_edges() if caption.strip_edges() != "" else CAPTIONS.pick_random(),
+		"likes": 0, "liked": false, "day": Game.day, "min": Game.minutes, "photo": photo,
+		"score": snappedf(score * fatigue, 0.1),
+	}
+	Game.posts.push_front(post)
+	while Game.posts.size() > MAX_POSTS:
+		var old: Dictionary = Game.posts.pop_back()
+		if old.photo != "" and FileAccess.file_exists(old.photo):
+			DirAccess.remove_absolute(old.photo)
+	var q: float = post.score
+	post.likes = randi_range(0, 1 + int(Game.followers * 0.01 * q / 10.0 * 4.0))
+	_add_followers(int(round(q * 0.8 * randf_range(0.7, 1.3))) + (1 if photo != "" else 0))
+	if q >= 6.0:
+		Game.change_rep(0.3)
+	Game.track("own_posts")
+	Sfx.play("post", -6.0)
+	return post
 
 # ------------------------------------------------------------------ photos
 ## Renders the store from a customer's point of view in front of a tank. Returns the saved PNG path.

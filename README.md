@@ -71,7 +71,12 @@ external art assets.
   Stars depend on their visit (prices, stock, dirty tanks, dead fish, waiting in line, wrong change, pretty
   planted tanks, baby fish). Good reviews win followers, and followers bring more customers. Like posts to
   build your community. Press P or use the computer's FinFeed tab.
-- **Achievements:** 29 goals (sales, perfect change, breeding, cleaning, followers...) that pay cash bonuses.
+- **Your store's FinFeed account:** the **My Store** tab shows your profile (followers, posts, likes, rating)
+  and everything you've posted. Press **New Photo Post**, walk up to a tank, frame the shot and left-click to
+  take the picture, then add a caption and post it. Clean, decorated tanks full of fish earn the most likes
+  and followers; posting too often wears people out.
+- **Card payments:** the customer's card slides chip-first into the terminal's slot and pops out when approved.
+- **Achievements:** 31 goals (sales, perfect change, breeding, cleaning, followers...) that pay cash bonuses.
   See the computer's Achievements tab.
 - **Sound:** all sounds and the background music are generated in code: door chime, register, coins and
   bills, splashes, bubbling filters, the delivery truck horn and more. Volume sliders and a mouse sensitivity slider are in the pause menu (Esc).

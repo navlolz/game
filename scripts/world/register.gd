@@ -43,6 +43,7 @@ var tray_root: Node3D
 var items_root: Node3D
 var pos_display: Label3D
 var term_display: Label3D
+var term_node: Node3D      # the card terminal (tilted); the card slides into a slot on its near end
 var key_areas := []
 var beep_player: AudioStreamPlayer
 var cam_tween: Tween
@@ -142,6 +143,10 @@ func _build_terminal() -> void:
 	t.position = TERM_POS + Vector3(0, 0.045, 0)
 	t.rotation.z = 0.45   # tilted toward the cashier
 	add_child(t)
+	term_node = t
+	# chip-card slot on the near end, facing the cashier
+	Mk.box(t, Vector3(0.012, 0.012, 0.075), Color(0.2, 0.2, 0.22), Vector3(-0.092, 0.016, 0))
+	Mk.box(t, Vector3(0.004, 0.0045, 0.062), Color(0.01, 0.01, 0.01), Vector3(-0.0985, 0.016, 0))
 	Mk.box(t, Vector3(0.18, 0.03, 0.2), Color(0.12, 0.12, 0.13), Vector3(0, 0.015, 0))
 	Mk.box(t, Vector3(0.05, 0.002, 0.16), Color(0.05, 0.12, 0.08), Vector3(0.055, 0.031, 0))
 	term_display = ItemVis.flat_label(t, "", 22, Vector3(0.055, 0.033, 0), Color(0.4, 1, 0.6))
@@ -264,6 +269,8 @@ func _clear_counter() -> void:
 		ch.queue_free()
 	units.clear()
 	cash_nodes.clear()
+	if card_node != null and is_instance_valid(card_node) and card_node.get_parent() == term_node:
+		card_node.queue_free()   # it was moved into the terminal, so clearing the counter misses it
 	card_node = null
 	_clear_tray()
 	_close_drawer()
@@ -466,13 +473,34 @@ func give_change() -> void:
 	_beep(1500.0)
 	finish(c, given - counted)
 
+const CARD_OUT := Vector3(-0.16, 0.016, 0.0)    # lined up in front of the slot (terminal space)
+const CARD_IN := Vector3(-0.072, 0.016, 0.0)     # pushed in: about a third still sticks out
+
+## The card flies over to the terminal, lines up chip-first and slides into the slot.
+func _insert_card() -> void:
+	card_node.reparent(term_node, true)
+	var tw := card_node.create_tween()
+	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card_node, "position", CARD_OUT, 0.3)
+	tw.parallel().tween_property(card_node, "rotation", Vector3(0, -PI * 0.5, 0), 0.3)
+	tw.parallel().tween_property(card_node, "scale", Vector3.ONE, 0.3)
+	tw.tween_property(card_node, "position", CARD_IN, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func(): _beep(1500.0, 0.03))
+
+## Approved: the card pops back out of the slot.
+func _eject_card() -> void:
+	if card_node == null or not is_instance_valid(card_node) or card_node.get_parent() != term_node:
+		return
+	var tw := card_node.create_tween()
+	tw.tween_interval(0.15)
+	tw.tween_property(card_node, "position", CARD_OUT + Vector3(0.02, 0, 0), 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
 ## Card: zoom in on the terminal and type the total.
 func take_card() -> void:
 	if phase != "pay_card":
 		return
 	if card_node:
-		var tw := card_node.create_tween()
-		tw.tween_property(card_node, "position", TERM_POS + Vector3(0.0, 0.0, -0.17), 0.25)
+		_insert_card()
 	phase = "card"
 	card_entry = ""
 	_set_areas(key_areas, true)
@@ -494,6 +522,7 @@ func key_press(k: String) -> void:
 			done_t = 0.7
 			term_display.text = "APPROVED"
 			_beep(1800.0, 0.25)
+			_eject_card()
 			_set_areas(key_areas, false)
 			return
 		Game.emit_signal("notify", "Wrong amount entered - the total is %s." % Mk.money(cust.total()), Color(1, 0.6, 0.4))

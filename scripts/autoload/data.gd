@@ -258,6 +258,8 @@ var ACHIEVEMENTS := [
 	{"id": "five_star_10", "name": "Five Stars", "desc": "Get 10 five-star reviews on FinFeed.", "stat": "five_star", "goal": 10, "reward": 150},
 	{"id": "followers_100", "name": "Influencer", "desc": "Reach 100 FinFeed followers.", "stat": "followers", "goal": 100, "reward": 200},
 	{"id": "followers_1000", "name": "Going Viral", "desc": "Reach 1,000 FinFeed followers.", "stat": "followers", "goal": 1000, "reward": 800},
+	{"id": "own_posts_1", "name": "Say Cheese", "desc": "Post your first photo on FinFeed.", "stat": "own_posts", "goal": 1, "reward": 25},
+	{"id": "own_posts_15", "name": "Content Creator", "desc": "Post 15 photos on FinFeed.", "stat": "own_posts", "goal": 15, "reward": 250},
 	{"id": "likes_20", "name": "Community Manager", "desc": "Like 20 posts on FinFeed.", "stat": "likes_given", "goal": 20, "reward": 50},
 	{"id": "rep_90", "name": "Best in Town", "desc": "Reach 90% reputation.", "stat": "reputation", "goal": 90, "reward": 300},
 	{"id": "reef", "name": "Reef Keeper", "desc": "Sell a saltwater fish.", "stat": "salt_sold", "goal": 1, "reward": 150},
