@@ -1,0 +1,316 @@
+extends Node3D
+## A single fish inside a tank. Lives in the tank's water-local space
+## (origin = bottom center of the water volume, -Z = forward).
+
+const FISH_SHADER := preload("res://shaders/fish.gdshader")
+
+var tank            # tank.gd node
+var data: Dictionary
+var sp: Dictionary
+var L := 0.06       # visual length
+var body_root: Node3D
+var tail_pivot: Node3D
+var body_mat: ShaderMaterial
+var vel := Vector3.ZERO
+var target := Vector3.ZERO
+var state := "wander"
+var timer := 0.0
+var t := 0.0
+var speed := 0.1
+var wag := 0.0
+var focus = null          # plant / food node being interacted with
+var hide_point := Vector3.ZERO
+var crawler := false
+var floating := false
+var phase := 0.0
+
+func setup(p_tank, p_data: Dictionary) -> void:
+	tank = p_tank
+	data = p_data
+	sp = Data.FISH[data.sp]
+	L = clampf(sp.len * 1.7, 0.045, 0.5)
+	crawler = sp.shape in ["shrimp", "snail"]
+	speed = clampf(0.05 + L * 0.9, 0.06, 0.28)
+	if crawler:
+		speed = 0.025 if sp.shape == "snail" else 0.05
+	phase = randf() * TAU
+	_build()
+	position = tank.random_point(sp.zone, L)
+	target = position
+	_pick_action()
+	update_look()
+
+func _build() -> void:
+	body_root = Node3D.new()
+	add_child(body_root)
+	body_mat = ShaderMaterial.new()
+	body_mat.shader = FISH_SHADER
+	body_mat.set_shader_parameter("c1", sp.c1)
+	body_mat.set_shader_parameter("c2", sp.c2)
+	body_mat.set_shader_parameter("c3", sp.c3)
+	body_mat.set_shader_parameter("pattern", sp.pattern)
+	body_mat.set_shader_parameter("seed", randf() * 10.0)
+	var fin_col: Color = sp.c1.lerp(sp.c2, 0.4)
+	fin_col.a = 0.85
+	match sp.shape:
+		"shrimp":
+			_build_shrimp()
+			return
+		"snail":
+			_build_snail()
+			return
+	var dims := {
+		"slim": Vector2(0.32, 0.18), "round": Vector2(0.5, 0.22), "guppy": Vector2(0.3, 0.16),
+		"sword": Vector2(0.3, 0.17), "betta": Vector2(0.36, 0.2), "cory": Vector2(0.4, 0.26),
+		"pleco": Vector2(0.24, 0.36), "angel": Vector2(0.72, 0.12), "disc": Vector2(0.95, 0.16),
+		"gourami": Vector2(0.52, 0.18), "loach": Vector2(0.3, 0.2), "eel": Vector2(0.15, 0.12),
+		"fancy": Vector2(0.72, 0.55), "oscar": Vector2(0.55, 0.26), "tang": Vector2(0.8, 0.13),
+	}
+	var dm: Vector2 = dims.get(sp.shape, Vector2(0.35, 0.2))
+	var h := dm.x * L
+	var w := dm.y * L
+	var body := Mk.sphere(body_root, 0.5, body_mat, Vector3.ZERO, Vector3(w, h, L), 14)
+	body.name = "Body"
+	# eyes
+	var er := maxf(L * 0.055, 0.0035)
+	for s in [-1, 1]:
+		Mk.sphere(body_root, er, Color(0.02, 0.02, 0.02), Vector3(s * w * 0.42, h * 0.12, -L * 0.33), Vector3.ONE, 6)
+	# tail
+	tail_pivot = Node3D.new()
+	tail_pivot.position = Vector3(0, 0, L * 0.45)
+	body_root.add_child(tail_pivot)
+	var ts := L * 0.32
+	var tail_col: Color = fin_col
+	match sp.shape:
+		"guppy":
+			ts = L * 0.55
+			tail_col = sp.c3
+			tail_col.a = 0.9
+		"betta":
+			ts = L * 0.7
+			tail_col = sp.c2.lerp(sp.c1, 0.3)
+			tail_col.a = 0.85
+		"fancy":
+			ts = L * 0.6
+			tail_col = Color(sp.c1.r, sp.c1.g, sp.c1.b, 0.7)
+		"eel", "loach":
+			ts = L * 0.18
+		"pleco", "cory":
+			ts = L * 0.25
+	Mk.fan(tail_pivot, [Vector3.ZERO, Vector3(0, ts * 0.9, ts * 1.1), Vector3(0, ts * 0.15, ts * 0.75),
+		Vector3(0, -ts * 0.15, ts * 0.75), Vector3(0, -ts * 0.9, ts * 1.1)], tail_col)
+	if sp.shape == "sword":
+		Mk.fan(tail_pivot, [Vector3(0, -ts * 0.5, ts * 0.5), Vector3(0, -ts * 0.9, ts * 1.1),
+			Vector3(0, -ts * 0.75, ts * 2.4)], Color(0.1, 0.1, 0.1))
+	# dorsal fin
+	var dh := h * 0.35
+	if sp.shape in ["angel", "betta"]:
+		dh = h * 0.9
+	elif sp.shape == "tang":
+		dh = h * 0.25
+	Mk.fan(body_root, [Vector3(0, h * 0.4, -L * 0.15), Vector3(0, h * 0.45 + dh, L * 0.12),
+		Vector3(0, h * 0.35, L * 0.3)], fin_col)
+	# anal / bottom fin for tall shapes
+	if sp.shape in ["angel", "betta", "disc", "tang", "gourami"]:
+		var ah := h * (0.9 if sp.shape in ["angel", "betta"] else 0.3)
+		Mk.fan(body_root, [Vector3(0, -h * 0.35, -L * 0.05), Vector3(0, -h * 0.45 - ah, L * 0.2),
+			Vector3(0, -h * 0.3, L * 0.32)], fin_col)
+	if sp.shape == "gourami":  # feeler fins
+		for s in [-1, 1]:
+			Mk.fan(body_root, [Vector3(s * w * 0.3, -h * 0.3, -L * 0.2), Vector3(s * w * 0.35, -h * 0.9, L * 0.1),
+				Vector3(s * w * 0.3, -h * 0.85, L * 0.12)], sp.c2)
+	if sp.shape in ["pleco", "cory"]:  # whiskers / flat belly
+		Mk.box(body_root, Vector3(w * 0.8, h * 0.08, L * 0.6), sp.c2, Vector3(0, -h * 0.45, 0))
+	# pectoral fins
+	for s in [-1, 1]:
+		Mk.fan(body_root, [Vector3(s * w * 0.45, -h * 0.1, -L * 0.15), Vector3(s * w * 0.9, -h * 0.25, -L * 0.02),
+			Vector3(s * w * 0.6, -h * 0.3, L * 0.05)], fin_col)
+
+func _build_shrimp() -> void:
+	for i in range(5):
+		var z := -L * 0.35 + i * L * 0.17
+		var r := L * (0.16 - i * 0.018)
+		Mk.sphere(body_root, r, body_mat, Vector3(0, L * 0.12 - absf(i - 1.5) * L * 0.02, z), Vector3(0.9, 1.0, 1.1), 8)
+	tail_pivot = Node3D.new()
+	tail_pivot.position = Vector3(0, L * 0.08, L * 0.45)
+	body_root.add_child(tail_pivot)
+	var c: Color = sp.c1
+	c.a = 0.9
+	Mk.fan(tail_pivot, [Vector3.ZERO, Vector3(-L * 0.12, 0, L * 0.15), Vector3(L * 0.12, 0, L * 0.15)], c)
+	for s in [-1, 1]:  # antennae + legs
+		Mk.fan(body_root, [Vector3(s * L * 0.03, L * 0.15, -L * 0.45), Vector3(s * L * 0.25, L * 0.35, -L * 1.0),
+			Vector3(s * L * 0.26, L * 0.36, -L * 0.98)], c)
+		for k in range(3):
+			Mk.fan(body_root, [Vector3(s * L * 0.05, L * 0.05, -L * 0.2 + k * L * 0.12),
+				Vector3(s * L * 0.15, -L * 0.04, -L * 0.18 + k * L * 0.12), Vector3(s * L * 0.15, -L * 0.04, -L * 0.15 + k * L * 0.12)], c)
+
+func _build_snail() -> void:
+	Mk.sphere(body_root, 0.5, body_mat, Vector3(0, L * 0.45, L * 0.05), Vector3(L * 0.8, L * 0.9, L * 0.9), 12)
+	Mk.sphere(body_root, 0.5, sp.c2, Vector3(0, L * 0.1, -L * 0.15), Vector3(L * 0.45, L * 0.25, L * 1.1), 10)
+	for s in [-1, 1]:
+		Mk.cyl(body_root, L * 0.02, L * 0.03, L * 0.35, sp.c2, Vector3(s * L * 0.1, L * 0.25, -L * 0.6), 5).rotation.x = -0.6
+	tail_pivot = Node3D.new()
+	body_root.add_child(tail_pivot)
+
+# ------------------------------------------------------------------ behaviour
+func _pick_action() -> void:
+	focus = null
+	timer = randf_range(2.0, 5.0)
+	if data.dead:
+		state = "dead"
+		return
+	if data.sick:
+		state = "sick"
+		target = tank.random_point("bottom", L)
+		timer = randf_range(3.0, 6.0)
+		return
+	if data.hunger > 25.0 and tank.food_bits.size() > 0:
+		focus = tank.food_bits[randi() % tank.food_bits.size()]
+		state = "eat"
+		timer = 8.0
+		return
+	var r := randf()
+	var shy: float = sp.shy
+	var play: float = sp.playful
+	if r < shy * 0.35:
+		var hp = tank.get_hide_point(L)
+		if hp != null:
+			state = "go_hide"
+			hide_point = hp
+			target = hp
+			timer = 10.0
+			return
+	r = randf()
+	if r < play * 0.45:
+		var pl = tank.get_random_plant()
+		if pl != null:
+			focus = pl
+			state = "go_plant"
+			target = tank.plant_touch_point(pl, L, crawler)
+			timer = 10.0
+			return
+	state = "wander"
+	if sp.school and not crawler:
+		var leader = tank.school_leader(data.sp, self)
+		if leader != null and leader != self:
+			target = tank.clamp_point(leader.target + Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4),
+				randf_range(-1, 1)) * L * 2.5, L)
+			return
+	target = tank.random_point(sp.zone if not crawler else "bottom", L)
+
+func _process(delta: float) -> void:
+	t += delta
+	if body_mat:
+		body_mat.set_shader_parameter("sick", 1.0 if data.sick and not data.dead else 0.0)
+		body_mat.set_shader_parameter("dead", 1.0 if data.dead else 0.0)
+	if data.dead:
+		_process_dead(delta)
+		return
+	timer -= delta
+	var spd := speed * (0.35 if data.sick else 1.0) * clampf(data.health / 60.0, 0.4, 1.0)
+	match state:
+		"wander", "sick":
+			if position.distance_to(target) < L * 0.5 or timer <= 0.0:
+				_pick_action()
+		"eat":
+			if focus == null or not is_instance_valid(focus):
+				_pick_action()
+			else:
+				target = focus.position
+				spd *= 1.8
+				if position.distance_to(target) < L * 0.6:
+					tank.eat_food(focus, self)
+					_pick_action()
+				elif timer <= 0.0:
+					_pick_action()
+		"go_hide":
+			spd *= 0.8
+			if position.distance_to(hide_point) < L * 0.4:
+				state = "hiding"
+				timer = randf_range(4.0, 10.0)
+			elif timer <= 0.0:
+				_pick_action()
+		"hiding":
+			target = hide_point + Vector3(sin(t * 0.7) * L * 0.2, 0, 0)
+			spd *= 0.2
+			if timer <= 0.0:
+				_pick_action()
+		"go_plant":
+			if focus == null or not is_instance_valid(focus):
+				_pick_action()
+			elif position.distance_to(target) < L * 0.5:
+				state = "peck" if randf() < 0.6 else "play"
+				timer = randf_range(3.0, 6.0)
+			elif timer <= 0.0:
+				_pick_action()
+		"peck":
+			if focus == null or not is_instance_valid(focus):
+				_pick_action()
+			else:
+				# dart in and out at the leaves
+				var fp: Vector3 = focus.position
+				var dir := Vector3(fp.x - position.x, 0, fp.z - position.z)
+				if dir.length() > 0.001:
+					dir = dir.normalized()
+				position += dir * sin(t * 14.0) * L * 0.012
+				tank.wiggle_plant(focus)
+				spd *= 0.3
+				if timer <= 0.0:
+					_pick_action()
+		"play":
+			if focus == null or not is_instance_valid(focus):
+				_pick_action()
+			else:
+				var c: Vector3 = focus.position
+				var ang := t * 1.6 + phase
+				var rad := maxf(0.06, L * 1.2)
+				target = tank.clamp_point(Vector3(c.x + cos(ang) * rad, clampf(position.y, c.y + 0.03, c.y + focus.get_meta("h", 0.2)),
+					c.z + sin(ang) * rad), L)
+				if fmod(t, 0.8) < 0.03:
+					tank.wiggle_plant(focus)
+				if timer <= 0.0:
+					_pick_action()
+	if crawler:
+		target.y = tank.floor_y() + L * 0.05
+	var to := target - position
+	var desired := Vector3.ZERO
+	if to.length() > 0.001:
+		desired = to.normalized() * spd * clampf(to.length() / (L * 1.5), 0.25, 1.0)
+	vel = vel.lerp(desired, clampf(delta * 2.5, 0, 1))
+	position += vel * delta
+	if state != "hiding" and state != "go_hide":
+		position = tank.clamp_point(position, L * 0.5)
+	if crawler:
+		position.y = tank.floor_y() + L * 0.02
+	update_look(delta)
+	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
+	if tail_pivot:
+		tail_pivot.rotation.y = sin(t * (6.0 + swim * 9.0) + phase) * (0.25 + 0.25 * swim)
+	body_root.position.y = sin(t * 2.0 + phase) * L * 0.03
+	var tilt := 0.0
+	if data.sick:
+		tilt = 0.5 + sin(t * 1.3) * 0.2
+	body_root.rotation.z = lerpf(body_root.rotation.z, tilt, delta * 2.0)
+
+func update_look(delta := 1.0) -> void:
+	var d := vel
+	if d.length() < 0.004:
+		return
+	d.y *= 0.5
+	if crawler:
+		d.y = 0
+	if d.length() < 0.001:
+		return
+	var b := Basis.looking_at(d.normalized(), Vector3.UP)
+	var q := Quaternion(transform.basis.orthonormalized()).slerp(Quaternion(b), clampf(delta * 5.0, 0, 1))
+	transform.basis = Basis(q)
+
+func _process_dead(delta: float) -> void:
+	if crawler:
+		body_root.rotation.z = lerpf(body_root.rotation.z, PI * 0.5, delta)
+		return
+	var top: float = tank.water_h - L * 0.3
+	position.y = move_toward(position.y, top, delta * 0.03)
+	body_root.rotation.z = lerpf(body_root.rotation.z, PI, delta * 0.8)
+	if tail_pivot:
+		tail_pivot.rotation.y = 0.0

@@ -1,0 +1,528 @@
+extends Node
+## Global game state, economy, time of day, bills and saving.
+
+signal money_changed(value)
+signal time_changed(minutes)
+signal notify(text, color)
+signal store_open_changed(open)
+signal day_closed          # store closed and empty -> show report
+signal new_day(day)
+signal state_changed       # generic refresh for UIs
+
+const SAVE_PATH := "user://aquarium_shop_save.json"
+const START_MIN := 7 * 60
+const OPEN_MIN := 8 * 60
+const CLOSE_MIN := 20 * 60
+const BILL_PERIOD := 3
+
+var sec_per_game_min := 0.6   # 13 game hours ~ 7.8 real minutes
+
+var store_name := "Coral Cove Aquatics"
+var money := 2000.0
+var day := 1
+var minutes := float(START_MIN)
+var store_open := false
+var closing := false          # past closing time, waiting for customers to leave
+var reputation := 50.0
+var xp := 0.0                 # lifetime revenue
+var expansion := 0
+var upgrades := {}
+var licenses := {}
+var prices := {}
+var backstock := {}
+var fixtures := []            # [{uid, type, slot, tank:{} | shelf:{}}]
+var boxes := []               # only used for save/load
+var employees := []           # [{type, name}]
+var bills := []               # [{kind, amount, issued, due, paid}]
+var accrued := {"Electricity": 0.0, "Water": 0.0, "Rent": 0.0}
+var pending_orders := []      # [{items:[{type,id,count}], arrive_day, arrive_min}]
+var today := {}
+var uid_counter := 1
+var running := false          # true while a game is loaded and the world exists
+var power_out := false
+var water_off := false
+var locked_out := false
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	_setup_input()
+	reset_today()
+
+func _setup_input() -> void:
+	var keys := {
+		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
+		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
+		"sprint": [KEY_SHIFT], "interact": [KEY_E], "secondary": [KEY_F], "drop": [KEY_Q],
+		"pack": [KEY_R], "pause": [KEY_ESCAPE], "help": [KEY_H], "jump": [KEY_SPACE],
+	}
+	for a in keys:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a)
+		for k in keys[a]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event(a, ev)
+	if not InputMap.has_action("click"):
+		InputMap.add_action("click")
+		var mb := InputEventMouseButton.new()
+		mb.button_index = MOUSE_BUTTON_LEFT
+		InputMap.action_add_event("click", mb)
+		var mb2 := InputEventMouseButton.new()
+		mb2.button_index = MOUSE_BUTTON_RIGHT
+		InputMap.add_action("rclick")
+		InputMap.action_add_event("rclick", mb2)
+
+func reset_today() -> void:
+	today = {"revenue": 0.0, "customers": 0, "items_sold": 0, "fish_sold": 0, "fish_died": 0,
+		"stock_spent": 0.0, "wages": 0.0, "other_spent": 0.0, "complaints": {}, "water_changes": 0,
+		"rep_start": reputation, "bills_paid": 0.0}
+
+# ------------------------------------------------------------------ new game
+func new_game() -> void:
+	store_name = "Coral Cove Aquatics"
+	money = 2000.0
+	day = 1
+	minutes = float(START_MIN)
+	store_open = false
+	closing = false
+	reputation = 50.0
+	xp = 0.0
+	expansion = 0
+	upgrades = {}
+	licenses = {}
+	prices = {}
+	backstock = {"flakes": 6, "medicine": 2}
+	employees = []
+	bills = []
+	accrued = {"Electricity": 0.0, "Water": 0.0, "Rent": 0.0}
+	pending_orders = []
+	uid_counter = 1
+	power_out = false
+	water_off = false
+	locked_out = false
+	fixtures = []
+	boxes = [
+		{"type": "product", "id": "plant_java_fern", "count": 3, "pos": [3.0, 0.3, -8.5]},
+		{"type": "product", "id": "decor_skull", "count": 2, "pos": [4.2, 0.3, -8.5]},
+		{"type": "fish", "id": "guppy", "count": 4, "pos": [5.4, 0.3, -8.5]},
+	]
+	# Starting tank with a few neons and a plant
+	var tank := new_tank_data("tank_40")
+	for i in range(6):
+		tank.fish.append(new_fish("neon_tetra"))
+	tank.plants.append({"id": "amazon_sword", "x": -0.35, "z": -0.08, "growth": 0.8})
+	tank.plants.append({"id": "vallisneria", "x": 0.42, "z": -0.12, "growth": 0.8})
+	tank.decor.append({"id": "driftwood", "x": 0.05, "z": 0.0, "rot": 0.4})
+	fixtures.append({"uid": next_uid(), "type": "tank_40", "slot": "back_0_1", "tank": tank})
+	var shelf := new_shelf_data("shelf_small")
+	shelf.slots[0] = {"pid": "flakes", "count": 8}
+	shelf.slots[1] = {"pid": "net", "count": 0}
+	fixtures.append({"uid": next_uid(), "type": "shelf_small", "slot": "isl_1_0_f", "shelf": shelf})
+	reset_today()
+	running = true
+	emit_signal("state_changed")
+	emit_signal("money_changed", money)
+
+func next_uid() -> int:
+	uid_counter += 1
+	return uid_counter
+
+func new_tank_data(type: String) -> Dictionary:
+	var salt: bool = Data.FIXTURES[type].water == "salt"
+	return {"fish": [], "plants": [], "decor": [], "substrate": "aragonite" if salt else "gravel_natural",
+		"dirt": 5.0, "algae": 0.0, "filter": 1, "light": 4 if salt else 1, "heater": true, "air": false,
+		"co2": false, "fert": 0.0, "medicated": 0.0, "fed": 0.0}
+
+func new_shelf_data(type: String) -> Dictionary:
+	var n: int = Data.FIXTURES[type].levels * Data.FIXTURES[type].cols
+	var slots := []
+	for i in range(n):
+		slots.append({"pid": "", "count": 0})
+	return {"slots": slots}
+
+func new_fish(sp: String) -> Dictionary:
+	return {"sp": sp, "health": 100.0, "hunger": 10.0, "sick": false, "dead": false,
+		"uid": next_uid(), "dead_time": 0.0}
+
+# ------------------------------------------------------------------ economy
+func get_price(id: String) -> float:
+	if prices.has(id):
+		return prices[id]
+	return Data.market_price(id)
+
+func set_price(id: String, v: float) -> void:
+	prices[id] = snappedf(maxf(v, 0.01), 0.01)
+	emit_signal("state_changed")
+
+func can_afford(v: float) -> bool:
+	return money >= v - 0.001
+
+func spend(v: float, category := "other_spent") -> bool:
+	if not can_afford(v):
+		emit_signal("notify", "Not enough money!", Color(1, 0.4, 0.4))
+		return false
+	money -= v
+	if today.has(category):
+		today[category] += v
+	emit_signal("money_changed", money)
+	return true
+
+func earn(v: float) -> void:
+	money += v
+	xp += v
+	today.revenue += v
+	emit_signal("money_changed", money)
+
+func level() -> int:
+	return 1 + int(sqrt(xp / 400.0))
+
+func next_level_xp() -> float:
+	var l := level()
+	return 400.0 * l * l
+
+func change_rep(d: float) -> void:
+	reputation = clampf(reputation + d, 0.0, 100.0)
+
+func complain(reason: String) -> void:
+	today.complaints[reason] = today.complaints.get(reason, 0) + 1
+
+func is_unlocked(lic: String) -> bool:
+	return lic == "" or licenses.has(lic)
+
+func upgrade_level(id: String) -> int:
+	return int(upgrades.get(id, 0))
+
+func upgrade_cost(id: String) -> float:
+	var base: float = Data.UPGRADES[id].cost
+	return base * pow(2.2, upgrade_level(id))
+
+func buy_upgrade(id: String) -> bool:
+	var u: Dictionary = Data.UPGRADES[id]
+	if upgrade_level(id) >= u.max or level() < u.level:
+		return false
+	if not spend(upgrade_cost(id)):
+		return false
+	upgrades[id] = upgrade_level(id) + 1
+	emit_signal("notify", "Upgrade purchased: " + u.name, Color(0.5, 1, 0.6))
+	emit_signal("state_changed")
+	return true
+
+func buy_license(id: String) -> bool:
+	var l: Dictionary = Data.LICENSES[id]
+	if licenses.has(id) or level() < l.level:
+		return false
+	if not spend(l.cost):
+		return false
+	licenses[id] = true
+	emit_signal("notify", "License acquired: " + l.name, Color(0.5, 1, 0.6))
+	emit_signal("state_changed")
+	return true
+
+func buy_expansion() -> bool:
+	if expansion >= Data.EXPANSIONS.size():
+		return false
+	var e: Dictionary = Data.EXPANSIONS[expansion]
+	if level() < e.level:
+		return false
+	if not spend(e.cost):
+		return false
+	expansion += 1
+	emit_signal("notify", e.name + " complete!", Color(0.5, 1, 0.6))
+	emit_signal("state_changed")
+	return true
+
+func staff_count(type: String) -> int:
+	var n := 0
+	for e in employees:
+		if e.type == type:
+			n += 1
+	return n
+
+func hire(type: String) -> bool:
+	var s: Dictionary = Data.STAFF[type]
+	if xp < s.unlock or staff_count(type) >= s.max:
+		return false
+	var nm: String = Data.STAFF_NAMES[randi() % Data.STAFF_NAMES.size()]
+	employees.append({"type": type, "name": nm})
+	emit_signal("notify", "Hired %s the %s" % [nm, s.name], Color(0.5, 1, 0.6))
+	emit_signal("state_changed")
+	return true
+
+func fire(index: int) -> void:
+	if index >= 0 and index < employees.size():
+		var e: Dictionary = employees[index]
+		employees.remove_at(index)
+		emit_signal("notify", "%s has left the store." % e.name, Color(1, 0.8, 0.4))
+		emit_signal("state_changed")
+
+# ------------------------------------------------------------------ orders
+func delivery_minutes() -> float:
+	return 15.0 if upgrade_level("express_delivery") > 0 else 45.0
+
+func order_cost(items: Array) -> float:
+	var total := 0.0
+	for it in items:
+		total += unit_order_cost(it.type, it.id) * it.count
+	return total
+
+func unit_order_cost(type: String, id: String) -> float:
+	match type:
+		"product":
+			return Data.PRODUCTS[id].cost * Data.PRODUCTS[id].box
+		"fish":
+			return Data.FISH[id].cost * Data.FISH[id].batch
+		"fixture":
+			return Data.FIXTURES[id].cost
+	return 0.0
+
+func place_order(items: Array) -> bool:
+	if items.is_empty():
+		return false
+	var cost := order_cost(items)
+	if not spend(cost, "stock_spent"):
+		return false
+	var arrive := minutes + delivery_minutes()
+	var order := {"items": items.duplicate(true), "arrive_day": day, "arrive_min": arrive}
+	if arrive > CLOSE_MIN + 30:
+		order.arrive_day = day + 1
+		order.arrive_min = START_MIN + 10
+	pending_orders.append(order)
+	emit_signal("notify", "Order placed ($%.2f). Truck arriving around %s." % [cost, fmt_time(order.arrive_min)],
+		Color(0.6, 0.85, 1))
+	return true
+
+# ------------------------------------------------------------------ time
+func fmt_time(m: float) -> String:
+	var h := int(m) / 60
+	var mm := int(m) % 60
+	var ap := "AM" if h < 12 else "PM"
+	var h12 := h % 12
+	if h12 == 0:
+		h12 = 12
+	return "%d:%02d %s" % [h12, mm, ap]
+
+func set_open(v: bool) -> void:
+	if v and (minutes >= CLOSE_MIN or closing):
+		emit_signal("notify", "It's after closing time. Come back tomorrow!", Color(1, 0.7, 0.4))
+		return
+	if v and locked_out:
+		emit_signal("notify", "The landlord locked the store! Pay your rent at the computer.", Color(1, 0.4, 0.4))
+		return
+	store_open = v
+	emit_signal("store_open_changed", v)
+
+func advance(delta: float) -> void:
+	if not running:
+		return
+	if minutes >= CLOSE_MIN:
+		if not closing:
+			closing = true
+			store_open = false
+			emit_signal("store_open_changed", false)
+			emit_signal("notify", "8:00 PM - The store is now closed. Finish up with the last customers!",
+				Color(1, 0.8, 0.4))
+		return
+	var before := int(minutes)
+	minutes += delta / sec_per_game_min
+	if int(minutes) != before:
+		emit_signal("time_changed", minutes)
+		if int(minutes) == OPEN_MIN and not store_open:
+			emit_signal("notify", "It's 8:00 AM - open the store at the front door sign!", Color(0.7, 1, 0.7))
+
+## Called when the night report is dismissed. Computes daily expenses and starts the next day.
+func end_day_finances() -> Dictionary:
+	var res := {"wages": 0.0, "electric": 0.0, "water": 0.0, "rent": 0.0, "new_bills": []}
+	# wages paid immediately
+	for e in employees:
+		res.wages += Data.STAFF[e.type].wage
+	if res.wages > 0:
+		money -= res.wages
+		today.wages += res.wages
+	# accrue utilities
+	var tanks := 0
+	var equip := 0.0
+	var water_tanks := 0.0
+	for f in fixtures:
+		if f.has("tank"):
+			tanks += 1
+			var t: Dictionary = f.tank
+			equip += float(t.light) * 1.2 + float(t.filter) * 0.8 + (1.5 if t.heater else 0.0) + \
+				(0.5 if t.air else 0.0) + (0.8 if t.co2 else 0.0)
+			water_tanks += Data.FIXTURES[f.type].cap / 20.0
+	var e_mult := 0.7 if upgrade_level("efficient_leds") > 0 else 1.0
+	var w_mult := 0.7 if upgrade_level("water_recycling") > 0 else 1.0
+	res.electric = (10.0 + 4.0 * tanks + equip + 6.0 * expansion) * e_mult
+	res.water = (3.0 + 1.5 * water_tanks + 4.0 * today.water_changes) * w_mult
+	res.rent = 45.0 + 35.0 * expansion
+	accrued.Electricity += res.electric
+	accrued.Water += res.water
+	accrued.Rent += res.rent
+	if day % BILL_PERIOD == 0:
+		for k in accrued:
+			if accrued[k] > 0.01:
+				var b := {"kind": k, "amount": snappedf(accrued[k], 0.01), "issued": day, "due": day + BILL_PERIOD,
+					"paid": false, "late": false}
+				bills.append(b)
+				res.new_bills.append(b)
+				accrued[k] = 0.0
+	emit_signal("money_changed", money)
+	return res
+
+func start_next_day() -> void:
+	day += 1
+	minutes = float(START_MIN)
+	closing = false
+	store_open = false
+	# overdue bills
+	power_out = false
+	water_off = false
+	locked_out = false
+	for b in bills:
+		if b.paid:
+			continue
+		if day > b.due:
+			if not b.late:
+				b.late = true
+				b.amount = snappedf(b.amount * 1.10, 0.01)
+			else:
+				b.amount = snappedf(b.amount * 1.05, 0.01)
+			var over: int = day - b.due
+			if b.kind == "Electricity" and over >= 2:
+				power_out = true
+			if b.kind == "Water" and over >= 2:
+				water_off = true
+			if b.kind == "Rent" and over >= 4:
+				locked_out = true
+	if power_out:
+		emit_signal("notify", "POWER CUT! Electricity bill is overdue - filters and lights are off!", Color(1, 0.3, 0.3))
+	if water_off:
+		emit_signal("notify", "WATER SHUT OFF! Pay the water bill to do water changes.", Color(1, 0.3, 0.3))
+	if locked_out:
+		emit_signal("notify", "LOCKED OUT! Rent is very late. Pay it at the computer to reopen.", Color(1, 0.3, 0.3))
+	reset_today()
+	emit_signal("new_day", day)
+	emit_signal("state_changed")
+
+func unpaid_bills() -> Array:
+	var out := []
+	for b in bills:
+		if not b.paid:
+			out.append(b)
+	return out
+
+func pay_bill(b: Dictionary) -> bool:
+	if b.paid:
+		return false
+	if not spend(b.amount, "bills_paid"):
+		return false
+	b.paid = true
+	# lift penalties immediately
+	var still_e := false
+	var still_w := false
+	var still_r := false
+	for o in bills:
+		if o.paid or day <= o.due:
+			continue
+		if o.kind == "Electricity" and day - o.due >= 2:
+			still_e = true
+		if o.kind == "Water" and day - o.due >= 2:
+			still_w = true
+		if o.kind == "Rent" and day - o.due >= 4:
+			still_r = true
+	power_out = still_e
+	water_off = still_w
+	locked_out = still_r
+	emit_signal("notify", "Paid %s bill: $%.2f" % [b.kind, b.amount], Color(0.6, 1, 0.6))
+	emit_signal("state_changed")
+	return true
+
+# ------------------------------------------------------------------ save / load
+func _ser(v):
+	if v is Vector3:
+		return [v.x, v.y, v.z]
+	if v is Color:
+		return v.to_html()
+	if v is Dictionary:
+		var d := {}
+		for k in v:
+			d[k] = _ser(v[k])
+		return d
+	if v is Array:
+		var a := []
+		for x in v:
+			a.append(_ser(x))
+		return a
+	return v
+
+func save_game(world_boxes: Array) -> void:
+	boxes = world_boxes
+	var d := {
+		"version": 1, "store_name": store_name, "money": money, "day": day, "reputation": reputation,
+		"xp": xp, "expansion": expansion, "upgrades": upgrades, "licenses": licenses, "prices": prices,
+		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "employees": employees, "bills": bills,
+		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
+		"power_out": power_out, "water_off": water_off, "locked_out": locked_out,
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(_ser(d)))
+		f.close()
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+func load_game() -> bool:
+	if not has_save():
+		return false
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+	var d: Dictionary = parsed
+	store_name = d.get("store_name", store_name)
+	money = float(d.money)
+	day = int(d.day)
+	reputation = float(d.reputation)
+	xp = float(d.xp)
+	expansion = int(d.expansion)
+	upgrades = d.upgrades
+	licenses = d.licenses
+	prices = d.prices
+	backstock = {}
+	for k in d.backstock:
+		backstock[k] = int(d.backstock[k])
+	fixtures = d.fixtures
+	for fx in fixtures:
+		fx.uid = int(fx.uid)
+		if fx.has("tank"):
+			fx.tank.filter = int(fx.tank.filter)
+			fx.tank.light = int(fx.tank.light)
+			for fi in fx.tank.fish:
+				fi.uid = int(fi.uid)
+		if fx.has("shelf"):
+			for s in fx.shelf.slots:
+				s.count = int(s.count)
+	boxes = d.boxes
+	for b in boxes:
+		b.count = int(b.count)
+	employees = d.employees
+	bills = d.bills
+	accrued = d.accrued
+	pending_orders = d.pending_orders
+	for o in pending_orders:
+		o.arrive_day = int(o.arrive_day)
+		for it in o.items:
+			it.count = int(it.count)
+	uid_counter = int(d.uid_counter)
+	power_out = bool(d.get("power_out", false))
+	water_off = bool(d.get("water_off", false))
+	locked_out = bool(d.get("locked_out", false))
+	minutes = float(START_MIN)
+	store_open = false
+	closing = false
+	reset_today()
+	running = true
+	emit_signal("money_changed", money)
+	emit_signal("state_changed")
+	return true

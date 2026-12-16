@@ -1,0 +1,65 @@
+shader_type spatial;
+render_mode cull_disabled;
+
+uniform vec4 c1 : source_color = vec4(1.0, 0.5, 0.1, 1.0);
+uniform vec4 c2 : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform vec4 c3 : source_color = vec4(0.0, 0.0, 0.0, 1.0);
+uniform int pattern = 0;
+uniform float sick = 0.0;
+uniform float dead = 0.0;
+uniform float seed = 0.0;
+
+varying vec3 lp;
+
+void vertex() {
+	lp = VERTEX;
+}
+
+float hash3(vec3 p) {
+	return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719)) + seed) * 43758.5453);
+}
+
+void fragment() {
+	// lp: unit-ish sphere space, z = length axis (front -0.5), y = up
+	vec3 col = c1.rgb;
+	float z = lp.z;
+	float y = lp.y;
+	if (pattern == 1) {
+		float b = fract(z * 4.0 + 0.15);
+		if (b < 0.28) col = c2.rgb;
+	} else if (pattern == 2) {
+		col = c1.rgb * 0.7;
+		if (y < -0.02 && z > -0.15) col = c3.rgb;
+		if (abs(y - 0.06) < 0.07) col = c2.rgb;
+	} else if (pattern == 3) {
+		if (hash3(floor(lp * 14.0)) > 0.72) col = c2.rgb;
+	} else if (pattern == 4) {
+		if (y < -0.05) col = c2.rgb;
+	} else if (pattern == 5) {
+		if (z > 0.05) col = c2.rgb;
+	} else if (pattern == 6) {
+		if (fract(y * 7.0 + 0.2) < 0.4) col = c2.rgb;
+	} else if (pattern == 7) {
+		float d = min(min(abs(z + 0.28), abs(z - 0.02)), abs(z - 0.3));
+		if (d < 0.07) col = c2.rgb;
+		if (d >= 0.07 && d < 0.09) col = c3.rgb;
+	} else if (pattern == 8) {
+		float n = sin(lp.x * 17.0 + seed) * sin(z * 13.0 + seed * 2.0) * sin(y * 11.0);
+		col = mix(c1.rgb, c2.rgb, smoothstep(-0.2, 0.3, n));
+	}
+	// belly highlight
+	col *= mix(1.0, 1.15, smoothstep(0.0, -0.4, y));
+	// sickness: pale and white spots
+	if (sick > 0.0) {
+		col = mix(col, vec3(0.85, 0.85, 0.8), 0.35 * sick);
+		if (hash3(floor(lp * 30.0) + 7.0) > 0.88) col = mix(col, vec3(1.0), sick);
+	}
+	if (dead > 0.0) {
+		col = mix(col, vec3(0.55, 0.55, 0.5), 0.7 * dead);
+	}
+	ALBEDO = col;
+	ROUGHNESS = 0.3;
+	METALLIC = 0.15;
+	SPECULAR = 0.7;
+	if (pattern == 2) EMISSION = c2.rgb * 0.25 * (1.0 - dead) * step(abs(y - 0.06), 0.07);
+}

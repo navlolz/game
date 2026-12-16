@@ -1,0 +1,359 @@
+extends Node
+## Static game catalog: products, fish, plants, decorations, fixtures, upgrades, staff.
+
+# ---------------------------------------------------------------- licenses
+# A license unlocks new items in the computer shop. "" = always available.
+var LICENSES := {
+	"lic_planted": {"name": "Planted Tank License", "cost": 400, "level": 2,
+		"desc": "Sell advanced live plants, aqua soil, CO2 kits and fertilizer."},
+	"lic_equipment": {"name": "Pro Equipment License", "cost": 600, "level": 2,
+		"desc": "Canister filters, full-spectrum LEDs, big aquarium kits, 75 gal display tanks."},
+	"lic_cichlid": {"name": "Cichlid License", "cost": 900, "level": 3,
+		"desc": "Oscars, Jack Dempseys, Rams, Kribensis, Yellow Labs and cichlid food."},
+	"lic_reef": {"name": "Saltwater Reef License", "cost": 2500, "level": 5,
+		"desc": "Reef display tanks, saltwater fish, reef LEDs and salt mix."},
+	"lic_exotic": {"name": "Exotic Fish License", "cost": 5000, "level": 7,
+		"desc": "Discus, Silver Arowana, Mandarin Dragonets and 125 gal display tanks."},
+}
+
+# ---------------------------------------------------------------- products
+# id: name, category, wholesale cost per unit, market price, units per box, size (s/m/l/xl), shape, color, extra
+var PRODUCTS := {}
+var CATEGORIES := ["Food", "Filters", "Heaters", "Lighting", "Substrate", "Care", "Accessories",
+	"Aquariums", "Decor", "Plants"]
+
+# ---------------------------------------------------------------- fish
+var FISH := {}
+
+# ---------------------------------------------------------------- plants (live, go in tanks or sold potted)
+var PLANTS := {}
+
+# ---------------------------------------------------------------- decorations
+var DECOR := {}
+
+# ---------------------------------------------------------------- fixtures (furniture)
+var FIXTURES := {
+	"tank_20": {"name": "20 Gallon Display Tank", "kind": "tank", "cost": 120, "w": 0.8, "d": 0.38, "h": 0.42,
+		"cap": 10, "water": "fresh", "lic": ""},
+	"tank_40": {"name": "40 Gallon Display Tank", "kind": "tank", "cost": 260, "w": 1.2, "d": 0.45, "h": 0.5,
+		"cap": 20, "water": "fresh", "lic": ""},
+	"tank_75": {"name": "75 Gallon Display Tank", "kind": "tank", "cost": 480, "w": 1.6, "d": 0.5, "h": 0.56,
+		"cap": 34, "water": "fresh", "lic": "lic_equipment"},
+	"tank_125": {"name": "125 Gallon Display Tank", "kind": "tank", "cost": 950, "w": 2.1, "d": 0.56, "h": 0.62,
+		"cap": 56, "water": "fresh", "lic": "lic_exotic"},
+	"reef_90": {"name": "90 Gallon Reef Tank", "kind": "tank", "cost": 1400, "w": 1.7, "d": 0.56, "h": 0.6,
+		"cap": 30, "water": "salt", "lic": "lic_reef"},
+	"shelf_small": {"name": "Small Shelf (6 slots)", "kind": "shelf", "cost": 150, "w": 1.3, "levels": 3, "cols": 2, "lic": ""},
+	"shelf_large": {"name": "Large Shelf (12 slots)", "kind": "shelf", "cost": 340, "w": 2.1, "levels": 4, "cols": 3, "lic": ""},
+}
+
+# ---------------------------------------------------------------- upgrades
+var UPGRADES := {
+	"auto_feeders": {"name": "Auto Feeders", "cost": 600, "level": 2, "max": 1,
+		"desc": "Every display tank is fed automatically at 9:00 and 17:00."},
+	"better_filtration": {"name": "Central Filtration", "cost": 800, "level": 2, "max": 1,
+		"desc": "All tanks get dirty 25% slower."},
+	"uv_sterilizers": {"name": "UV Sterilizers", "cost": 1200, "level": 3, "max": 1,
+		"desc": "Disease chance -50% and algae growth -30% in every tank."},
+	"advertising": {"name": "Advertising Campaign", "cost": 500, "level": 1, "max": 3,
+		"desc": "More customers visit every day. Each level costs more."},
+	"store_music": {"name": "Store Music", "cost": 300, "level": 1, "max": 1,
+		"desc": "Relaxed customers: +10% price tolerance and more patience in line."},
+	"express_delivery": {"name": "Express Delivery", "cost": 700, "level": 2, "max": 1,
+		"desc": "Delivery trucks arrive 3x faster."},
+	"efficient_leds": {"name": "Energy Efficient Lighting", "cost": 900, "level": 3, "max": 1,
+		"desc": "Electricity bills -30%."},
+	"water_recycling": {"name": "Water Recycling System", "cost": 900, "level": 3, "max": 1,
+		"desc": "Water bills -30%."},
+	"comfy_queue": {"name": "Queue Lounge", "cost": 450, "level": 2, "max": 1,
+		"desc": "Benches and a fish TV at the register. Customers wait twice as long."},
+}
+
+var EXPANSIONS := [
+	{"name": "Expansion 1: East Wing", "cost": 3000, "level": 2},
+	{"name": "Expansion 2: Grand Hall", "cost": 7000, "level": 4},
+	{"name": "Expansion 3: Aquatic Superstore", "cost": 15000, "level": 6},
+]
+
+var STAFF := {
+	"cashier": {"name": "Cashier", "wage": 60, "unlock": 1500, "max": 1,
+		"desc": "Runs the register and checks out customers for you."},
+	"aquarist": {"name": "Aquarist", "wage": 85, "unlock": 3000, "max": 2,
+		"desc": "Feeds fish, scrubs algae, changes water, removes dead fish and gives medicine (uses Fish Medicine from storage)."},
+	"stocker": {"name": "Stocker", "wage": 70, "unlock": 2500, "max": 2,
+		"desc": "Restocks labelled shelf slots from the storage rack."},
+}
+
+var STAFF_NAMES := ["Maya", "Leo", "Priya", "Sam", "Ines", "Kai", "Noah", "Zoe", "Omar", "Ruth", "Theo", "Lina",
+	"Jules", "Ravi", "Ada", "Finn"]
+
+var SUBSTRATE_COLORS := {
+	"gravel_natural": Color("a88b62"), "gravel_black": Color("222222"), "gravel_white": Color("ece6d6"),
+	"gravel_pink": Color("e98bb5"), "gravel_blue": Color("3f74d8"), "aqua_soil": Color("3b2a1d"),
+	"aragonite": Color("f3ecdf"),
+}
+
+var LIGHT_TIERS := [
+	{"name": "No light", "color": Color(0.6, 0.65, 0.7), "energy": 0.0, "growth": 0.4},
+	{"name": "Basic LED", "color": Color(0.95, 0.97, 1.0), "energy": 0.6, "growth": 1.0},
+	{"name": "Full Spectrum", "color": Color(1.0, 0.97, 0.9), "energy": 0.9, "growth": 1.6},
+	{"name": "RGB Color", "color": Color(0.85, 0.5, 1.0), "energy": 0.8, "growth": 1.2},
+	{"name": "Reef Panel", "color": Color(0.45, 0.6, 1.0), "energy": 1.0, "growth": 1.5},
+]
+
+func _init() -> void:
+	_build_products()
+	_build_fish()
+
+func _p(id: String, nm: String, cat: String, cost: float, price: float, box: int, size: String, shape: String,
+		col: String, extra := {}) -> void:
+	var d := {"id": id, "name": nm, "cat": cat, "cost": cost, "price": price, "box": box, "size": size,
+		"shape": shape, "color": Color(col), "lic": ""}
+	for k in extra:
+		d[k] = extra[k]
+	PRODUCTS[id] = d
+
+func _build_products() -> void:
+	# Food
+	_p("flakes", "Tropical Flakes", "Food", 2.5, 5.99, 12, "s", "bottle", "f28c28")
+	_p("pellets", "Sinking Pellets", "Food", 3.0, 6.99, 12, "s", "bottle", "8a5a2b")
+	_p("bloodworms", "Freeze-Dried Bloodworms", "Food", 3.5, 7.99, 12, "s", "bottle", "b3202a")
+	_p("algae_wafers", "Algae Wafers", "Food", 3.0, 6.49, 12, "s", "bag", "4c8c3a")
+	_p("goldfish_food", "Goldfish Flakes", "Food", 2.0, 4.99, 12, "s", "bottle", "f2d22e")
+	_p("betta_food", "Betta Pellets", "Food", 2.0, 4.49, 12, "s", "bottle", "e05aa0")
+	_p("cichlid_pellets", "Cichlid Pellets", "Food", 4.0, 8.99, 12, "s", "bottle", "6a3fb0", {"lic": "lic_cichlid"})
+	_p("marine_food", "Marine Pellets", "Food", 4.5, 9.99, 12, "s", "bottle", "2a62c9", {"lic": "lic_reef"})
+	_p("frozen_brine", "Frozen Brine Shrimp", "Food", 3.0, 7.49, 12, "s", "bag", "d99a8a")
+	# Filters
+	_p("filter_sponge", "Sponge Filter", "Filters", 5.0, 11.99, 8, "m", "box", "dbe3ea", {"install": "filter", "tier": 1})
+	_p("filter_hob", "Hang-On-Back Filter", "Filters", 18.0, 39.99, 6, "m", "box", "1f6fb2", {"install": "filter", "tier": 2})
+	_p("filter_canister", "Canister Filter", "Filters", 55.0, 119.99, 3, "l", "box", "1c2b3a",
+		{"install": "filter", "tier": 3, "lic": "lic_equipment"})
+	_p("filter_media", "Filter Media Pack", "Filters", 4.0, 9.99, 10, "s", "bag", "eeeeee")
+	# Heaters
+	_p("heater_50", "50W Aquarium Heater", "Heaters", 9.0, 19.99, 8, "s", "box", "c0392b", {"install": "heater"})
+	_p("heater_150", "150W Aquarium Heater", "Heaters", 16.0, 32.99, 6, "m", "box", "922b21", {"install": "heater"})
+	_p("thermometer", "Digital Thermometer", "Heaters", 3.0, 7.99, 12, "s", "box", "7fb3d5")
+	# Lighting
+	_p("led_basic", "Basic LED Light", "Lighting", 15.0, 29.99, 6, "m", "box", "f5f5f5", {"install": "light", "tier": 1})
+	_p("led_full", "Full Spectrum LED", "Lighting", 40.0, 79.99, 4, "l", "box", "f7dc6f",
+		{"install": "light", "tier": 2, "lic": "lic_equipment"})
+	_p("led_rgb", "RGB Color LED", "Lighting", 30.0, 59.99, 4, "m", "box", "a569bd", {"install": "light", "tier": 3})
+	_p("led_reef", "Reef LED Panel", "Lighting", 90.0, 189.99, 3, "l", "box", "2e4fd1",
+		{"install": "light", "tier": 4, "lic": "lic_reef"})
+	# Substrate
+	_p("gravel_natural", "Natural Gravel", "Substrate", 6.0, 12.99, 6, "m", "bag", "a88b62", {"install": "substrate"})
+	_p("gravel_black", "Black Sand", "Substrate", 7.0, 14.99, 6, "m", "bag", "333333", {"install": "substrate"})
+	_p("gravel_white", "White Sand", "Substrate", 7.0, 14.99, 6, "m", "bag", "ece6d6", {"install": "substrate"})
+	_p("gravel_pink", "Pink Gravel", "Substrate", 5.0, 10.99, 6, "m", "bag", "e98bb5", {"install": "substrate"})
+	_p("gravel_blue", "Blue Gravel", "Substrate", 5.0, 10.99, 6, "m", "bag", "3f74d8", {"install": "substrate"})
+	_p("aqua_soil", "Plant Aqua Soil", "Substrate", 12.0, 24.99, 6, "m", "bag", "3b2a1d",
+		{"install": "substrate", "lic": "lic_planted"})
+	_p("aragonite", "Aragonite Reef Sand", "Substrate", 10.0, 22.99, 6, "m", "bag", "f3ecdf",
+		{"install": "substrate", "lic": "lic_reef"})
+	# Care
+	_p("conditioner", "Water Conditioner", "Care", 3.0, 8.99, 12, "s", "bottle", "5dade2", {"install": "conditioner"})
+	_p("medicine", "Fish Medicine (Ich Cure)", "Care", 5.0, 12.99, 10, "s", "bottle", "e74c3c", {"install": "medicine"})
+	_p("bacteria", "Bacteria Starter", "Care", 5.0, 11.99, 10, "s", "bottle", "58d68d", {"install": "bacteria"})
+	_p("test_kit", "Water Test Kit", "Care", 12.0, 29.99, 6, "m", "box", "f4d03f")
+	_p("plant_fert", "Liquid Plant Fertilizer", "Care", 4.0, 9.99, 12, "s", "bottle", "27ae60",
+		{"install": "fertilizer", "lic": "lic_planted"})
+	_p("salt_mix", "Reef Salt Mix", "Care", 15.0, 34.99, 4, "l", "bag", "d6eaf8", {"lic": "lic_reef"})
+	# Accessories
+	_p("net", "Fish Net", "Accessories", 1.0, 3.99, 12, "s", "box", "117a65")
+	_p("air_pump", "Air Pump", "Accessories", 8.0, 17.99, 8, "m", "box", "5d6d7e", {"install": "air"})
+	_p("air_stone", "Air Stone", "Accessories", 1.0, 2.99, 12, "s", "box", "aab7b8")
+	_p("algae_scraper", "Algae Scraper", "Accessories", 3.0, 7.99, 12, "s", "box", "48c9b0")
+	_p("gravel_vac", "Gravel Vacuum", "Accessories", 7.0, 16.99, 8, "m", "box", "85c1e9")
+	_p("co2_kit", "CO2 Kit", "Accessories", 35.0, 79.99, 4, "m", "box", "566573", {"install": "co2", "lic": "lic_planted"})
+	# Aquariums for sale
+	_p("betta_bowl", "Betta Bowl", "Aquariums", 5.0, 14.99, 6, "m", "tank", "d6f1ff")
+	_p("kit_10", "10 Gallon Aquarium Kit", "Aquariums", 25.0, 59.99, 3, "l", "tank", "c7ecff")
+	_p("kit_29", "29 Gallon Aquarium Kit", "Aquariums", 60.0, 129.99, 2, "xl", "tank", "b8e4ff")
+	_p("kit_75", "75 Gallon Aquarium", "Aquariums", 150.0, 299.99, 1, "xl", "tank", "a9dcff", {"lic": "lic_equipment"})
+
+	# Live plants
+	var plants := [
+		# id, name, kind, color, height(m), cost, price, lic
+		["java_fern", "Java Fern", "fern", "2e7d32", 0.18, 3.0, 7.99, ""],
+		["anubias", "Anubias Nana", "broad", "1b5e20", 0.12, 3.5, 8.99, ""],
+		["amazon_sword", "Amazon Sword", "sword", "43a047", 0.28, 4.0, 9.99, ""],
+		["vallisneria", "Vallisneria", "grass", "7cb342", 0.38, 2.5, 6.49, ""],
+		["java_moss", "Java Moss", "moss", "33691e", 0.05, 2.0, 5.99, ""],
+		["crypt", "Cryptocoryne Wendtii", "broad", "6d4c41", 0.15, 3.0, 7.49, ""],
+		["water_wisteria", "Water Wisteria", "stem", "66bb6a", 0.3, 2.5, 6.99, ""],
+		["hornwort", "Hornwort", "stem", "558b2f", 0.35, 1.5, 4.99, ""],
+		["moss_ball", "Marimo Moss Ball", "ball", "2e7d32", 0.05, 2.0, 6.99, ""],
+		["ludwigia", "Red Ludwigia", "stem", "c0392b", 0.3, 3.5, 8.49, "lic_planted"],
+		["rotala", "Rotala Rotundifolia", "stem", "e67e22", 0.32, 3.5, 8.49, "lic_planted"],
+		["hairgrass", "Dwarf Hairgrass", "grass", "9ccc65", 0.08, 4.0, 9.99, "lic_planted"],
+		["sea_grass", "Turtle Grass (Marine)", "grass", "8bc34a", 0.25, 6.0, 14.99, "lic_reef"],
+		["coral_mushroom", "Mushroom Coral", "coral", "ff6f61", 0.06, 15.0, 34.99, "lic_reef"],
+		["coral_torch", "Torch Coral", "coral", "39e6a0", 0.12, 25.0, 54.99, "lic_reef"],
+	]
+	for p in plants:
+		PLANTS[p[0]] = {"id": p[0], "name": p[1], "kind": p[2], "color": Color(p[3]), "height": p[4],
+			"salt": p[2] == "coral" or p[0] == "sea_grass"}
+		_p("plant_" + p[0], p[1], "Plants", p[5], p[6], 6, "m", "pot", p[3], {"plant": p[0], "lic": p[7]})
+
+	var decor := [
+		# id, name, kind, hide, color, size, cost, price, lic
+		["skull", "Giant Skull", "skull", true, "ece3cf", 0.16, 8.0, 19.99, ""],
+		["castle", "Medieval Castle", "castle", true, "9e9e9e", 0.2, 10.0, 24.99, ""],
+		["shipwreck", "Sunken Shipwreck", "ship", true, "6d4c41", 0.22, 12.0, 27.99, ""],
+		["chest", "Treasure Chest", "chest", false, "8d6e63", 0.1, 5.0, 12.99, ""],
+		["driftwood", "Driftwood Branch", "driftwood", false, "5d4037", 0.25, 7.0, 16.99, ""],
+		["rock_cave", "Rock Cave", "cave", true, "78909c", 0.18, 9.0, 21.99, ""],
+		["coconut", "Coconut Hut", "hut", true, "795548", 0.1, 3.0, 7.99, ""],
+		["diver", "Deep Sea Diver", "diver", false, "fbc02d", 0.14, 4.0, 9.99, ""],
+		["volcano", "Bubbling Volcano", "volcano", false, "4e342e", 0.16, 9.0, 21.99, ""],
+		["log", "Hollow Log", "log", true, "6d4c41", 0.2, 6.0, 14.99, ""],
+		["ruins", "Greek Ruins", "ruins", false, "e0d6c2", 0.2, 9.0, 22.99, ""],
+		["lava_rock", "Lava Rock Pile", "rocks", false, "3e2723", 0.14, 4.0, 10.99, ""],
+		["live_rock", "Live Rock Arch", "cave", true, "c9a27e", 0.2, 20.0, 44.99, "lic_reef"],
+	]
+	for d in decor:
+		DECOR[d[0]] = {"id": d[0], "name": d[1], "kind": d[2], "hide": d[3], "color": Color(d[4]), "size": d[5]}
+		_p("decor_" + d[0], d[1], "Decor", d[6], d[7], 4, "m", "decor", d[4], {"decor": d[0], "lic": d[8]})
+
+func _f(id: String, nm: String, cost: float, price: float, size: float, shape: String, c1: String, c2: String,
+		c3: String, pattern: int, length: float, extra := {}) -> void:
+	var d := {"id": id, "name": nm, "cost": cost, "price": price, "size": size, "shape": shape,
+		"c1": Color(c1), "c2": Color(c2), "c3": Color(c3), "pattern": pattern, "len": length,
+		"water": "fresh", "school": false, "batch": 2, "shy": 0.3, "playful": 0.4, "zone": "mid",
+		"hardy": 0.5, "lic": "", "algae": 0.0}
+	for k in extra:
+		d[k] = extra[k]
+	FISH[id] = d
+
+# Patterns: 0 solid, 1 vertical bands, 2 neon stripe, 3 spots, 4 two-tone (belly c2),
+# 5 rear half c2, 6 horizontal stripes, 7 clown bands, 8 marbled
+func _build_fish() -> void:
+	_f("neon_tetra", "Neon Tetra", 1.0, 3.99, 1, "slim", "8b97a8", "19c3ff", "ff2a2a", 2, 0.035,
+		{"school": true, "batch": 6, "shy": 0.4, "hardy": 0.4})
+	_f("cardinal_tetra", "Cardinal Tetra", 1.5, 4.99, 1, "slim", "7a8594", "1fd0ff", "ff1a1a", 2, 0.04,
+		{"school": true, "batch": 6, "shy": 0.4, "hardy": 0.35})
+	_f("guppy", "Fancy Guppy", 1.2, 4.49, 1, "guppy", "c9d3dd", "ff5ab4", "4da3ff", 5, 0.04,
+		{"school": true, "batch": 4, "playful": 0.7, "zone": "top"})
+	_f("molly", "Black Molly", 1.5, 4.99, 1.5, "slim", "1d1d1d", "2b2b2b", "444444", 0, 0.06,
+		{"batch": 3, "hardy": 0.7, "algae": 0.05})
+	_f("platy", "Sunset Platy", 1.2, 3.99, 1.2, "round", "ff7a1a", "ffd24a", "000000", 4, 0.05,
+		{"batch": 4, "hardy": 0.7})
+	_f("swordtail", "Red Swordtail", 1.8, 5.49, 1.5, "sword", "e8321e", "ff9a3c", "111111", 0, 0.07,
+		{"batch": 3, "hardy": 0.6})
+	_f("betta", "Betta Splendens", 4.0, 9.99, 2, "betta", "2a1fd6", "c4142c", "6a2cff", 8, 0.065,
+		{"batch": 1, "playful": 0.8, "shy": 0.5, "zone": "top"})
+	_f("zebra_danio", "Zebra Danio", 0.8, 2.99, 1, "slim", "d9e3ef", "1f3a8c", "000000", 6, 0.045,
+		{"school": true, "batch": 6, "hardy": 0.9, "zone": "top"})
+	_f("cherry_barb", "Cherry Barb", 1.2, 3.49, 1, "slim", "d42a2a", "f05a3a", "000000", 4, 0.045,
+		{"school": true, "batch": 5, "hardy": 0.75})
+	_f("tiger_barb", "Tiger Barb", 1.5, 3.99, 1.2, "round", "f4b02e", "151515", "e5251f", 1, 0.05,
+		{"school": true, "batch": 5, "hardy": 0.8, "playful": 0.6})
+	_f("harlequin", "Harlequin Rasbora", 1.3, 3.99, 1, "slim", "ff9d6b", "1b1b1b", "000000", 5, 0.04,
+		{"school": true, "batch": 6})
+	_f("cory", "Bronze Corydoras", 2.0, 5.99, 1.5, "cory", "a2866b", "6b5a49", "000000", 3, 0.05,
+		{"school": true, "batch": 4, "zone": "bottom", "hardy": 0.7, "shy": 0.5})
+	_f("pleco", "Bristlenose Pleco", 4.0, 12.99, 3, "pleco", "4a3b2a", "e2d4b0", "000000", 3, 0.1,
+		{"batch": 1, "zone": "bottom", "algae": 0.25, "shy": 0.8, "hardy": 0.9})
+	_f("otocinclus", "Otocinclus", 2.0, 5.49, 1, "cory", "b7a37f", "2b2b2b", "000000", 6, 0.035,
+		{"batch": 3, "zone": "bottom", "algae": 0.1, "shy": 0.6, "hardy": 0.35})
+	_f("angelfish", "Angelfish", 5.0, 14.99, 3, "angel", "e8e6dc", "1c1c1c", "000000", 1, 0.11,
+		{"batch": 2, "playful": 0.6, "shy": 0.3})
+	_f("dwarf_gourami", "Dwarf Gourami", 4.0, 9.99, 2, "gourami", "3b7bff", "ff4a2a", "000000", 1, 0.07,
+		{"batch": 2, "playful": 0.6})
+	_f("pearl_gourami", "Pearl Gourami", 4.5, 10.99, 2.5, "gourami", "c9b9a3", "ffffff", "e5642c", 3, 0.09,
+		{"batch": 2})
+	_f("rainbow", "Boesemani Rainbowfish", 6.0, 14.99, 2.5, "round", "3a5bd8", "ff8f1f", "000000", 5, 0.09,
+		{"school": true, "batch": 4, "hardy": 0.7})
+	_f("clown_loach", "Clown Loach", 5.0, 12.99, 3, "loach", "ff9e1a", "1b1b1b", "e5251f", 1, 0.1,
+		{"school": true, "batch": 3, "zone": "bottom", "shy": 0.7})
+	_f("kuhli_loach", "Kuhli Loach", 2.0, 5.99, 1, "eel", "f2a54a", "2b1a10", "000000", 1, 0.08,
+		{"batch": 3, "zone": "bottom", "shy": 0.9})
+	_f("fancy_goldfish", "Fancy Goldfish", 3.0, 9.99, 4, "fancy", "ff8a1f", "ffffff", "000000", 8, 0.09,
+		{"batch": 2, "hardy": 0.8, "playful": 0.5})
+	_f("comet", "Comet Goldfish", 0.5, 1.99, 3, "slim", "ff7f1a", "ffb24a", "000000", 0, 0.08,
+		{"batch": 4, "hardy": 0.95})
+	_f("cherry_shrimp", "Cherry Shrimp", 0.8, 2.99, 0.3, "shrimp", "e8261a", "ff6b5a", "000000", 0, 0.025,
+		{"school": true, "batch": 10, "zone": "bottom", "algae": 0.03, "playful": 0.9, "shy": 0.4})
+	_f("amano_shrimp", "Amano Shrimp", 1.5, 3.99, 0.5, "shrimp", "c9c0a8", "6b5a49", "000000", 3, 0.04,
+		{"batch": 5, "zone": "bottom", "algae": 0.08, "playful": 0.9})
+	_f("mystery_snail", "Mystery Snail", 1.0, 3.49, 0.5, "snail", "f4c430", "6b4a2a", "000000", 0, 0.04,
+		{"batch": 3, "zone": "bottom", "algae": 0.08, "playful": 0.3, "shy": 0.0, "hardy": 0.9})
+	# cichlids
+	_f("ram", "Electric Blue Ram", 6.0, 14.99, 1.5, "round", "2a7cff", "ffd23a", "ff4a2a", 4, 0.055,
+		{"batch": 2, "lic": "lic_cichlid", "hardy": 0.3})
+	_f("kribensis", "Kribensis", 5.0, 12.99, 2, "slim", "c8a878", "ff5a8a", "111111", 4, 0.08,
+		{"batch": 2, "lic": "lic_cichlid", "shy": 0.7, "zone": "bottom"})
+	_f("yellow_lab", "Yellow Lab Cichlid", 5.0, 12.99, 3, "slim", "ffe21a", "111111", "000000", 0, 0.09,
+		{"batch": 3, "lic": "lic_cichlid", "hardy": 0.8})
+	_f("jack_dempsey", "Jack Dempsey", 10.0, 24.99, 5, "round", "2a2f3a", "36e0c8", "000000", 3, 0.14,
+		{"batch": 1, "lic": "lic_cichlid", "hardy": 0.85})
+	_f("oscar", "Tiger Oscar", 12.0, 29.99, 7, "oscar", "2b2b2b", "ff6a1a", "000000", 8, 0.18,
+		{"batch": 1, "lic": "lic_cichlid", "hardy": 0.85, "playful": 0.7})
+	# exotic
+	_f("discus", "Discus", 25.0, 59.99, 4, "disc", "ff5a2a", "3ad7ff", "000000", 6, 0.13,
+		{"batch": 2, "lic": "lic_exotic", "hardy": 0.25, "shy": 0.5})
+	_f("arowana", "Silver Arowana", 60.0, 149.99, 12, "eel", "d8dde3", "ffffff", "000000", 0, 0.35,
+		{"batch": 1, "lic": "lic_exotic", "zone": "top", "hardy": 0.6, "shy": 0.0})
+	# saltwater
+	_f("clownfish", "Ocellaris Clownfish", 10.0, 24.99, 1.5, "round", "ff6a00", "ffffff", "111111", 7, 0.06,
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "playful": 0.9, "hardy": 0.7})
+	_f("blue_tang", "Blue Tang", 25.0, 59.99, 4, "tang", "1f3fff", "ffe11a", "111111", 5, 0.13,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "shy": 0.5})
+	_f("yellow_tang", "Yellow Tang", 30.0, 69.99, 4, "tang", "ffe11a", "fff27a", "000000", 0, 0.12,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "algae": 0.15})
+	_f("royal_gramma", "Royal Gramma", 12.0, 29.99, 1.5, "slim", "9b2cff", "ffd21a", "000000", 5, 0.06,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "shy": 0.8})
+	_f("firefish", "Firefish Goby", 10.0, 24.99, 1, "slim", "ffffff", "ff3a1a", "000000", 5, 0.06,
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "shy": 0.9})
+	_f("cleaner_shrimp", "Cleaner Shrimp", 10.0, 24.99, 0.5, "shrimp", "ff2a2a", "ffffff", "000000", 6, 0.05,
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "zone": "bottom", "algae": 0.05})
+	_f("mandarin", "Mandarin Dragonet", 18.0, 44.99, 1.5, "round", "ff7a1a", "1fa0ff", "000000", 8, 0.06,
+		{"water": "salt", "batch": 1, "lic": "lic_exotic", "zone": "bottom", "shy": 0.6, "hardy": 0.3})
+
+# ------------------------------------------------------------------ helpers
+func item_name(id: String) -> String:
+	if PRODUCTS.has(id):
+		return PRODUCTS[id].name
+	if FISH.has(id):
+		return FISH[id].name
+	if FIXTURES.has(id):
+		return FIXTURES[id].name
+	return id
+
+func market_price(id: String) -> float:
+	if PRODUCTS.has(id):
+		return PRODUCTS[id].price
+	if FISH.has(id):
+		return FISH[id].price
+	return 0.0
+
+func slot_capacity(pid: String) -> int:
+	if not PRODUCTS.has(pid):
+		return 0
+	match PRODUCTS[pid].size:
+		"s": return 12
+		"m": return 6
+		"l": return 3
+		_: return 1
+
+## Placement slots for furniture. Store interior spans x in [-8, 8 + 8*expansion], z in [-6, 6].
+func get_slots(expansion: int) -> Array:
+	var out := []
+	var sections := 2 + expansion
+	for s in range(sections):
+		var x0 := -8.0 + 8.0 * s
+		for i in range(2):
+			var x := x0 + 2.5 + 3.0 * i
+			out.append({"id": "back_%d_%d" % [s, i], "pos": Vector3(x, 0, -5.35), "rot": 0.0})
+			out.append({"id": "isl_%d_%d_f" % [s, i], "pos": Vector3(x, 0, 0.45), "rot": 0.0})
+			out.append({"id": "isl_%d_%d_b" % [s, i], "pos": Vector3(x, 0, -0.75), "rot": PI})
+			if s > 0:
+				out.append({"id": "front_%d_%d" % [s, i], "pos": Vector3(x, 0, 5.35), "rot": PI})
+	return out
+
+func slot_by_id(expansion: int, id: String) -> Dictionary:
+	for s in get_slots(expansion):
+		if s.id == id:
+			return s
+	return {}
