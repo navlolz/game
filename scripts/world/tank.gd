@@ -275,7 +275,7 @@ func add_fish(sp: String) -> bool:
 	td.fish.append(f)
 	_spawn_fish(f)
 	fish_nodes[-1].position = Vector3(randf_range(-0.05, 0.05), water_h - 0.03, D * 0.3)
-	_sfx("splash", -10.0, 1.3)
+	_sfx("splash", -14.0, 1.2)
 	if bioload() > spec.cap:
 		Game.emit_signal("notify", "Tank is overstocked - fish will get stressed!", Color(1, 0.7, 0.3))
 	refresh_visuals()
@@ -327,7 +327,7 @@ func add_plant(id: String) -> bool:
 	_spawn_plant(p)
 	refresh_visuals()
 	Game.track("plants_planted")
-	_sfx("splash", -10.0)
+	_sfx("splash", -14.0)
 	return true
 
 func add_decor(id: String) -> bool:
@@ -344,7 +344,7 @@ func add_decor(id: String) -> bool:
 	_spawn_decor(d)
 	refresh_visuals()
 	Game.track("decor_placed")
-	_sfx("splash", -10.0, 0.8)
+	_sfx("splash", -14.0, 0.9)
 	return true
 
 func remove_last_item() -> String:
@@ -401,7 +401,7 @@ func water_change() -> bool:
 	td.algae = td.algae * 0.85
 	Game.today.water_changes += 1
 	Game.track("cleanings")
-	_sfx("splash", -4.0, 0.7)
+	_sfx("splash", -9.0, 0.8)
 	refresh_visuals()
 	return true
 

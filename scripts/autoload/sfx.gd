@@ -139,7 +139,8 @@ func _tone(b: PackedFloat32Array, start: float, dur: float, f1: float, f2: float
 		var env := exp(-t * decay) * minf(1.0, i / 60.0)
 		b[s0 + i] += v * amp * env
 
-func _noise(b: PackedFloat32Array, start: float, dur: float, amp: float, decay: float, smooth := 0.5) -> void:
+func _noise(b: PackedFloat32Array, start: float, dur: float, amp: float, decay: float, smooth := 0.5,
+		attack := 0.002) -> void:
 	var s0 := int(start * RATE)
 	var n := int(dur * RATE)
 	var last := 0.0
@@ -147,7 +148,7 @@ func _noise(b: PackedFloat32Array, start: float, dur: float, amp: float, decay: 
 		if s0 + i >= b.size():
 			break
 		last = lerpf(last, randf_range(-1.0, 1.0), 1.0 - smooth)   # one-pole low-pass
-		b[s0 + i] += last * amp * exp(-float(i) / RATE * decay) * minf(1.0, i / 40.0)
+		b[s0 + i] += last * amp * exp(-float(i) / RATE * decay) * minf(1.0, float(i) / (attack * RATE))
 
 func _build_sounds() -> void:
 	var b := _buf(0.05)
@@ -157,7 +158,7 @@ func _build_sounds() -> void:
 	_tone(b, 0, 0.12, 320, 640, 0.4, 18.0)
 	sounds.pickup = _wav(b)
 	b = _buf(0.2)
-	_noise(b, 0, 0.2, 0.7, 22.0, 0.9)
+	_noise(b, 0, 0.2, 0.45, 22.0, 0.93, 0.012)
 	_tone(b, 0, 0.15, 120, 70, 0.5, 25.0)
 	sounds.drop = _wav(b)
 	b = _buf(1.4)
@@ -184,9 +185,13 @@ func _build_sounds() -> void:
 	for k in range(notes.size()):
 		_tone(b, k * 0.09, 1.1 - k * 0.09, notes[k], notes[k], 0.22, 3.5 if k == 3 else 9.0, 0.2)
 	sounds.achievement = _wav(b)
-	b = _buf(0.5)
-	_noise(b, 0, 0.5, 0.6, 7.0, 0.6)
-	_tone(b, 0.02, 0.2, 500, 1400, 0.12, 15.0)
+	# soft "plop": a falling water tone, a gentle fade-in swish and a few bubbles (no sharp attack)
+	b = _buf(0.6)
+	_tone(b, 0.0, 0.25, 520, 220, 0.18, 9.0)
+	_noise(b, 0.0, 0.5, 0.12, 6.0, 0.93, 0.04)
+	for k in range(5):
+		var bf := randf_range(700.0, 1200.0)
+		_tone(b, 0.08 + k * randf_range(0.04, 0.08), 0.06, bf, bf * 1.5, 0.06, 40.0)
 	sounds.splash = _wav(b)
 	b = _buf(0.7)
 	_tone(b, 0, 0.32, 330, 330, 0.25, 1.0, 0.0, 0.7)
@@ -198,14 +203,14 @@ func _build_sounds() -> void:
 	_tone(b, 0, 0.12, 600, 1250, 0.35, 16.0)
 	sounds.like = _wav(b)
 	b = _buf(0.4)
-	_noise(b, 0, 0.18, 0.25, 12.0, 0.7)
+	_noise(b, 0, 0.18, 0.2, 12.0, 0.8, 0.03)
 	_tone(b, 0.12, 0.28, 1175, 1175, 0.25, 10.0, 0.2)
 	sounds.post = _wav(b)
 	b = _buf(0.25)
 	_tone(b, 0, 0.25, 150, 140, 0.3, 6.0, 0.0, 0.8)
 	sounds.error = _wav(b)
 	b = _buf(0.35)
-	_noise(b, 0, 0.35, 0.3, 9.0, 0.85)
+	_noise(b, 0, 0.35, 0.25, 9.0, 0.88, 0.04)
 	sounds.scrub = _wav(b)
 	b = _buf(0.3)
 	_tone(b, 0, 0.3, 700, 300, 0.2, 9.0)
