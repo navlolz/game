@@ -24,6 +24,12 @@ var crawler := false
 var floating := false
 var phase := 0.0
 var food_alert := -1.0     # seconds until this fish notices freshly dropped food
+var look_dir := Vector3.ZERO   # when set, the fish faces this way instead of its travel direction
+var bite_pt := Vector3.ZERO    # spot on a leaf being nibbled
+var bite_out := Vector3.ZERO   # outward direction from the stem at that spot
+var peck_phase := ""
+var peck_t := 0.0
+var pecks_left := 0
 var bites := 0             # food bits eaten since the last feeding (a full fish stops chasing)
 
 func setup(p_tank, p_data: Dictionary) -> void:
@@ -282,6 +288,8 @@ func _process(delta: float) -> void:
 		spd *= 0.75
 	var flow: Vector3 = tank.flow_at(position)
 	var riding := false
+	var direct := false
+	look_dir = Vector3.ZERO
 	match state:
 		"current":
 			# hold just downstream of the outflow, nose into the current
@@ -325,22 +333,25 @@ func _process(delta: float) -> void:
 			elif position.distance_to(target) < L * 0.5:
 				state = "peck" if randf() < 0.6 else "play"
 				timer = randf_range(3.0, 6.0)
+				if state == "peck" and not crawler:
+					pecks_left = randi_range(2, 5)
+					_new_bite_spot()
 			elif timer <= 0.0:
 				_pick_action()
 		"peck":
 			if focus == null or not is_instance_valid(focus):
 				_pick_action()
-			else:
-				# dart in and out at the leaves
-				var fp: Vector3 = focus.position
-				var dir := Vector3(fp.x - position.x, 0, fp.z - position.z)
-				if dir.length() > 0.001:
-					dir = dir.normalized()
-				position += dir * sin(t * 14.0) * L * 0.012
-				tank.wiggle_plant(focus)
-				spd *= 0.3
+			elif crawler:
+				# shrimp and snails graze at the base of the plant
+				target = position
+				if fmod(t + phase, 1.2) < delta:
+					tank.wiggle_plant(focus)
 				if timer <= 0.0:
 					_pick_action()
+			else:
+				_do_peck(delta)
+				spd = _peck_speed
+				direct = peck_phase != "line"   # line up smoothly, then precise dart-bite-back moves
 		"play":
 			if focus == null or not is_instance_valid(focus):
 				_pick_action()
@@ -360,10 +371,17 @@ func _process(delta: float) -> void:
 	var desired := Vector3.ZERO
 	if to.length() > 0.001:
 		desired = to.normalized() * spd * clampf(to.length() / (L * 1.5), 0.25, 1.0)
-	vel = vel.lerp(desired, clampf(delta * 2.5, 0, 1))
+	if direct:
+		# precise moves (lining up a bite): no drifting, stop right on the target
+		if to.length() <= spd * delta:
+			vel = to / maxf(delta, 0.0001)
+		else:
+			vel = to.normalized() * spd
+	else:
+		vel = vel.lerp(desired, clampf(delta * 2.5, 0, 1))
 	position += vel * delta
 	# the current pushes the fish: small and weak swimmers more, bottom crawlers hardly at all
-	if state not in ["hiding", "go_hide"]:
+	if state not in ["hiding", "go_hide"] and not direct:
 		var drift := clampf(0.05 / L, 0.3, 1.0)
 		if crawler:
 			drift = 0.08
@@ -399,9 +417,77 @@ func _update_growth() -> void:
 		belly = 1.0 + 0.4 * clampf(1.0 - float(data.gravid) / tot, 0.0, 1.0)
 	body_root.scale.x = belly
 
+var _peck_speed := 0.0
+
+func _mouth_off() -> float:
+	return L * 0.5 * scale.x
+
+func _new_bite_spot() -> void:
+	# pick a spot whose hover point isn't blocked by the glass, so the mouth can really reach the leaf
+	for i in range(8):
+		var r: Array = tank.plant_bite_point(focus, position)
+		bite_pt = r[0]
+		bite_out = r[1]
+		# small plants: bite where a swimming fish can get its mouth (fish can't hug the gravel)
+		var touch: Vector3 = bite_pt + bite_out * _mouth_off()
+		var lift: float = tank.clamp_point(touch, L * 0.5).y - touch.y
+		if lift > 0.0:
+			bite_pt.y = minf(bite_pt.y + lift, focus.position.y + float(focus.get_meta("h", 0.1)) + 0.005)
+			touch = bite_pt + bite_out * _mouth_off()
+		var st: Vector3 = touch + bite_out * (L * 0.45 + 0.012)
+		if tank.clamp_point(st, L * 0.5).distance_to(st) < 0.002 and tank.clamp_point(touch, L * 0.5).distance_to(touch) < 0.002:
+			break
+	peck_phase = "line"
+	peck_t = 2.5
+
+## Nibbling: line up facing the leaf, lunge so the mouth touches it, bite (the leaf shakes),
+## back off a little, and go again, sometimes moving to another spot on the plant.
+func _do_peck(delta: float) -> void:
+	peck_t -= delta
+	look_dir = -bite_out
+	var touch := bite_pt + bite_out * _mouth_off()                 # fish centre when its mouth is on the leaf
+	var station := touch + bite_out * (L * 0.45 + 0.012)           # hovering just back from it
+	match peck_phase:
+		"line":
+			target = station
+			_peck_speed = maxf(speed * 0.7, 0.04)
+			var facing := -transform.basis.z
+			if (position.distance_to(station) < L * 0.15 and facing.dot(-bite_out) > 0.93) or peck_t <= 0.0:
+				peck_phase = "lunge"
+				peck_t = 1.2
+		"lunge":
+			target = touch
+			_peck_speed = maxf(speed * 1.3, 0.12)
+			if position.distance_to(touch) < 0.003 or peck_t <= 0.0:
+				peck_phase = "bite"
+				peck_t = randf_range(0.2, 0.4)
+				tank.wiggle_plant(focus)
+		"bite":
+			target = touch
+			_peck_speed = maxf(speed, 0.08)
+			# a little tug on the leaf while biting
+			look_dir = -bite_out + Vector3(0, sin(peck_t * 40.0) * 0.08, 0)
+			if peck_t <= 0.0:
+				peck_phase = "back"
+				peck_t = randf_range(0.35, 0.7)
+		"back":
+			target = station
+			_peck_speed = maxf(speed * 0.5, 0.03)
+			if peck_t <= 0.0:
+				pecks_left -= 1
+				if pecks_left <= 0:
+					_pick_action()
+				elif randf() < 0.35:
+					_new_bite_spot()
+				else:
+					peck_phase = "line"
+					peck_t = 1.0
+
 func update_look(delta := 1.0) -> void:
 	var d := vel
-	if state == "current" and tank.flow_power > 0.0:
+	if look_dir != Vector3.ZERO:
+		d = look_dir
+	elif state == "current" and tank.flow_power > 0.0:
 		d = -tank.flow_dir + vel * 2.0      # face upstream while playing in the current
 	if d.length() < 0.004:
 		return
@@ -411,7 +497,8 @@ func update_look(delta := 1.0) -> void:
 	if d.length() < 0.001:
 		return
 	var b := Basis.looking_at(d.normalized(), Vector3.UP)
-	var q := Quaternion(transform.basis.orthonormalized()).slerp(Quaternion(b), clampf(delta * 5.0, 0, 1))
+	var turn := 9.0 if look_dir != Vector3.ZERO else 5.0
+	var q := Quaternion(transform.basis.orthonormalized()).slerp(Quaternion(b), clampf(delta * turn, 0, 1))
 	transform.basis = Basis(q)
 
 func _process_dead(delta: float) -> void:

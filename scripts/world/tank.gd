@@ -127,6 +127,18 @@ func plant_touch_point(pl: Node3D, fish_len: float, crawl: bool) -> Vector3:
 	var y := floor_y() + 0.01 if crawl else pl.position.y + randf_range(0.2, 0.9) * h
 	return clamp_point(pl.position + Vector3(cos(a) * r, 0, sin(a) * r) + Vector3(0, y - pl.position.y, 0), fish_len * 0.5)
 
+## A spot on a plant's leaves for a fish to bite, on the side facing the fish.
+## Returns [bite point, outward direction (horizontal, away from the stem)].
+func plant_bite_point(pl: Node3D, from: Vector3) -> Array:
+	var h: float = pl.get_meta("h", 0.1)
+	var y_rel := randf_range(0.3, 0.9) * h
+	var toward := Vector2(from.x - pl.position.x, from.z - pl.position.z)
+	var a := (toward.angle() if toward.length() > 0.001 else randf() * TAU) + randf_range(-0.9, 0.9)
+	var r := clampf(0.012 + 0.3 * y_rel, 0.012, 0.055)   # leaves spread wider higher up
+	var out := Vector3(cos(a), 0, sin(a))
+	var pt := clamp_point(pl.position + out * r + Vector3(0, y_rel, 0), 0.0)
+	return [pt, out]
+
 func wiggle_plant(pl: Node3D) -> void:
 	wiggles[pl] = 1.0
 
