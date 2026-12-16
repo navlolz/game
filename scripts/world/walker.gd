@@ -12,6 +12,9 @@ var bubble_t := 0.0
 var walk_t := 0.0
 var legs := []
 var arms := []
+var holds := []          # per-arm attachment nodes that stay upright (things carried in hands)
+var arm_swing := [0.4, 0.4]
+var arm_out := [0.0, 0.0]
 var face_dir := Vector3.ZERO
 
 func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := false) -> void:
@@ -30,6 +33,11 @@ func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := f
 		Mk.box(arm, Vector3(0.1, 0.6, 0.11), shirt, Vector3(0, -0.28, 0))
 		Mk.sphere(arm, 0.055, skin, Vector3(0, -0.62, 0), Vector3.ONE, 8)
 		arms.append(arm)
+		var hold := Node3D.new()
+		hold.name = "Hold"
+		hold.position = Vector3(0, -0.64, 0)
+		arm.add_child(hold)
+		holds.append(hold)
 	Mk.box(body_root, Vector3(0.44, 0.62, 0.24), shirt, Vector3(0, 1.16, 0))
 	Mk.cyl(body_root, 0.06, 0.06, 0.08, skin, Vector3(0, 1.5, 0), 8)
 	Mk.sphere(body_root, 0.13, skin, Vector3(0, 1.64, 0), Vector3(1, 1.1, 1), 12)
@@ -155,4 +163,7 @@ func _animate(moving: bool, delta: float) -> void:
 	for i in range(legs.size()):
 		var sgn := 1.0 if i == 0 else -1.0
 		legs[i].rotation.x = sin(walk_t) * 0.5 * sgn
-		arms[i].rotation.x = -sin(walk_t) * 0.4 * sgn
+		arms[i].rotation.x = -sin(walk_t) * arm_swing[i] * sgn
+		arms[i].rotation.z = arm_out[i] * (-1.0 if i == 0 else 1.0)
+		if holds[i].get_child_count() > 0:
+			holds[i].global_basis = body_root.global_basis

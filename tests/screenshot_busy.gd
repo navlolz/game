@@ -27,10 +27,12 @@ func _process(_d: float) -> void:
 		print("busy saved, customers=", main.customers.size())
 	var c = main.register.front_waiting()
 	if f > 500 and c != null and not done and c.pays_cash:
-		main.hud.open_checkout(c)
-		for k in range(main.hud.co_scanned.size()):
-			main.hud.co_scanned[k] = true
-		main.hud._refresh_checkout()
+		main.register.enter_player_mode()
+		for k in range(main.register.units.size()):
+			main.register.scan_unit(k)
+		main.register.take_cash()
+		main.register.add_change(1.0)
+		main.register.add_change(0.25)
 		done = true
 		f = 10000
 	if f == 10040:

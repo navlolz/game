@@ -61,16 +61,38 @@ func _process(_d: float) -> void:
 				print("placed fixture; fixtures=", Game.fixtures.size(), " shelves=", main.shelves.size())
 				break
 	if Game.employees.is_empty():
-		var c = main.register.front_waiting()
-		if c != null:
-			main.hud.open_checkout(c)
-			for k in range(main.hud.co_scanned.size()):
-				main.hud.co_scanned[k] = true
-			main.hud._refresh_checkout()
-			var due: float = snappedf(main.hud.co_given - c.total(), 0.01) if c.pays_cash else 0.0
-			main.hud.co_change = due
-			main.register.finish(c, c.total())
+		var reg = main.register
+		var c = reg.front_waiting()
+		if c != null and reg.cust == c and reg.phase == "scan":
+			reg.enter_player_mode()
+			var money_before: float = Game.money
+			var tot: float = c.total()
+			for k in range(reg.units.size()):
+				reg.scan_unit(k)
+			assert(absf(reg.scanned_total() - tot) < 0.01, "scanned total mismatch")
+			if c.pays_cash:
+				reg.take_cash()
+				assert(reg.phase == "change")
+				for v in ItemVis.breakdown(reg.change_due(), false):
+					reg.add_change(v)
+				assert(absf(reg.change_counted() - reg.change_due()) < 0.005, "change mismatch")
+				reg.give_change()
+			else:
+				reg.take_card()
+				reg.key_press("9")
+				reg.key_press("OK")   # wrong amount: should be rejected
+				assert(reg.phase == "card")
+				for ch in str(int(round(tot * 100.0))):
+					reg.key_press(ch)
+				reg.key_press("OK")
+				assert(reg.phase == "done")
+				reg.done_t = 0.0
+				reg._process(0.016)
+			assert(reg.cust == null, "customer not finished")
+			assert(absf(Game.money - money_before - tot) < 0.01, "money mismatch %f vs %f" % [Game.money - money_before, tot])
+			assert(c.hands_mode == "paid")
 			main.hud.close_panel()
+			assert(not reg.player_busy)
 			checkouts += 1
 			print("player checkout ok cash=", c.pays_cash, " total=", c.total())
 	if Game.day == 3 and Game.expansion == 0:

@@ -27,13 +27,6 @@ var tank_ref = null
 var tank_info: RichTextLabel
 var tank_buttons: VBoxContainer
 var tank_t := 0.0
-# checkout
-var co_customer = null
-var co_scanned := []
-var co_box: VBoxContainer
-var co_change := 0.0
-var co_given := 0.0
-var co_status: Label
 
 func setup(p_main) -> void:
 	main = p_main
@@ -165,9 +158,6 @@ func close_panel() -> void:
 		current_panel.queue_free()
 		current_panel = null
 	tank_ref = null
-	if co_customer != null:
-		main.register.player_busy = false
-		co_customer = null
 	if game_ui.visible and not report_open:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		if main.player:
@@ -874,92 +864,6 @@ func open_storage() -> void:
 			main.player.pick_up(b)
 			main.refresh_storage_vis())]))
 	_open(r[0])
-
-# ================================================================= checkout
-func open_checkout(c) -> void:
-	var r := _make_panel("Checkout", Vector2(820, 640))
-	co_box = r[1]
-	_open(r[0])
-	co_customer = c
-	co_scanned = []
-	for i in range(c.cart.size()):
-		co_scanned.append(false)
-	co_change = 0.0
-	co_given = 0.0
-	main.register.player_busy = true
-	_refresh_checkout()
-
-func _refresh_checkout() -> void:
-	var c = co_customer
-	if c == null or not is_instance_valid(c):
-		close_panel()
-		return
-	while co_box.get_child_count() > 1:
-		var ch := co_box.get_child(1)
-		co_box.remove_child(ch)
-		ch.queue_free()
-	co_box.add_child(_lbl("Click each item to scan it:", 17, Color(0.75, 0.85, 0.95)))
-	var scanned_total := 0.0
-	var all_done := true
-	for i in range(c.cart.size()):
-		var it: Dictionary = c.cart[i]
-		var line := "%s x%d @ %s = %s" % [Data.item_name(it.id), it.qty, Mk.money(it.price), Mk.money(it.price * it.qty)]
-		if co_scanned[i]:
-			scanned_total += it.price * it.qty
-			co_box.add_child(_lbl("  [scanned] " + line, 17, Color(0.5, 1, 0.6)))
-		else:
-			all_done = false
-			var idx := i
-			co_box.add_child(_btn("Scan: " + line, func():
-				co_scanned[idx] = true
-				_refresh_checkout()))
-	co_box.add_child(_lbl("Total: %s" % Mk.money(snappedf(scanned_total, 0.01)), 24, Color(1, 0.95, 0.6)))
-	if not all_done:
-		return
-	var total: float = c.total()
-	if not c.pays_cash:
-		co_box.add_child(_lbl("The customer taps their card.", 18))
-		co_box.add_child(_btn("Charge card %s" % Mk.money(total), func():
-			main.register.finish(c, total)
-			close_panel()))
-		return
-	if co_given <= 0.0 or not c.has_meta("given"):
-		var opts := [ceilf(total), ceilf(total / 5.0) * 5.0, ceilf(total / 10.0) * 10.0, ceilf(total / 20.0) * 20.0,
-			ceilf(total / 50.0) * 50.0, ceilf(total / 100.0) * 100.0]
-		var given: float = opts[randi() % opts.size()]
-		if given < total:
-			given += 1.0
-		c.set_meta("given", given)
-	co_given = c.get_meta("given")
-	var due := snappedf(co_given - total, 0.01)
-	co_box.add_child(_lbl("Customer pays CASH: hands you %s.   Change due: %s" % [Mk.money(co_given), Mk.money(due)], 18,
-		Color(0.7, 1, 0.7)))
-	co_status = _lbl("Change counted: %s" % Mk.money(co_change), 22, Color(1, 1, 1))
-	co_box.add_child(co_status)
-	var flow := HFlowContainer.new()
-	for d in [20.0, 10.0, 5.0, 1.0, 0.25, 0.10, 0.05, 0.01]:
-		var dd: float = d
-		var txt := "$%d" % int(d) if d >= 1.0 else "%d¢" % int(round(d * 100))
-		flow.add_child(_btn(txt, func():
-			co_change = snappedf(co_change + dd, 0.01)
-			co_status.text = "Change counted: %s" % Mk.money(co_change)))
-	co_box.add_child(flow)
-	co_box.add_child(_hbox([_btn("Reset", func():
-		co_change = 0.0
-		co_status.text = "Change counted: %s" % Mk.money(co_change)), _btn("Give change", func():
-		var diff := snappedf(co_change - due, 0.01)
-		if absf(diff) < 0.005:
-			Game.emit_signal("notify", "Perfect change!", Color(0.5, 1, 0.6))
-		elif diff > 0:
-			Game.emit_signal("notify", "You gave %s too much change!" % Mk.money(diff), Color(1, 0.7, 0.4))
-		else:
-			Game.emit_signal("notify", "You short-changed the customer by %s! They're annoyed." % Mk.money(-diff),
-				Color(1, 0.5, 0.4))
-			Game.change_rep(-2.0)
-			Game.complain("Wrong change")
-			c.happy = false
-		main.register.finish(c, co_given - co_change)
-		close_panel())]))
 
 # ================================================================= night report
 func open_report() -> void:

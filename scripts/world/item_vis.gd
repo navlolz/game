@@ -1,0 +1,169 @@
+class_name ItemVis
+## Small hand-held / counter-top models of purchased items: fish bags, plant bags, products, basket, money.
+
+const ShelfScript := preload("res://scripts/world/shelf.gd")
+
+static var _bag_mat: StandardMaterial3D
+static var _water_mat: StandardMaterial3D
+
+static func _mats() -> void:
+	if _bag_mat == null:
+		_bag_mat = StandardMaterial3D.new()
+		_bag_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.28)
+		_bag_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_bag_mat.roughness = 0.08
+		_bag_mat.metallic_specular = 1.0
+		_bag_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_water_mat = StandardMaterial3D.new()
+		_water_mat.albedo_color = Color(0.45, 0.75, 1.0, 0.3)
+		_water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_water_mat.roughness = 0.05
+
+## Clear plastic bag of water with a few tiny fish inside. Origin = knot at the top.
+static func fish_bag(sp_id: String, count: int) -> Node3D:
+	_mats()
+	var sp: Dictionary = Data.FISH[sp_id]
+	var root := Node3D.new()
+	root.name = "FishBag"
+	Mk.sphere(root, 0.07, _water_mat, Vector3(0, -0.14, 0), Vector3(1, 0.95, 1), 12)
+	Mk.sphere(root, 0.075, _bag_mat, Vector3(0, -0.13, 0), Vector3(1, 1.15, 1), 12)
+	Mk.cyl(root, 0.012, 0.05, 0.07, _bag_mat, Vector3(0, -0.045, 0), 10)
+	Mk.cyl(root, 0.013, 0.013, 0.012, Color(0.95, 0.85, 0.2), Vector3(0, -0.01, 0), 8)   # twist tie
+	Mk.prism(root, Vector3(0.04, 0.03, 0.004), _bag_mat, Vector3(0, 0.012, 0))
+	var n := clampi(count, 1, 3)
+	for i in range(n):
+		var f := Node3D.new()
+		var a := i * TAU / n + 0.4
+		f.position = Vector3(cos(a) * 0.025, -0.15 + (i % 2) * 0.03, sin(a) * 0.025)
+		f.rotation.y = a + PI * 0.5
+		root.add_child(f)
+		var l := clampf(sp.len * 0.9, 0.018, 0.05)
+		if sp.shape in ["shrimp", "snail"]:
+			Mk.sphere(f, l * 0.4, sp.c1, Vector3.ZERO, Vector3(0.8, 0.8, 1.4), 6)
+		else:
+			Mk.sphere(f, 0.5, sp.c1, Vector3.ZERO, Vector3(l * 0.3, l * 0.45, l), 8)
+			Mk.prism(f, Vector3(0.002, l * 0.45, l * 0.35), sp.c2, Vector3(0, 0, l * 0.55)).rotation.x = PI * 0.5
+	return root
+
+## Bag with a little live plant inside.
+static func plant_bag(plant_id: String) -> Node3D:
+	_mats()
+	var root := Node3D.new()
+	root.name = "PlantBag"
+	Mk.cyl(root, 0.05, 0.055, 0.17, _bag_mat, Vector3(0, -0.1, 0), 10)
+	Mk.cyl(root, 0.012, 0.045, 0.04, _bag_mat, Vector3(0, -0.005, 0), 10)
+	Mk.cyl(root, 0.013, 0.013, 0.012, Color(0.95, 0.85, 0.2), Vector3(0, 0.012, 0), 8)
+	Mk.cyl(root, 0.03, 0.025, 0.03, Color(0.2, 0.2, 0.2), Vector3(0, -0.17, 0), 8)
+	var pl := AquaBuild.plant(plant_id, 0.4)
+	pl.scale = Vector3.ONE * 0.6
+	pl.position = Vector3(0, -0.155, 0)
+	root.add_child(pl)
+	return root
+
+## Model of any purchasable product sized for a hand / counter. Origin = bottom center.
+static func product(pid: String) -> Node3D:
+	var p: Dictionary = Data.PRODUCTS[pid]
+	if p.has("plant"):
+		var pb := plant_bag(p.plant)
+		var holder := Node3D.new()
+		holder.add_child(pb)
+		pb.position.y = 0.19
+		return holder
+	var root := Node3D.new()
+	var size := Vector3(0.07, 0.12, 0.07)
+	match p.size:
+		"m":
+			size = Vector3(0.12, 0.13, 0.09)
+		"l":
+			size = Vector3(0.18, 0.16, 0.12)
+		"xl":
+			size = Vector3(0.24, 0.18, 0.16)
+	ShelfScript.make_item(root, p, size, Vector3.ZERO)
+	return root
+
+## Item for a cart entry {kind, id, qty}. Origin = bottom center (bags sit upright).
+static func cart_item(it: Dictionary) -> Node3D:
+	if it.kind == "fish":
+		var holder := Node3D.new()
+		var b := fish_bag(it.id, int(it.qty))
+		b.position.y = 0.21
+		holder.add_child(b)
+		return holder
+	return product(it.id)
+
+static func basket() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Basket"
+	var c := Color(0.85, 0.15, 0.15)
+	Mk.box(root, Vector3(0.36, 0.01, 0.24), c, Vector3(0, 0.005, 0))
+	for s in [-1, 1]:
+		Mk.box(root, Vector3(0.36, 0.14, 0.008), c, Vector3(0, 0.07, s * 0.12))
+		Mk.box(root, Vector3(0.008, 0.14, 0.24), c, Vector3(s * 0.18, 0.07, 0))
+	var h := Mk.box(root, Vector3(0.012, 0.012, 0.22), Color(0.2, 0.2, 0.2), Vector3(0, 0.2, 0))
+	h.name = "Handle"
+	for s in [-1, 1]:
+		Mk.box(root, Vector3(0.01, 0.07, 0.01), Color(0.2, 0.2, 0.2), Vector3(0, 0.165, s * 0.105))
+	return root
+
+static func shopping_bag() -> Node3D:
+	var root := Node3D.new()
+	root.name = "ShoppingBag"
+	Mk.box(root, Vector3(0.26, 0.3, 0.13), Color(0.97, 0.97, 0.93), Vector3(0, -0.2, 0))
+	Mk.box(root, Vector3(0.262, 0.08, 0.132), Color(0.1, 0.45, 0.65), Vector3(0, -0.2, 0))
+	Mk.box(root, Vector3(0.01, 0.06, 0.01), Color(0.9, 0.9, 0.85), Vector3(-0.05, -0.03, 0))
+	Mk.box(root, Vector3(0.01, 0.06, 0.01), Color(0.9, 0.9, 0.85), Vector3(0.05, -0.03, 0))
+	return root
+
+# ------------------------------------------------------------------ money
+const BILL_COLORS := {100.0: Color(0.62, 0.72, 0.6), 50.0: Color(0.72, 0.68, 0.6), 20.0: Color(0.55, 0.72, 0.55),
+	10.0: Color(0.75, 0.66, 0.5), 5.0: Color(0.6, 0.6, 0.75), 1.0: Color(0.68, 0.78, 0.62)}
+
+static func is_coin(v: float) -> bool:
+	return v < 1.0
+
+static func denom_text(v: float) -> String:
+	if v >= 1.0:
+		return "$%d" % int(round(v))
+	return "%d¢" % int(round(v * 100.0))
+
+## Flat label lying on a surface, readable from a camera looking along local +X.
+static func flat_label(parent: Node, text: String, font: int, pos: Vector3, col := Color(0.1, 0.15, 0.1)) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = font
+	l.pixel_size = 0.0007
+	l.modulate = col
+	l.outline_size = 0
+	l.position = pos
+	l.rotation = Vector3(-PI * 0.5, -PI * 0.5, 0)
+	parent.add_child(l)
+	return l
+
+## A bill or coin lying flat. Long side of bills runs along local Z.
+static func money_piece(v: float) -> Node3D:
+	var root := Node3D.new()
+	if is_coin(v):
+		var r := {0.25: 0.021, 0.1: 0.016, 0.05: 0.019, 0.01: 0.017}
+		var rad: float = r.get(snappedf(v, 0.01), 0.018)
+		var col := Color(0.85, 0.55, 0.35) if v < 0.02 else Color(0.8, 0.82, 0.85)
+		Mk.cyl(root, rad, rad, 0.004, Mk.mat(col, 0.3, 0.9), Vector3(0, 0.002, 0), 16)
+		flat_label(root, denom_text(v), 20, Vector3(0, 0.0045, 0), Color(0.25, 0.25, 0.25))
+	else:
+		var col: Color = BILL_COLORS.get(v, Color(0.6, 0.72, 0.58))
+		Mk.box(root, Vector3(0.065, 0.002, 0.135), col, Vector3(0, 0.001, 0))
+		Mk.box(root, Vector3(0.045, 0.0022, 0.05), col.lightened(0.3), Vector3(0, 0.001, 0))
+		flat_label(root, denom_text(v), 40, Vector3(0, 0.0025, 0), Color(0.1, 0.25, 0.12))
+	return root
+
+## Split an amount into bills/coins (largest first).
+static func breakdown(amount: float, allow_hundreds := true) -> Array:
+	var out := []
+	var cents := int(round(amount * 100.0))
+	var dens := [10000, 5000, 2000, 1000, 500, 100, 25, 10, 5, 1]
+	if not allow_hundreds:
+		dens.erase(10000)
+	for d in dens:
+		while cents >= d:
+			out.append(d / 100.0)
+			cents -= d
+	return out

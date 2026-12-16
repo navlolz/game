@@ -11,7 +11,7 @@ var target_node = null
 var happy := true
 var pays_cash := false
 var queue_index := -1
-var bag: MeshInstance3D
+var hands_mode := "carry"   # carry = basket + bags, counter = items put down, paid = shopping bag + bags
 
 func setup(p_main, p_wants: Array) -> void:
 	main = p_main
@@ -92,6 +92,7 @@ func _at_item() -> void:
 		else:
 			var n: int = target_node.take(i, current.qty)
 			cart.append({"kind": "product", "id": current.id, "qty": n, "price": price})
+			refresh_hands()
 	else:
 		var tank = target_node
 		if tank.dead_count() > 0:
@@ -102,6 +103,7 @@ func _at_item() -> void:
 			var n2: int = tank.take_fish(current.id, current.qty)
 			if n2 > 0:
 				cart.append({"kind": "fish", "id": current.id, "qty": n2, "price": price})
+				refresh_hands()
 				say("Ooh, %s!" % Data.item_name(current.id), 2.0, Color(0.7, 1, 0.8))
 			else:
 				_complain("All the %s look sick..." % Data.item_name(current.id), "Sick fish", 0.8)
@@ -125,9 +127,71 @@ func move_in_queue(i: int) -> void:
 		state = "to_queue"
 		go_to(main.register.queue_spot(i))
 
+## Builds what the customer is visibly holding from the cart.
+## Left hand: shopping basket (or the paid shopping bag). Right hand: fish / plant bags.
+func refresh_hands() -> void:
+	if holds.is_empty():
+		return
+	for h in holds:
+		for ch in h.get_children():
+			h.remove_child(ch)
+			ch.queue_free()
+	arm_swing = [0.4, 0.4]
+	arm_out = [0.0, 0.0]
+	if hands_mode == "counter" or cart.is_empty():
+		return
+	var bags := []
+	var goods := []
+	for it in cart:
+		if it.kind == "fish":
+			bags.append(ItemVis.fish_bag(it.id, int(it.qty)))
+		elif Data.PRODUCTS[it.id].has("plant"):
+			bags.append(ItemVis.plant_bag(Data.PRODUCTS[it.id].plant))
+		else:
+			goods.append(it)
+	# right hand: up to 3 bags hanging from the fingers
+	for k in range(mini(bags.size(), 3)):
+		var b: Node3D = bags[k]
+		b.position = Vector3(0.0, 0.0, (k - (mini(bags.size(), 3) - 1) * 0.5) * 0.09)
+		b.rotation.y = k * 0.7
+		holds[1].add_child(b)
+	for k in range(3, bags.size()):
+		bags[k].queue_free()
+	if not bags.is_empty():
+		arm_swing[1] = 0.22
+		arm_out[1] = 0.12
+	if goods.is_empty():
+		return
+	var carrier: Node3D
+	if hands_mode == "paid":
+		carrier = ItemVis.shopping_bag()
+		carrier.position = Vector3(-0.04, 0.0, 0.0)
+		carrier.rotation.y = PI * 0.5
+	else:
+		carrier = ItemVis.basket()
+		carrier.position = Vector3(-0.05, -0.2, 0.0)
+		carrier.rotation.y = PI * 0.5
+		var n := 0
+		for it in goods:
+			for _q in range(int(it.qty)):
+				if n >= 4:
+					break
+				var m := ItemVis.product(it.id)
+				m.scale = Vector3.ONE * 0.75
+				@warning_ignore("integer_division")
+				m.position = Vector3(-0.08 + (n % 2) * 0.16, 0.012, -0.05 + (n / 2) * 0.1)
+				carrier.add_child(m)
+				n += 1
+	holds[0].add_child(carrier)
+	arm_swing[0] = 0.15
+	arm_out[0] = 0.14
+
+func set_hands(mode: String) -> void:
+	hands_mode = mode
+	refresh_hands()
+
 func finish_checkout() -> void:
-	if bag == null:
-		bag = Mk.box(body_root, Vector3(0.25, 0.3, 0.12), Color(0.95, 0.95, 0.9), Vector3(0.3, 0.75, 0))
+	set_hands("paid")
 	if happy:
 		say("Thanks!", 2.0, Color(0.7, 1, 0.7))
 		Game.change_rep(0.6)
@@ -159,7 +223,8 @@ func _process(delta: float) -> void:
 				state = "waiting" if queue_index == 0 else "queue"
 				face(main.register.global_position)
 		"queue", "waiting":
-			patience -= delta
+			if main.register.cust != self:
+				patience -= delta
 			if patience <= 0.0:
 				_abandon()
 		"leave":
@@ -174,4 +239,5 @@ func _abandon() -> void:
 		if c.kind == "product":
 			Game.backstock[c.id] = Game.backstock.get(c.id, 0) + c.qty
 	cart.clear()
+	refresh_hands()
 	_leave()

@@ -44,7 +44,13 @@ external art assets.
   customer leaves you get an **end-of-day report**, then sleep to start the next day (auto-save).
 - **Bills:** electricity, water and rent build up daily and are billed every 3 days. Late bills get fees; very
   late ones cut the power (filters/lights off), shut off the water, or lock you out.
-- **Checkout:** scan each item, then charge the card or count out the correct change for cash.
+- **Checkout:** press E at the register to step behind the counter. Customers put their items on the belt:
+  click each one to scan it. Cash customers put their money down: click it, the drawer opens, then click
+  bills and coins in the drawer to count the change into the tray (click the tray to put one back) and press
+  Enter. Card customers: click the card and type the total on the terminal keypad (or your number keys), then
+  OK / Enter. Esc steps away from the register.
+- **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish, bagged
+  plants, and a store bag once they've paid.
 - **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green
   markers, buy upgrades (auto-feeders, UV sterilizers, advertising, music, express delivery...), licenses
   (planted, pro equipment, cichlid, reef, exotic) and three store expansions. Once you've earned enough, hire a
@@ -62,7 +68,7 @@ scripts/autoload/data.gd   catalog: products, fish, plants, decor, fixtures, upg
 scripts/autoload/game.gd   state: money, time, bills, orders, save/load
 scripts/main.gd            world building and the simulation loop
 scripts/player.gd          first-person controller and carrying
-scripts/world/             tank, fish, shelf, register, box, truck, customer, employee
+scripts/world/             tank, fish, shelf, register, box, truck, customer, employee, item_vis
 scripts/ui/hud.gd          HUD and all menus
 shaders/                   fish patterns, swaying plants, floor tiles
 tests/                     headless smoke test and screenshot scripts

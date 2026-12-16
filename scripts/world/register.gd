@@ -1,31 +1,168 @@
 extends Node3D
-## Checkout counter with a customer queue. Player or a hired cashier checks customers out.
+## Checkout counter with a customer queue.
+## The front customer puts their items on the belt. The player (or a hired cashier) scans them,
+## then takes cash and counts change from the drawer, or types the amount on the card terminal.
+## Layout (local space): counter runs along Z; customers stand on +X, the cashier on -X.
+## From the cashier's camera, +Z is screen-right.
+
+const CLICK_LAYER := 16
+const BELT_X := 0.18
+const SCAN_POS := Vector3(BELT_X, 1.0, -0.02)
+const BAG_POS := Vector3(BELT_X, 1.0, -0.42)
+const TRAY_POS := Vector3(-0.24, 1.0, 0.12)
+const TERM_POS := Vector3(-0.26, 1.0, 0.62)
+const DRAWER_CLOSED_X := -0.22
+const DRAWER_OPEN_X := -0.6
+const DRAWER_Z := -0.38
+const DRAWER_Y := 0.86
+const DENOMS := [20.0, 10.0, 5.0, 1.0, 0.25, 0.10, 0.05, 0.01]
 
 var main
 var queue := []
 var cashier = null
 var cashier_t := 0.0
-var player_busy := false
+var player_busy := false   # true while the player is standing at the register
 var screen: Label3D
+
+# counter state for the front customer
+var cust = null
+var units := []            # [{name, price, node, area, scanned}]
+var phase := "idle"        # idle, scan, pay_cash, change, pay_card, card, done
+var given := 0.0
+var change_given := []     # [{v, node}]
+var cash_nodes := []
+var card_node: Node3D
+var card_entry := ""
+var done_t := 0.0
+
+# 3D pieces
+var cam: Camera3D
+var drawer: Node3D
+var drawer_areas := []
+var tray_root: Node3D
+var items_root: Node3D
+var pos_display: Label3D
+var term_display: Label3D
+var key_areas := []
+var beep_player: AudioStreamPlayer
+var cam_tween: Tween
+
+# player mode UI
+var overlay: Control
+var ov_info: RichTextLabel
+var ov_hint: Label
+var ov_give: Button
+var ov_clear: Button
+var hover_area: Area3D
 
 func setup(p_main) -> void:
 	main = p_main
-	# counter runs along Z; customers on +X side, cashier on -X side
 	Mk.box(self, Vector3(0.8, 0.95, 2.4), Color(0.18, 0.32, 0.45), Vector3(0, 0.475, 0))
 	Mk.box(self, Vector3(0.86, 0.05, 2.46), Color(0.85, 0.85, 0.82), Vector3(0, 0.97, 0))
-	Mk.box(self, Vector3(0.4, 0.01, 1.2), Color(0.1, 0.1, 0.1), Vector3(0.1, 1.0, 0.5))
-	Mk.box(self, Vector3(0.35, 0.15, 0.4), Color(0.2, 0.2, 0.22), Vector3(-0.15, 1.07, -0.6))
-	var mon := Mk.box(self, Vector3(0.05, 0.25, 0.35), Color(0.1, 0.1, 0.1), Vector3(-0.15, 1.3, -0.6))
-	mon.rotation.z = 0.2
-	screen = Mk.label(self, "OPEN", 24, Vector3(-0.115, 1.31, -0.6), Color(0.4, 1, 0.6))
-	screen.rotation = Vector3(0, PI * 0.5, 0.2)
-	Mk.box(self, Vector3(0.15, 0.06, 0.15), Color(0.9, 0.3, 0.2), Vector3(0.2, 1.03, -0.15))
+	# conveyor belt + scanner + bagging area
+	Mk.box(self, Vector3(0.36, 0.01, 1.0), Color(0.1, 0.1, 0.1), Vector3(BELT_X, 1.0, 0.65))
+	for k in range(8):
+		Mk.box(self, Vector3(0.36, 0.012, 0.01), Color(0.2, 0.2, 0.2), Vector3(BELT_X, 1.0, 0.2 + k * 0.125))
+	Mk.box(self, Vector3(0.3, 0.012, 0.16), Color(0.15, 0.15, 0.17), SCAN_POS)
+	Mk.box(self, Vector3(0.22, 0.014, 0.1), Mk.mat(Color(0.9, 0.15, 0.1), 0.3, 0.0, 1.2), SCAN_POS + Vector3(0, 0.002, 0))
+	Mk.box(self, Vector3(0.3, 0.16, 0.03), Color(0.15, 0.15, 0.17), SCAN_POS + Vector3(0, 0.08, -0.08))
+	Mk.box(self, Vector3(0.36, 0.008, 0.36), Color(0.75, 0.75, 0.72), BAG_POS)
+	# register body + cashier monitor
+	Mk.box(self, Vector3(0.3, 0.14, 0.34), Color(0.2, 0.2, 0.22), Vector3(-0.2, 1.07, -0.82))
+	var mon := Mk.box(self, Vector3(0.04, 0.24, 0.36), Color(0.1, 0.1, 0.1), Vector3(-0.16, 1.32, -0.82))
+	mon.rotation.z = -0.25
+	pos_display = Mk.label(self, "", 18, Vector3(-0.19, 1.33, -0.82), Color(0.4, 1, 0.6))
+	pos_display.rotation = Vector3(0, -PI * 0.5, 0)
+	pos_display.rotate_object_local(Vector3.RIGHT, -0.25)
+	pos_display.pixel_size = 0.0012
+	pos_display.outline_size = 0
+	pos_display.width = 260
+	pos_display.autowrap_mode = TextServer.AUTOWRAP_WORD
+	screen = Mk.label(self, "OPEN", 24, Vector3(-0.13, 1.33, -0.82), Color(0.4, 1, 0.6))
+	screen.rotation = Vector3(0, PI * 0.5, 0)
+	_build_drawer()
+	_build_terminal()
+	# change tray
+	tray_root = Node3D.new()
+	tray_root.position = TRAY_POS
+	add_child(tray_root)
+	Mk.box(tray_root, Vector3(0.2, 0.006, 0.42), Color(0.12, 0.12, 0.12), Vector3.ZERO)
+	ItemVis.flat_label(tray_root, "CHANGE", 26, Vector3(-0.085, 0.004, 0), Color(0.6, 0.6, 0.6))
+	items_root = Node3D.new()
+	add_child(items_root)
 	Mk.label(self, "CHECKOUT", 48, Vector3(0.03, 2.6, 0), Color(1, 0.95, 0.6)).rotation.y = PI * 0.5
 	Mk.box(self, Vector3(0.05, 0.25, 1.0), Color(0.1, 0.25, 0.4), Vector3(0, 2.6, 0))
 	if Game.upgrade_level("comfy_queue") > 0:
 		add_lounge()
 	var body := Mk.collider(self, Vector3(0.8, 1.1, 2.4), Vector3(0, 0.55, 0))
 	body.set_meta("interact", self)
+	beep_player = AudioStreamPlayer.new()
+	beep_player.stream = _make_beep()
+	beep_player.volume_db = -8.0
+	add_child(beep_player)
+	_update_displays()
+
+func _build_drawer() -> void:
+	drawer = Node3D.new()
+	drawer.position = Vector3(DRAWER_CLOSED_X, DRAWER_Y, DRAWER_Z)
+	add_child(drawer)
+	Mk.box(drawer, Vector3(0.36, 0.01, 0.5), Color(0.15, 0.15, 0.16), Vector3(0, -0.04, 0))
+	Mk.box(drawer, Vector3(0.02, 0.1, 0.52), Color(0.22, 0.22, 0.24), Vector3(-0.19, 0.0, 0))  # front panel
+	Mk.box(drawer, Vector3(0.02, 0.012, 0.12), Color(0.6, 0.6, 0.62), Vector3(-0.205, 0.0, 0))  # handle
+	for s in [-1, 1]:
+		Mk.box(drawer, Vector3(0.36, 0.08, 0.01), Color(0.2, 0.2, 0.22), Vector3(0, 0.0, s * 0.25))
+	Mk.box(drawer, Vector3(0.008, 0.07, 0.5), Color(0.2, 0.2, 0.22), Vector3(0.02, 0.0, 0))
+	for i in range(DENOMS.size()):
+		var v: float = DENOMS[i]
+		var row := 0 if i < 4 else 1   # bills at the back, coins at the front
+		var col := i % 4
+		var cz := -0.1875 + col * 0.125
+		var cx := 0.1 if row == 0 else -0.085
+		if col > 0:
+			Mk.box(drawer, Vector3(0.17, 0.07, 0.006), Color(0.2, 0.2, 0.22), Vector3(cx, 0.0, cz - 0.0625))
+		for k in range(3):
+			var piece := ItemVis.money_piece(v)
+			if row == 0:
+				piece.position = Vector3(cx + k * 0.006, -0.034 + k * 0.003, cz)
+			else:
+				piece.position = Vector3(cx - 0.03 + k * 0.03, -0.034, cz + (k % 2) * 0.02 - 0.01)
+			drawer.add_child(piece)
+		var lab := ItemVis.flat_label(drawer, ItemVis.denom_text(v), 30, Vector3(cx - (0.07 if row == 0 else 0.065), -0.02, cz),
+			Color(1, 1, 1))
+		lab.outline_size = 6
+		lab.outline_modulate = Color(0, 0, 0)
+		var a := _clickable(drawer, Vector3(0.16, 0.08, 0.115), Vector3(cx, -0.01, cz), add_change.bind(v),
+			"Take %s for change" % ItemVis.denom_text(v))
+		drawer_areas.append(a)
+	_set_areas(drawer_areas, false)
+
+func _build_terminal() -> void:
+	var t := Node3D.new()
+	t.position = TERM_POS + Vector3(0, 0.045, 0)
+	t.rotation.z = 0.45   # tilted toward the cashier
+	add_child(t)
+	Mk.box(t, Vector3(0.18, 0.03, 0.2), Color(0.12, 0.12, 0.13), Vector3(0, 0.015, 0))
+	Mk.box(t, Vector3(0.05, 0.002, 0.16), Color(0.05, 0.12, 0.08), Vector3(0.055, 0.031, 0))
+	term_display = ItemVis.flat_label(t, "", 22, Vector3(0.055, 0.033, 0), Color(0.4, 1, 0.6))
+	term_display.pixel_size = 0.0006
+	var keys := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK"]
+	for k in range(keys.size()):
+		@warning_ignore("integer_division")
+		var r := k / 3
+		var c := k % 3
+		var kx := 0.012 - r * 0.026
+		var kz := -0.045 + c * 0.045
+		var col := Color(0.85, 0.85, 0.85)
+		if keys[k] == "C":
+			col = Color(0.9, 0.35, 0.3)
+		elif keys[k] == "OK":
+			col = Color(0.35, 0.8, 0.4)
+		Mk.box(t, Vector3(0.02, 0.008, 0.036), col, Vector3(kx, 0.033, kz))
+		var lab := ItemVis.flat_label(t, keys[k], 24, Vector3(kx, 0.038, kz), Color(0.05, 0.05, 0.05))
+		lab.pixel_size = 0.0005
+		key_areas.append(_clickable(t, Vector3(0.024, 0.02, 0.04), Vector3(kx, 0.035, kz), key_press.bind(keys[k]),
+			"Press %s" % keys[k]))
+	_set_areas(key_areas, false)
 
 func add_lounge() -> void:
 	if has_node("Lounge"):
@@ -38,6 +175,7 @@ func add_lounge() -> void:
 	Mk.box(l, Vector3(0.02, 0.8, 1.3), Color(0.2, 0.5, 0.9), Vector3(-0.85, 2.0, 2.6)).material_override = \
 		Mk.mat(Color(0.2, 0.5, 0.9), 0.5, 0.0, 1.5)
 
+# ------------------------------------------------------------------ queue
 func customer_spot() -> Vector3:
 	return global_position + Vector3(0.75, 0, 0.6)
 
@@ -54,6 +192,8 @@ func join(c) -> int:
 	return queue.size() - 1
 
 func leave(c) -> void:
+	if c == cust:
+		_clear_counter()
 	var i := queue.find(c)
 	if i >= 0:
 		queue.remove_at(i)
@@ -80,32 +220,614 @@ func finish(c, received: float) -> void:
 	leave(c)
 	c.finish_checkout()
 
+# ------------------------------------------------------------------ counter
+func _put_items_on_counter(c) -> void:
+	_clear_counter()
+	cust = c
+	c.set_hands("counter")
+	var n := 0
+	for it in c.cart:
+		var reps := 1 if it.kind == "fish" else int(it.qty)
+		for _q in range(reps):
+			var price: float = it.price * (it.qty if it.kind == "fish" else 1)
+			var nm: String = Data.item_name(it.id)
+			if it.kind == "fish" and int(it.qty) > 1:
+				nm = "%s x%d" % [nm, it.qty]
+			var node := ItemVis.cart_item(it)
+			var sc := 0.75 if (it.kind == "product" and Data.PRODUCTS[it.id].size in ["l", "xl"]) else 1.0
+			node.scale = Vector3.ONE * sc
+			node.position = _belt_slot(n)
+			node.rotation.y = randf_range(-0.3, 0.3)
+			items_root.add_child(node)
+			var u := {"name": nm, "price": price, "node": node, "scanned": false}
+			u["area"] = _clickable(node, Vector3(0.16, 0.24, 0.14) / sc, Vector3(0, 0.1, 0) / sc,
+				scan_unit.bind(units.size()), "Scan %s (%s)" % [nm, Mk.money(price)])
+			units.append(u)
+			n += 1
+	phase = "scan"
+	_update_displays()
+
+func _belt_slot(n: int) -> Vector3:
+	@warning_ignore("integer_division")
+	var row := n / 6
+	return Vector3(BELT_X + (0.07 if n % 2 == 0 else -0.07) - row * 0.03, 1.005 + row * 0.02, 0.25 + (n % 6) * 0.15)
+
+func _clear_counter() -> void:
+	for ch in items_root.get_children():
+		ch.queue_free()
+	units.clear()
+	cash_nodes.clear()
+	card_node = null
+	_clear_tray()
+	_close_drawer()
+	_set_areas(key_areas, false)
+	card_entry = ""
+	given = 0.0
+	cust = null
+	phase = "idle"
+	hover_area = null
+	if player_busy:
+		_view("overview")
+	_update_displays()
+
+func scanned_total() -> float:
+	var t := 0.0
+	for u in units:
+		if u.scanned:
+			t += u.price
+	return snappedf(t, 0.01)
+
+func all_scanned() -> bool:
+	for u in units:
+		if not u.scanned:
+			return false
+	return not units.is_empty()
+
+func scan_unit(i: int) -> void:
+	if phase != "scan" or i < 0 or i >= units.size() or units[i].scanned:
+		return
+	var u: Dictionary = units[i]
+	u.scanned = true
+	_set_areas([u.area], false)
+	_beep()
+	var node: Node3D = u.node
+	var k := 0
+	for w in units:
+		if w.scanned:
+			k += 1
+	var dest := BAG_POS + Vector3(((k - 1) % 3 - 1) * 0.1, 0.005 + ((k - 1) / 3) * 0.06, ((k - 1) % 2) * 0.08 - 0.04)
+	var tw := node.create_tween()
+	tw.tween_property(node, "position", SCAN_POS + Vector3(0, 0.08, 0), 0.18)
+	tw.tween_property(node, "position", dest, 0.22)
+	_update_displays()
+	if all_scanned():
+		_start_payment()
+
+func _start_payment() -> void:
+	var c = cust
+	var total: float = c.total()
+	if c.pays_cash:
+		if not c.has_meta("given"):
+			var opts := [ceilf(total), ceilf(total / 5.0) * 5.0, ceilf(total / 10.0) * 10.0, ceilf(total / 20.0) * 20.0,
+				ceilf(total / 50.0) * 50.0, ceilf(total / 100.0) * 100.0]
+			var g: float = opts[randi() % opts.size()]
+			if g < total:
+				g += 1.0
+			c.set_meta("given", g)
+		given = c.get_meta("given")
+		phase = "pay_cash"
+		var pieces := ItemVis.breakdown(given)
+		var root := Node3D.new()
+		root.position = Vector3(BELT_X, 1.006, 0.45)
+		items_root.add_child(root)
+		cash_nodes = [root]
+		var nb := 0
+		var nc := 0
+		for v in pieces:
+			var p := ItemVis.money_piece(v)
+			if ItemVis.is_coin(v):
+				p.position = Vector3(-0.1, nc * 0.004, 0.12 + (nc % 3) * 0.045)
+				nc += 1
+			else:
+				p.position = Vector3(nb * 0.012, nb * 0.003, nb * 0.02)
+				p.rotation.y = nb * 0.15
+				nb += 1
+			root.add_child(p)
+		_clickable(root, Vector3(0.3, 0.06, 0.4), Vector3(-0.03, 0.02, 0.1), take_cash, "Take the customer's %s" % Mk.money(given))
+		c.say("Here's %s." % Mk.money(given), 2.5)
+	else:
+		phase = "pay_card"
+		card_node = Node3D.new()
+		card_node.position = Vector3(BELT_X, 1.006, 0.45)
+		card_node.rotation.y = 0.3
+		items_root.add_child(card_node)
+		card_node.scale = Vector3.ONE * 1.4
+		Mk.box(card_node, Vector3(0.054, 0.003, 0.086), Color(0.15, 0.35, 0.8), Vector3(0, 0.0015, 0))
+		Mk.box(card_node, Vector3(0.012, 0.0035, 0.016), Color(0.9, 0.8, 0.3), Vector3(0.008, 0.0015, -0.02))
+		_clickable(card_node, Vector3(0.12, 0.05, 0.14), Vector3.ZERO, take_card, "Take the card and use the terminal")
+		c.say("Card, please.", 2.0)
+	_update_displays()
+
+## Cash: the customer's money goes into the drawer and the drawer opens.
+func take_cash() -> void:
+	if phase != "pay_cash":
+		return
+	_beep(1200.0)
+	for n in cash_nodes:
+		var tw: Tween = n.create_tween()
+		tw.tween_property(n, "position", Vector3(DRAWER_OPEN_X, DRAWER_Y + 0.05, DRAWER_Z), 0.3)
+		tw.tween_callback(n.queue_free)
+	cash_nodes.clear()
+	phase = "change"
+	_open_drawer()
+	if player_busy:
+		_view("cash")
+	_update_displays()
+
+func change_due() -> float:
+	if cust == null:
+		return 0.0
+	return snappedf(given - cust.total(), 0.01)
+
+func change_counted() -> float:
+	var t := 0.0
+	for c in change_given:
+		t += c.v
+	return snappedf(t, 0.01)
+
+func add_change(v: float) -> void:
+	if phase != "change":
+		return
+	var p := ItemVis.money_piece(v)
+	var nb := 0
+	var nc := 0
+	for c in change_given:
+		if ItemVis.is_coin(c.v):
+			nc += 1
+		else:
+			nb += 1
+	if ItemVis.is_coin(v):
+		@warning_ignore("integer_division")
+		p.position = Vector3(-0.045 + (nc / 6) * 0.045, 0.004, -0.16 + (nc % 6) * 0.05)
+	else:
+		p.position = Vector3(0.045, 0.004 + nb * 0.0025, -0.12 + nb * 0.035)
+	tray_root.add_child(p)
+	var start := tray_root.to_local(drawer.to_global(Vector3(0, 0, 0)))
+	var end_pos := p.position
+	p.position = start
+	p.create_tween().tween_property(p, "position", end_pos, 0.15)
+	var entry := {"v": v, "node": p}
+	change_given.append(entry)
+	_clickable(p, Vector3(0.07, 0.03, 0.14) if not ItemVis.is_coin(v) else Vector3(0.05, 0.03, 0.05), Vector3.ZERO,
+		remove_change.bind(p), "Put %s back" % ItemVis.denom_text(v))
+	_update_displays()
+
+func remove_change(node: Node3D) -> void:
+	for i in range(change_given.size()):
+		if change_given[i].node == node:
+			change_given.remove_at(i)
+			node.queue_free()
+			break
+	_relayout_tray()
+	_update_displays()
+
+func _relayout_tray() -> void:
+	var nb := 0
+	var nc := 0
+	for c in change_given:
+		var p: Node3D = c.node
+		if ItemVis.is_coin(c.v):
+			@warning_ignore("integer_division")
+			p.position = Vector3(-0.045 + (nc / 6) * 0.045, 0.004, -0.16 + (nc % 6) * 0.05)
+			nc += 1
+		else:
+			p.position = Vector3(0.045, 0.004 + nb * 0.0025, -0.12 + nb * 0.035)
+			nb += 1
+
+func _clear_tray() -> void:
+	for c in change_given:
+		if is_instance_valid(c.node):
+			c.node.queue_free()
+	change_given.clear()
+
+func clear_tray() -> void:
+	_clear_tray()
+	_update_displays()
+
+## Hands the counted change to the customer and completes the sale.
+func give_change() -> void:
+	if phase != "change" or cust == null:
+		return
+	var c = cust
+	var due := change_due()
+	var counted := change_counted()
+	var diff := snappedf(counted - due, 0.01)
+	if absf(diff) < 0.005:
+		Game.emit_signal("notify", "Perfect change!", Color(0.5, 1, 0.6))
+	elif diff > 0:
+		Game.emit_signal("notify", "You gave %s too much change!" % Mk.money(diff), Color(1, 0.7, 0.4))
+	else:
+		Game.emit_signal("notify", "You short-changed the customer by %s! They're annoyed." % Mk.money(-diff),
+			Color(1, 0.5, 0.4))
+		Game.change_rep(-2.0)
+		Game.complain("Wrong change")
+		c.happy = false
+	_beep(1500.0)
+	finish(c, given - counted)
+
+## Card: zoom in on the terminal and type the total.
+func take_card() -> void:
+	if phase != "pay_card":
+		return
+	if card_node:
+		var tw := card_node.create_tween()
+		tw.tween_property(card_node, "position", TERM_POS + Vector3(0.0, 0.0, -0.17), 0.25)
+	phase = "card"
+	card_entry = ""
+	_set_areas(key_areas, true)
+	if player_busy:
+		_view("card")
+	_update_displays()
+
+func key_press(k: String) -> void:
+	if phase != "card":
+		return
+	_beep(2200.0, 0.04)
+	if k == "C":
+		card_entry = ""
+	elif k == "OK":
+		var cents := int(card_entry) if card_entry != "" else -1
+		var want := int(round(cust.total() * 100.0))
+		if cents == want:
+			phase = "done"
+			done_t = 0.7
+			term_display.text = "APPROVED"
+			_beep(1800.0, 0.25)
+			_set_areas(key_areas, false)
+			return
+		Game.emit_signal("notify", "Wrong amount entered - the total is %s." % Mk.money(cust.total()), Color(1, 0.6, 0.4))
+		card_entry = ""
+	elif card_entry.length() < 7:
+		card_entry += k
+		card_entry = str(int(card_entry))
+		if card_entry == "0":
+			card_entry = ""
+	_update_displays()
+
+func _entry_text() -> String:
+	var cents := int(card_entry) if card_entry != "" else 0
+	return "$%d.%02d" % [cents / 100, cents % 100]
+
+func _open_drawer() -> void:
+	create_tween().tween_property(drawer, "position:x", DRAWER_OPEN_X, 0.25)
+	_set_areas(drawer_areas, true)
+
+func _close_drawer() -> void:
+	if drawer == null:
+		return
+	create_tween().tween_property(drawer, "position:x", DRAWER_CLOSED_X, 0.25)
+	_set_areas(drawer_areas, false)
+
+func _update_displays() -> void:
+	if pos_display == null:
+		return
+	var lines := []
+	if cust == null:
+		lines.append("READY")
+	else:
+		var shown := 0
+		for u in units:
+			if u.scanned:
+				shown += 1
+		var start := maxi(0, shown - 4)
+		var k := 0
+		for u in units:
+			if u.scanned:
+				if k >= start:
+					lines.append("%s  %s" % [u.name.left(16), Mk.money(u.price)])
+				k += 1
+		lines.append("TOTAL  %s" % Mk.money(scanned_total()))
+		if phase in ["change", "pay_cash"]:
+			lines.append("CASH %s  CHANGE %s" % [Mk.money(given), Mk.money(change_due())])
+	pos_display.text = "\n".join(lines)
+	match phase:
+		"card":
+			term_display.text = _entry_text()
+		"done":
+			pass
+		"pay_card":
+			term_display.text = "INSERT CARD"
+		_:
+			term_display.text = "WELCOME"
+	_refresh_overlay()
+
+# ------------------------------------------------------------------ cashier & per-frame
 func _process(delta: float) -> void:
 	if cashier != null and not is_instance_valid(cashier):
 		cashier = null
+	if cust != null and not is_instance_valid(cust):
+		_clear_counter()
 	var c = front_waiting()
-	if cashier != null and c != null and not player_busy:
+	if c != null and cust != c:
+		_put_items_on_counter(c)
+	if phase == "done":
+		done_t -= delta
+		if done_t <= 0.0 and cust != null:
+			finish(cust, cust.total())
+	elif cust != null and cashier != null and not player_busy:
 		cashier_t += delta
-		if cashier_t >= 1.5 + 0.5 * c.item_count():
+		if cashier_t >= 0.7:
 			cashier_t = 0.0
-			finish(c, c.total())
+			_cashier_step()
 	else:
 		cashier_t = 0.0
 	screen.text = "%d in line" % queue.size() if queue.size() > 0 else "OPEN"
 
+## A hired cashier works through the same steps automatically.
+func _cashier_step() -> void:
+	match phase:
+		"scan":
+			for i in range(units.size()):
+				if not units[i].scanned:
+					scan_unit(i)
+					return
+		"pay_cash":
+			take_cash()
+		"change":
+			for v in ItemVis.breakdown(change_due(), false):
+				add_change(v)
+			give_change()
+		"pay_card":
+			take_card()
+		"card":
+			card_entry = str(int(round(cust.total() * 100.0)))
+			key_press("OK")
+
+# ------------------------------------------------------------------ player mode
 func get_prompt(_player, _hit := Vector3.ZERO) -> String:
-	var c = front_waiting()
 	if cashier != null:
 		return "Register (cashier %s is working)" % cashier.info.name
+	var c = front_waiting()
 	if c == null:
-		return "Register - no customers waiting"
-	return "[E] Check out customer (%d items, %s)" % [c.item_count(), Mk.money(c.total())]
+		return "[E] Stand at the register (no customers waiting)"
+	return "[E] Check out customer (%d items)" % c.item_count()
 
 func interact(player, action: String, _hit := Vector3.ZERO) -> void:
 	if action != "interact" or cashier != null:
 		return
-	var c = front_waiting()
-	if c != null and player.held == null:
-		main.hud.open_checkout(c)
-	elif c != null:
+	if player.held != null:
 		Game.emit_signal("notify", "Put the box down first (Q).", Color(1, 0.8, 0.4))
+		return
+	enter_player_mode()
+
+func enter_player_mode() -> void:
+	_build_overlay()
+	overlay.set_meta("on_close", exit_player_mode)
+	main.hud._open(overlay)
+	player_busy = true
+	if cam == null:
+		# created on demand: a camera added at startup would steal the view from the player
+		cam = Camera3D.new()
+		cam.fov = 60
+		cam.near = 0.02
+		add_child(cam)
+	cam.make_current()
+	_view("overview", true)
+	if phase == "change":
+		_view("cash", true)
+	elif phase == "card":
+		_view("card", true)
+	_update_displays()
+
+func exit_player_mode() -> void:
+	player_busy = false
+	overlay = null
+	hover_area = null
+	if main.player and main.player.cam:
+		main.player.cam.make_current()
+
+func _view(which: String, instant := false) -> void:
+	var from := Vector3(-1.2, 1.85, 0.12)
+	var at := Vector3(0.05, 0.9, 0.12)
+	match which:
+		"cash":
+			from = Vector3(-1.05, 1.6, -0.2)
+			at = Vector3(-0.35, 0.88, -0.2)
+		"card":
+			from = Vector3(-0.72, 1.35, TERM_POS.z)
+			at = Vector3(-0.22, 0.98, TERM_POS.z)
+	var t := Transform3D(Basis.looking_at(at - from, Vector3.UP), from)
+	if cam_tween:
+		cam_tween.kill()
+	if instant:
+		cam.transform = t
+	else:
+		cam_tween = create_tween()
+		cam_tween.tween_property(cam, "transform", t, 0.35).set_trans(Tween.TRANS_SINE)
+
+func _build_overlay() -> void:
+	overlay = Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pc := PanelContainer.new()
+	pc.position = Vector2(12, 112)
+	pc.custom_minimum_size = Vector2(380, 0)
+	overlay.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	pc.add_child(v)
+	var title := Label.new()
+	title.text = "Cash Register"
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color(1, 0.95, 0.6))
+	v.add_child(title)
+	ov_info = RichTextLabel.new()
+	ov_info.bbcode_enabled = true
+	ov_info.fit_content = true
+	ov_info.scroll_active = false
+	ov_info.custom_minimum_size = Vector2(360, 0)
+	ov_info.add_theme_font_size_override("normal_font_size", 18)
+	ov_info.add_theme_font_size_override("bold_font_size", 18)
+	v.add_child(ov_info)
+	var hb := HBoxContainer.new()
+	ov_give = Button.new()
+	ov_give.text = "Give change [Enter]"
+	ov_give.pressed.connect(give_change)
+	ov_clear = Button.new()
+	ov_clear.text = "Clear tray"
+	ov_clear.pressed.connect(clear_tray)
+	var leave_b := Button.new()
+	leave_b.text = "Step away [Esc]"
+	leave_b.pressed.connect(main.hud.close_panel)
+	for b in [ov_give, ov_clear, leave_b]:
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 17)
+		hb.add_child(b)
+	v.add_child(hb)
+	var hint_pc := PanelContainer.new()
+	hint_pc.position = Vector2(560, 820)
+	hint_pc.custom_minimum_size = Vector2(480, 0)
+	hint_pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(hint_pc)
+	ov_hint = Label.new()
+	ov_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ov_hint.add_theme_font_size_override("font_size", 20)
+	hint_pc.add_child(ov_hint)
+	hint_pc.visible = false
+
+func _refresh_overlay() -> void:
+	if overlay == null or not is_instance_valid(overlay):
+		return
+	var t := ""
+	if cust == null:
+		t = "Waiting for the next customer..."
+	else:
+		var left := 0
+		for u in units:
+			if not u.scanned:
+				left += 1
+		t += "Total: [b]%s[/b]\n" % Mk.money(scanned_total())
+		match phase:
+			"scan":
+				t += "[color=#bfe0ff]Click each item on the belt to scan it (%d left).[/color]" % left
+			"pay_cash":
+				t += "[color=#a0ffa0]Customer pays CASH. Click their money on the counter.[/color]"
+			"change":
+				var due := change_due()
+				var counted := change_counted()
+				var col := "#a0ffa0" if absf(counted - due) < 0.005 else ("#ffd080" if counted < due else "#ff9080")
+				t += "Paid: %s\nChange due: [b]%s[/b]\n[color=%s]Change in tray: %s[/color]\n" % [
+					Mk.money(given), Mk.money(due), col, Mk.money(counted)]
+				t += "[color=#bfe0ff]Click bills and coins in the drawer. Click the tray to put one back.[/color]"
+			"pay_card":
+				t += "[color=#a0ffa0]Customer pays by CARD. Click their card.[/color]"
+			"card":
+				t += "Typed: [b]%s[/b]\n[color=#bfe0ff]Type the total on the keypad (or your number keys), then OK / Enter.[/color]" \
+					% _entry_text()
+			"done":
+				t += "[color=#a0ffa0]Approved![/color]"
+	ov_info.text = t
+	ov_give.visible = phase == "change"
+	ov_clear.visible = phase == "change"
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not player_busy or overlay == null:
+		return
+	if event is InputEventMouseMotion:
+		_update_hover(event.position)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var a := _pick(event.position)
+		if a != null:
+			a.get_meta("act").call()
+			get_viewport().set_input_as_handled()
+			_update_hover(event.position)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var kc: int = event.keycode
+		if phase == "card":
+			if kc >= KEY_0 and kc <= KEY_9:
+				key_press(str(kc - KEY_0))
+			elif kc >= KEY_KP_0 and kc <= KEY_KP_9:
+				key_press(str(kc - KEY_KP_0))
+			elif kc == KEY_BACKSPACE:
+				card_entry = card_entry.left(card_entry.length() - 1)
+				_update_displays()
+			elif kc == KEY_ENTER or kc == KEY_KP_ENTER:
+				key_press("OK")
+			else:
+				return
+			get_viewport().set_input_as_handled()
+		elif phase == "change" and (kc == KEY_ENTER or kc == KEY_KP_ENTER):
+			give_change()
+			get_viewport().set_input_as_handled()
+
+func _pick(mp: Vector2) -> Area3D:
+	var from := cam.project_ray_origin(mp)
+	var to := from + cam.project_ray_normal(mp) * 4.0
+	var q := PhysicsRayQueryParameters3D.create(from, to, CLICK_LAYER)
+	q.collide_with_areas = true
+	q.collide_with_bodies = false
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not (hit.collider is Area3D) or not hit.collider.has_meta("act"):
+		return null
+	return hit.collider
+
+func _update_hover(mp: Vector2) -> void:
+	var a := _pick(mp)
+	if a != hover_area:
+		if hover_area != null and is_instance_valid(hover_area):
+			var p: Node3D = hover_area.get_meta("vis")
+			if is_instance_valid(p):
+				p.scale = hover_area.get_meta("base_scale")
+		hover_area = a
+		if a != null:
+			var p2: Node3D = a.get_meta("vis")
+			p2.scale = a.get_meta("base_scale") * 1.12
+	if ov_hint:
+		ov_hint.text = a.get_meta("hint") if a != null else ""
+		ov_hint.get_parent().visible = a != null
+
+# ------------------------------------------------------------------ helpers
+func _clickable(parent: Node3D, size: Vector3, pos: Vector3, act: Callable, hint: String) -> Area3D:
+	var a := Area3D.new()
+	a.collision_layer = CLICK_LAYER
+	a.collision_mask = 0
+	a.monitoring = false
+	a.position = pos
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	a.add_child(cs)
+	a.set_meta("act", act)
+	a.set_meta("hint", hint)
+	a.set_meta("vis", parent)
+	a.set_meta("base_scale", parent.scale)
+	parent.add_child(a)
+	return a
+
+func _set_areas(list: Array, on: bool) -> void:
+	for a in list:
+		if is_instance_valid(a):
+			a.collision_layer = CLICK_LAYER if on else 0
+
+func _beep(freq := 1600.0, dur := 0.09) -> void:
+	if beep_player == null:
+		return
+	beep_player.pitch_scale = freq / 1600.0
+	beep_player.volume_db = -8.0 if dur >= 0.08 else -12.0
+	beep_player.play()
+
+func _make_beep() -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(rate * 0.1)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in range(n):
+		var env := minf(1.0, float(n - i) / 300.0) * minf(1.0, i / 100.0)
+		var s := int(sin(TAU * 1600.0 * i / rate) * 9000.0 * env)
+		data.encode_s16(i * 2, s)
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	return w
