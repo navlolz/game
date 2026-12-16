@@ -161,7 +161,7 @@ func get_prompt(player, hit := Vector3.ZERO) -> String:
 	if box == null:
 		if s.pid != "" and int(s.count) == 0:
 			return desc + "   [F] Clear label"
-		return desc + "   [R] Pack up shelf (if empty)"
+		return desc + "   [R] Pack up shelf"
 	if box.content.type != "product":
 		return desc
 	if s.pid == "" or s.pid == box.content.id:

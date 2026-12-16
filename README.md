@@ -24,7 +24,7 @@ external art assets.
 | E / Left click | Interact (pick up, stock, use, open) |
 | F / Right click | Secondary (take item back, release all fish, clear shelf label) |
 | Q | Drop / throw the box you're carrying |
-| R | Pack up an empty tank or shelf (to move it) |
+| R | Pack up a shelf (its stock goes into boxes) or an empty tank, to move it |
 | P | FinFeed (social media reviews of your store) |
 | H | Help |
 | Esc | Close window / pause menu |
@@ -43,6 +43,9 @@ external art assets.
   makes fish **sick** (pale with white spots, swimming tilted near the bottom). Sick fish die without
   **medicine**. Dead fish float belly-up and upset customers. Look at a tank and press E to feed, scrub, change
   water, medicate and net out dead fish.
+- **Feeding time:** food floats for a moment, then flutters slowly down. Fish dart over and snap it up
+  mid-water until they're full; corydoras, plecos, loaches, shrimp and snails pick the leftovers off the
+  gravel. Food nobody eats rots and dirties the water.
 - **Day / night:** the store opens at 8 AM (flip the sign at the front door) and closes at 8 PM. After the last
   customer leaves you get an **end-of-day report**, then sleep to start the next day (auto-save).
 - **Bills:** electricity, water and rent build up daily and are billed every 3 days. Late bills get fees; very
@@ -72,8 +75,8 @@ external art assets.
   See the computer's Achievements tab.
 - **Sound:** all sounds and the background music are generated in code: door chime, register, coins and
   bills, splashes, bubbling filters, the delivery truck horn and more. Volume sliders are in the pause menu.
-- **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish, bagged
-  plants, and a store bag once they've paid.
+- **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish (still
+  swimming around inside), bagged plants, and a store bag once they've paid.
 - **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green
   markers, buy upgrades (auto-feeders, UV sterilizers, advertising, music, express delivery...), licenses
   (planted, pro equipment, cichlid, reef, exotic) and three store expansions. Once you've earned enough, hire a

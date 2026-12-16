@@ -23,6 +23,8 @@ var hide_point := Vector3.ZERO
 var crawler := false
 var floating := false
 var phase := 0.0
+var food_alert := -1.0     # seconds until this fish notices freshly dropped food
+var bites := 0             # food bits eaten since the last feeding (a full fish stops chasing)
 
 func setup(p_tank, p_data: Dictionary) -> void:
 	tank = p_tank
@@ -164,6 +166,8 @@ func _pick_action() -> void:
 		target = tank.random_point("bottom", L)
 		timer = randf_range(3.0, 6.0)
 		return
+	if _go_for_food():
+		return
 	if Game.is_fry(data) and not crawler:
 		# babies stay low and tucked into plants and caves
 		var r0 := randf()
@@ -183,11 +187,6 @@ func _pick_action() -> void:
 			return
 		state = "wander"
 		target = tank.random_point("bottom", L)
-		return
-	if data.hunger > 25.0 and tank.food_bits.size() > 0:
-		focus = tank.food_bits[randi() % tank.food_bits.size()]
-		state = "eat"
-		timer = 8.0
 		return
 	var r := randf()
 	var shy: float = sp.shy
@@ -225,8 +224,51 @@ func _pick_action() -> void:
 	if shy > 0.5 and tank.flow_at(target).length() > tank.flow_power * 0.35:
 		target = tank.random_point(sp.zone if not crawler else "bottom", L)
 
+## Food just hit the water: dart over after a short reaction time.
+func on_food() -> void:
+	bites = 0
+	if not data.dead:
+		food_alert = randf_range(0.15, 1.2) * (2.0 if data.sick else 1.0)
+
+## Pick a food bit to chase. Surface and midwater fish go for falling flakes, bottom dwellers
+## (corys, plecos, loaches, shrimp, snails) clean up what has landed on the gravel.
+func _go_for_food() -> bool:
+	if tank.food_bits.is_empty():
+		return false
+	var bottom: bool = crawler or sp.zone == "bottom"
+	var full_at := 2 if Game.is_fry(data) else (8 if bottom else 3)
+	var keen := 0.25 if data.sick else (0.95 if float(data.hunger) > 8.0 else 0.6)
+	if bites >= full_at:
+		return false
+	if randf() > keen:
+		return false
+	var best = null
+	var best_d := INF
+	for b in tank.food_bits:
+		if not is_instance_valid(b):
+			continue
+		var landed: bool = b.get_meta("landed", false)
+		if bottom and not landed and (crawler or float(data.hunger) < 60.0):
+			continue   # bottom dwellers wait for food to reach the gravel
+		var d: float = position.distance_to(b.position) + randf() * 0.05
+		if bottom != landed:
+			d += 0.25 if bottom else 0.12   # prefer their own layer, but anyone will take an easy bite
+		if d < best_d:
+			best_d = d
+			best = b
+	if best == null:
+		return false
+	focus = best
+	state = "eat"
+	timer = 6.0
+	return true
+
 func _process(delta: float) -> void:
 	t += delta
+	if food_alert > 0.0:
+		food_alert -= delta
+		if food_alert <= 0.0 and not data.dead and state != "eat":
+			_pick_action()
 	if body_mat:
 		body_mat.set_shader_parameter("sick", 1.0 if data.sick and not data.dead else 0.0)
 		body_mat.set_shader_parameter("dead", 1.0 if data.dead else 0.0)
@@ -257,11 +299,12 @@ func _process(delta: float) -> void:
 			if focus == null or not is_instance_valid(focus):
 				_pick_action()
 			else:
-				target = focus.position
+				target = tank.clamp_point(focus.position, L)
 				spd *= 1.8
-				if position.distance_to(target) < L * 0.6:
+				if position.distance_to(target) < L * 0.6 + 0.012:
 					tank.eat_food(focus, self)
-					_pick_action()
+					bites += 1
+					_pick_action()   # usually straight on to the next bite while food lasts
 				elif timer <= 0.0:
 					_pick_action()
 		"go_hide":

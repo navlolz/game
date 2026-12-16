@@ -2,6 +2,7 @@ class_name ItemVis
 ## Small hand-held / counter-top models of purchased items: fish bags, plant bags, products, basket, money.
 
 const ShelfScript := preload("res://scripts/world/shelf.gd")
+const BagSwim := preload("res://scripts/world/bag_swim.gd")
 
 static var _bag_mat: StandardMaterial3D
 static var _water_mat: StandardMaterial3D
@@ -23,7 +24,7 @@ static func _mats() -> void:
 static func fish_bag(sp_id: String, count: int) -> Node3D:
 	_mats()
 	var sp: Dictionary = Data.FISH[sp_id]
-	var root := Node3D.new()
+	var root = BagSwim.new()
 	root.name = "FishBag"
 	Mk.sphere(root, 0.07, _water_mat, Vector3(0, -0.14, 0), Vector3(1, 0.95, 1), 12)
 	Mk.sphere(root, 0.075, _bag_mat, Vector3(0, -0.13, 0), Vector3(1, 1.15, 1), 12)
@@ -34,9 +35,12 @@ static func fish_bag(sp_id: String, count: int) -> Node3D:
 	for i in range(n):
 		var f := Node3D.new()
 		var a := i * TAU / n + 0.4
-		f.position = Vector3(cos(a) * 0.025, -0.15 + (i % 2) * 0.03, sin(a) * 0.025)
+		var crawl: bool = sp.shape in ["shrimp", "snail"]
+		var fy := -0.185 if crawl else -0.15 + (i % 2) * 0.03
+		f.position = Vector3(cos(a) * 0.025, fy, sin(a) * 0.025)
 		f.rotation.y = a + PI * 0.5
 		root.add_child(f)
+		root.add_swimmer(f, a, fy, crawl)
 		var l := clampf(sp.len * 0.9, 0.018, 0.05)
 		if sp.shape in ["shrimp", "snail"]:
 			Mk.sphere(f, l * 0.4, sp.c1, Vector3.ZERO, Vector3(0.8, 0.8, 1.4), 6)

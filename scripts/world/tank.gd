@@ -369,23 +369,36 @@ func _to_backstock(pid: String) -> void:
 
 # ------------------------------------------------------------------ care actions
 func feed() -> void:
+	# part of the meal counts straight away (so feeding also works when nobody watches),
+	# the rest comes from the flakes each fish actually catches
 	for f in td.fish:
 		if not f.dead:
-			f.hunger = maxf(0.0, f.hunger - 65.0)
+			f.hunger = maxf(0.0, f.hunger - 40.0)
 	td.fed += 1.0
 	_sfx("feed", -6.0)
-	for i in range(clampi(living_fish().size() * 2, 4, 24)):
-		var b := Mk.box(water_root, Vector3(0.007, 0.002, 0.007), Color(0.9, 0.55, 0.2),
-			Vector3(randf_range(-W * 0.3, W * 0.3), water_h - 0.005, randf_range(-D * 0.3, D * 0.3)))
-		b.rotation.y = randf() * TAU
-		b.set_meta("life", 20.0)
+	var cx := randf_range(-W * 0.2, W * 0.2)
+	var cz := randf_range(-D * 0.15, D * 0.15)
+	for i in range(clampi(living_fish().size() * 4, 8, 40)):
+		var b := Mk.box(water_root, Vector3(0.009, 0.002, 0.009), Color(0.9, 0.55, 0.2).lerp(Color(0.95, 0.8, 0.3), randf() * 0.5),
+			Vector3(clampf(cx + randf_range(-0.08, 0.08), -W * 0.45, W * 0.45), water_h - 0.004,
+				clampf(cz + randf_range(-0.06, 0.06), -D * 0.4, D * 0.4)))
+		b.rotation = Vector3(randf() * 0.6, randf() * TAU, randf() * 0.6)
+		b.set_meta("life", randf_range(55.0, 70.0))
+		b.set_meta("float", randf_range(0.3, 3.5))     # flakes sit on the surface a moment before sinking
+		b.set_meta("sink", randf_range(0.012, 0.024))   # metres per second: a slow, fluttering fall
+		b.set_meta("landed", false)
 		food_bits.append(b)
+	for fn in fish_nodes:
+		if is_instance_valid(fn) and fn.has_method("on_food"):
+			fn.on_food()
 	refresh_visuals()
 
-func eat_food(bit, _fish) -> void:
+func eat_food(bit, fish) -> void:
 	if is_instance_valid(bit):
 		food_bits.erase(bit)
 		bit.queue_free()
+		if fish != null and is_instance_valid(fish) and fish.data.has("hunger"):
+			fish.data.hunger = maxf(0.0, float(fish.data.hunger) - 6.0)
 
 func scrub() -> void:
 	td.algae = td.algae * 0.1
@@ -1055,9 +1068,24 @@ func _process(delta: float) -> void:
 			continue
 		var life: float = b.get_meta("life") - delta
 		b.set_meta("life", life)
-		if b.position.y > floor_y() + 0.003:
-			b.position.y -= delta * 0.02
-			b.position.x += sin(life * 2.0 + b.position.z * 50.0) * delta * 0.005
+		var fl: float = b.get_meta("float", 0.0)
+		if fl > 0.0:
+			b.set_meta("float", fl - delta)
+			b.position.y = water_h - 0.004 + sin(life * 3.0 + b.position.x * 40.0) * 0.001
+		elif b.position.y > floor_y() + 0.004:
+			# flutter down: sway side to side, tumble, and get nudged by the filter current
+			var cur: Vector3 = flow_at(b.position) * 0.15
+			b.position.y -= delta * float(b.get_meta("sink", 0.018))
+			b.position.x += (sin(life * 2.3 + b.position.z * 50.0) * 0.01 + cur.x) * delta
+			b.position.z += (cos(life * 1.7 + b.position.x * 40.0) * 0.004 + cur.z) * delta
+			b.rotate_object_local(Vector3.RIGHT, delta * 1.5 * sin(life * 1.3))
+			var c := clamp_point(b.position, 0.0)
+			b.position.x = c.x
+			b.position.z = c.z
+		elif not b.get_meta("landed", false):
+			b.set_meta("landed", true)
+			b.position.y = floor_y() + 0.004
+			b.rotation = Vector3(0, b.rotation.y, 0)
 		if life <= 0.0:
 			food_bits.erase(b)
 			b.queue_free()

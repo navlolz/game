@@ -386,14 +386,14 @@ func _spawn_fixture(f: Dictionary) -> Node3D:
 	var n := Node3D.new()
 	n.position = slot.pos
 	n.rotation.y = slot.rot
+	# attach the script before entering the tree, or Godot never turns on its _process
+	n.set_script(TankScript if f.has("tank") else ShelfScript)
 	fixture_root.add_child(n)
 	if f.has("tank"):
-		n.set_script(TankScript)
 		n.setup(self, f)
 		tanks.append(n)
 		Game.track_max("tanks_owned", tanks.size())
 	else:
-		n.set_script(ShelfScript)
 		n.setup(self, f)
 		shelves.append(n)
 	n.set_meta("slot", f.slot)
@@ -465,9 +465,7 @@ func pack_fixture(node) -> void:
 			pass
 		tanks.erase(node)
 	else:
-		if not node.is_empty():
-			Game.emit_signal("notify", "Empty the shelf before packing it up.", Color(1, 0.7, 0.4))
-			return
+		_box_up_shelf(node)
 		shelves.erase(node)
 	Game.fixtures.erase(f)
 	var pos: Vector3 = node.global_position + Vector3(0, 0.6, 0)
@@ -475,6 +473,27 @@ func pack_fixture(node) -> void:
 	spawn_box({"type": "fixture", "id": f.type, "count": 1}, pos)
 	Game.emit_signal("notify", "Packed up %s." % Data.FIXTURES[f.type].name, Color(0.7, 0.9, 1))
 	rebake_nav()
+
+## Put everything stocked on a shelf back into product boxes, dropped in front of it.
+func _box_up_shelf(node) -> void:
+	var totals := {}
+	for sl in node.sd.slots:
+		if sl.pid != "" and int(sl.count) > 0:
+			totals[sl.pid] = int(totals.get(sl.pid, 0)) + int(sl.count)
+		sl.count = 0
+	var front: Vector3 = node.approach_point()
+	var k := 0
+	for pid in totals:
+		var left: int = totals[pid]
+		var per := maxi(1, int(Data.PRODUCTS[pid].box))
+		while left > 0:
+			var n := mini(left, per)
+			left -= n
+			var off := Vector3((k % 4) * 0.5 - 0.75, 0.4 + (k / 4) * 0.5, 0)
+			spawn_box({"type": "product", "id": pid, "count": n}, front + node.global_transform.basis * off)
+			k += 1
+	if k > 0:
+		Game.emit_signal("notify", "Boxed up the shelf's stock into %d box%s." % [k, "" if k == 1 else "es"], Color(0.7, 0.9, 1))
 
 func rebake_nav() -> void:
 	if _bake_pending:
