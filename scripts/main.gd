@@ -320,11 +320,11 @@ func _build_posters() -> void:
 		m.albedo_texture = PosterArt.texture(Game.decor.posters[k])
 		m.roughness = 0.6
 		art.material_override = m
-		var t := Mk.label(n, pd.title, 64, Vector3(0, -0.36, 0.02), Color(1, 1, 1))
+		# title on one line, sized to fit the poster's width
+		var t := Mk.label(n, pd.title, mini(56, int(460.0 / maxf(1.0, pd.title.length()))), Vector3(0, -0.35, 0.02),
+			Color(1, 1, 1))
 		t.outline_size = 6
-		t.width = 300
-		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var sub := Mk.label(n, pd.sub, 26, Vector3(0, -0.46, 0.02), Color(0.9, 0.9, 0.85))
+		var sub := Mk.label(n, pd.sub, 24, Vector3(0, -0.45, 0.02), Color(0.9, 0.9, 0.85))
 		sub.outline_size = 4
 
 func _build_backroom() -> void:

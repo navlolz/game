@@ -65,10 +65,10 @@ func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := f
 		knees.append(knee)
 		# arms: shoulder pivot, upper arm, forearm, hand
 		var arm := Node3D.new()
-		arm.position = Vector3(s * 0.215, 1.42, 0)
+		arm.position = Vector3(s * 0.2, 1.41, 0)
 		body_root.add_child(arm)
-		Mk.sphere(arm, 0.062, sleeve_m, Vector3(0, -0.01, 0), Vector3.ONE, 10)
-		Mk.cyl(arm, 0.052, 0.044, 0.3, sleeve_m, Vector3(0, -0.15, 0), 10)
+		Mk.sphere(arm, 0.05, sleeve_m, Vector3(0, -0.02, 0), Vector3(1.0, 1.1, 1.0), 10)
+		Mk.cyl(arm, 0.047, 0.042, 0.3, sleeve_m, Vector3(0, -0.16, 0), 10)
 		Mk.cyl(arm, 0.042, 0.034, 0.27, sleeve_m if (long_sleeves or jacket) else skin_m, Vector3(0, -0.43, -0.01), 10)
 		Mk.sphere(arm, 0.04, skin_m, Vector3(0, -0.6, -0.01), Vector3(0.75, 1.15, 0.55), 8)
 		arms.append(arm)
@@ -78,7 +78,7 @@ func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := f
 		arm.add_child(hold)
 		holds.append(hold)
 	# hips and torso
-	Mk.sphere(body_root, 0.16, pants_m, Vector3(0, 0.93, 0), Vector3(1.05, 0.55, 0.72), 12)
+	Mk.sphere(body_root, 0.16, pants_m, Vector3(0, 0.93, 0), Vector3(1.0, 0.52, 0.56), 12)
 	Mk.box(body_root, Vector3(0.3, 0.035, 0.2), _m(Color(0.12, 0.1, 0.08), 0.5), Vector3(0, 1.0, 0))   # belt
 	var chest := CapsuleMesh.new()
 	chest.radius = 0.165
@@ -151,6 +151,10 @@ func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := f
 		# beanie
 		Mk.sphere(head, 0.116, _cloth([Color(0.6, 0.15, 0.15), Color(0.2, 0.25, 0.3), Color(0.75, 0.7, 0.6)].pick_random()),
 			Vector3(0, 0.068, 0.015), Vector3(0.98, 0.78, 1.03), 14)
+	# only the body and legs cast shadows: head and arm shadows made the chest look two-toned
+	for part in [head] + arms:
+		for mi in part.find_children("*", "MeshInstance3D", true, false):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bubble = Mk.label(self, "", 34, Vector3(0, 2.1, 0), Color(1, 1, 1), true)
 	bubble.visible = false
 
