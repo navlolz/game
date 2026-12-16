@@ -19,6 +19,8 @@ external art assets.
 | WASD / arrows | Move |
 | Mouse | Look |
 | Shift | Sprint |
+| C (or hold Ctrl) | Crouch, to get eye level with the tanks. Space stands up. Ctrl isn't used on the web version (Ctrl+W would close the tab). |
+| Space | Jump |
 | E / Left click | Interact (pick up, stock, use, open) |
 | F / Right click | Secondary (take item back, release all fish, clear shelf label) |
 | Q | Drop / throw the box you're carrying |
@@ -49,6 +51,10 @@ external art assets.
   bills and coins in the drawer to count the change into the tray (click the tray to put one back) and press
   Enter. Card customers: click the card and type the total on the terminal keypad (or your number keys), then
   OK / Enter. Esc steps away from the register.
+- **Filters you can see working:** sponge filters stream bubbles up their lift tube; hang-on-back filters pour a
+  waterfall back into the tank that churns the surface and sends bubbles plunging down; canister filters sit
+  beside the stand with hoses over the rim and a spray bar pushing a current across the tank. Specks in the
+  water drift with the current and get pulled into the intake. If the power goes out, the filters stop.
 - **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish, bagged
   plants, and a store bag once they've paid.
 - **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green

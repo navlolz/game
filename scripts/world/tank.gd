@@ -554,22 +554,207 @@ func refresh_visuals() -> void:
 	light_strip.material_override = Mk.mat(lt.color, 0.5, 0.0, 2.0 if on else 0.0)
 	_update_labels()
 
+const FLOW_SHADER := preload("res://shaders/water_flow.gdshader")
+const SURFACE_SHADER := preload("res://shaders/water_surface.gdshader")
+var _powered := true
+
 func refresh_equipment() -> void:
 	for c in equip_root.get_children():
 		c.queue_free()
+	_powered = not Game.power_out
 	var top := STAND_H + H
-	if int(td.filter) >= 2:
-		Mk.box(equip_root, Vector3(0.12, 0.14, 0.07), Color(0.1, 0.12, 0.15), Vector3(W * 0.3, top - 0.04, -D * 0.5 - 0.035))
-	if int(td.filter) == 1 or int(td.filter) == 3:
-		Mk.cyl(equip_root, 0.025, 0.025, 0.08, Color(0.2, 0.2, 0.2), water_root.position + Vector3(W * 0.5 - 0.05, 0.1, -D * 0.5 + 0.05), 8)
 	if td.heater:
 		Mk.cyl(equip_root, 0.008, 0.008, H * 0.6, Color(0.6, 0.2, 0.15, 0.8), water_root.position + Vector3(-W * 0.5 + 0.03, H * 0.45, -D * 0.5 + 0.03), 6)
-	if td.air and not Game.power_out:
+	if td.air and _powered:
 		AquaBuild.bubbles(equip_root, water_root.position + Vector3(-W * 0.3, floor_y() + 0.01, -D * 0.3), water_h - 0.06, 24, 0.012)
-	if int(td.filter) >= 1 and not Game.power_out:
-		AquaBuild.bubbles(equip_root, water_root.position + Vector3(W * 0.5 - 0.05, water_h - 0.08, -D * 0.5 + 0.05), 0.07, 6, 0.01)
 	if td.co2:
 		Mk.cyl(equip_root, 0.04, 0.04, 0.35, Color(0.15, 0.15, 0.15), Vector3(W * 0.5 - 0.05, 0.2, D * 0.5 + 0.1), 10)
+	var src := Vector2(0.5, 0.1)
+	var strength := 0.0
+	match int(td.filter):
+		1:
+			src = _build_sponge_filter()
+			strength = 0.55
+		2:
+			src = _build_hob_filter(top)
+			strength = 1.0
+		3:
+			src = _build_canister_filter(top)
+			strength = 0.75
+	if not _powered:
+		strength = 0.0
+	# animated water surface (ripples from the outflow + waves carried by the current)
+	var q := QuadMesh.new()
+	q.size = Vector2(W - 0.014, D - 0.014)
+	var sm := ShaderMaterial.new()
+	sm.shader = SURFACE_SHADER
+	sm.render_priority = 1
+	sm.set_shader_parameter("src", Vector2((src.x + W * 0.5) / W, (src.y + D * 0.5) / D))
+	sm.set_shader_parameter("size", Vector2(W, D))
+	sm.set_shader_parameter("flow", Vector2(0.0, 1.0))
+	sm.set_shader_parameter("strength", strength)
+	var surf := Mk._mi(q, sm, water_root.position + Vector3(0, water_h + 0.001, 0), equip_root)
+	surf.rotation.x = -PI * 0.5
+	surf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## Water-local Y (relative to the tank node) of the water surface.
+func _surf_y() -> float:
+	return water_root.position.y + water_h
+
+func _clear_tube_mat() -> StandardMaterial3D:
+	return Mk.clear_mat(Color(0.85, 0.95, 1.0, 0.35))
+
+## Sponge filter: air lifts water up the tube, bubbles stream out at the surface.
+func _build_sponge_filter() -> Vector2:
+	var x := W * 0.5 - 0.07
+	var z := -D * 0.5 + 0.065
+	var base_y := water_root.position.y + floor_y()
+	Mk.cyl(equip_root, 0.045, 0.045, 0.012, Color(0.1, 0.1, 0.1), Vector3(x, base_y + 0.006, z), 12)
+	Mk.cyl(equip_root, 0.04, 0.04, 0.09, Color(0.28, 0.3, 0.33), Vector3(x, base_y + 0.057, z), 12)
+	for k in range(3):
+		Mk.cyl(equip_root, 0.041, 0.041, 0.004, Color(0.2, 0.22, 0.25), Vector3(x, base_y + 0.03 + k * 0.03, z), 12)
+	var tube_bot := base_y + 0.1
+	var tube_top := _surf_y() - 0.015
+	Mk.cyl(equip_root, 0.009, 0.009, tube_top - tube_bot, _clear_tube_mat(), Vector3(x, (tube_top + tube_bot) * 0.5, z), 8)
+	Mk.cyl(equip_root, 0.012, 0.009, 0.02, Color(0.1, 0.1, 0.1), Vector3(x, tube_top, z), 8)
+	var air_top := STAND_H + H + 0.06
+	Mk.cyl(equip_root, 0.0025, 0.0025, air_top - tube_top, Color(0.15, 0.15, 0.15), Vector3(x + 0.012, (air_top + tube_top) * 0.5, z), 4)
+	if _powered:
+		var b := AquaBuild.bubbles(equip_root, Vector3(x, tube_bot, z), tube_top - tube_bot, 45, 0.003)
+		b.initial_velocity_min = 0.28
+		b.initial_velocity_max = 0.34
+		b.lifetime = (tube_top - tube_bot) / 0.31
+		# water spilling out of the top of the tube, pushing a gentle current
+		_flow_specks(Vector3(x, tube_top - 0.01, z + 0.01), Vector3(-0.3, -0.1, 1), 0.07, 20, Vector3(0.01, 0.005, 0.01))
+		var pop := _particles(Vector3(x, tube_top, z), Vector3(0, 1, 0), 0.05, 0.25, 14, 60.0, Vector3(0, -0.3, 0), 0.003,
+			Color(0.95, 0.98, 1.0, 0.7), Vector3(0.006, 0.002, 0.006))
+		pop.initial_velocity_max = 0.09
+	return Vector2(x, z)
+
+## Hang-on-back filter: a waterfall pours from the lip back into the tank.
+func _build_hob_filter(top: float) -> Vector2:
+	var x := W * 0.3
+	var back := -D * 0.5
+	var surf := _surf_y()
+	Mk.box(equip_root, Vector3(0.15, 0.17, 0.08), Color(0.12, 0.14, 0.18), Vector3(x, top - 0.05, back - 0.045))
+	Mk.box(equip_root, Vector3(0.155, 0.015, 0.085), Color(0.2, 0.22, 0.27), Vector3(x, top + 0.04, back - 0.045))
+	var lip_y := minf(top - 0.012, surf + 0.07)
+	Mk.box(equip_root, Vector3(0.12, 0.01, 0.055), Color(0.14, 0.16, 0.2), Vector3(x, lip_y, back + 0.022))
+	Mk.box(equip_root, Vector3(0.12, 0.03, 0.006), Color(0.14, 0.16, 0.2), Vector3(x, lip_y + 0.015, back + 0.004))
+	# intake tube with strainer
+	var ix := x - 0.1
+	var in_bot := water_root.position.y + floor_y() + 0.08
+	Mk.cyl(equip_root, 0.012, 0.012, top - in_bot, Color(0.15, 0.17, 0.2), Vector3(ix, (top + in_bot) * 0.5, back + 0.03), 10)
+	var strainer := Mk.cyl(equip_root, 0.017, 0.017, 0.07, Color(0.08, 0.08, 0.08), Vector3(ix, in_bot - 0.02, back + 0.03), 10)
+	strainer.name = "Strainer"
+	if _powered:
+		var fall := lip_y - surf + 0.035   # pours on below the surface line
+		var mid_y := lip_y - fall * 0.5
+		var q := QuadMesh.new()
+		q.size = Vector2(0.11, fall)
+		var fm := ShaderMaterial.new()
+		fm.shader = FLOW_SHADER
+		fm.render_priority = 2
+		fm.set_shader_parameter("opacity", 0.85)
+		var sheet := Mk._mi(q, fm, Vector3(x, mid_y, back + 0.05), equip_root)
+		sheet.rotation.x = -0.25
+		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# second, slightly offset sheet so it looks thick from any angle
+		var sheet2 := Mk._mi(q, fm, Vector3(x, mid_y, back + 0.054), equip_root)
+		sheet2.rotation = Vector3(-0.25, 0.5, 0)
+		sheet2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# plunging bubbles: driven down by the falling water, then float back up
+		var plunge := _particles(Vector3(x, surf - 0.01, back + 0.055), Vector3(0, -1, 0.25), 0.22, 1.1, 45, 22.0,
+			Vector3(0, 0.45, 0), 0.0035, Color(0.9, 0.97, 1.0, 0.65), Vector3(0.05, 0.004, 0.008))
+		plunge.damping_min = 0.1
+		plunge.damping_max = 0.2
+		# splash droplets at the surface
+		_particles(Vector3(x, surf + 0.004, back + 0.06), Vector3(0, 1, 0.3), 0.18, 0.3, 18, 40.0, Vector3(0, -2.0, 0), 0.003,
+			Color(0.95, 0.98, 1.0, 0.8), Vector3(0.05, 0.002, 0.01))
+		# current carried across the tank, and specks drifting into the intake
+		_flow_specks(Vector3(x, surf - 0.05, back + 0.08), Vector3(0, -0.15, 1), 0.14, 40, Vector3(0.05, 0.03, 0.01))
+		var suck := _particles(Vector3(ix, in_bot - 0.02, back + 0.12), Vector3(0, 0, -1), 0.05, 1.6, 12, 35.0,
+			Vector3.ZERO, 0.0025, Color(1, 1, 1, 0.4), Vector3(0.04, 0.04, 0.02))
+		suck.damping_min = 0.0
+	return Vector2(x, back + 0.055)
+
+## Canister filter: canister beside the stand, hoses over the rim, spray bar pushing a strong current.
+func _build_canister_filter(top: float) -> Vector2:
+	var cx := W * 0.5 + 0.17
+	var cz := -D * 0.5 + 0.12
+	var surf := _surf_y()
+	Mk.cyl(equip_root, 0.095, 0.1, 0.38, Color(0.1, 0.11, 0.13), Vector3(cx, 0.19, cz), 16)
+	Mk.cyl(equip_root, 0.1, 0.1, 0.05, Color(0.22, 0.24, 0.28), Vector3(cx, 0.4, cz), 16)
+	Mk.box(equip_root, Vector3(0.05, 0.03, 0.12), Color(0.3, 0.32, 0.36), Vector3(cx, 0.44, cz))
+	Mk.label(equip_root, "CANISTER", 18, Vector3(cx, 0.25, cz + 0.101), Color(0.7, 0.8, 0.9))
+	var hose := Mk.mat(Color(0.35, 0.5, 0.45, 0.85), 0.4)
+	var hy := top + 0.085
+	var in_x := W * 0.5 - 0.05
+	var out_z := -D * 0.5 + 0.04
+	var in_z := -D * 0.5 + 0.1
+	for hz in [out_z, in_z]:
+		Mk.cyl(equip_root, 0.008, 0.008, hy - 0.45, hose, Vector3(cx, (hy + 0.45) * 0.5, hz), 8)
+		var hb := Mk.cyl(equip_root, 0.008, 0.008, cx - in_x, hose, Vector3((cx + in_x) * 0.5, hy, hz), 8)
+		hb.rotation.z = PI * 0.5
+	# outflow: down into the water, then a spray bar along the back glass
+	var bar_y := surf - 0.05
+	Mk.cyl(equip_root, 0.008, 0.008, hy - bar_y, Color(0.15, 0.17, 0.2), Vector3(in_x, (hy + bar_y) * 0.5, out_z), 8)
+	var bar_len := W * 0.4
+	var bar := Mk.cyl(equip_root, 0.008, 0.008, bar_len, Color(0.15, 0.17, 0.2), Vector3(in_x - bar_len * 0.5, bar_y, out_z), 8)
+	bar.rotation.z = PI * 0.5
+	for k in range(6):
+		Mk.box(equip_root, Vector3(0.006, 0.006, 0.004), Color(0.05, 0.05, 0.05),
+			Vector3(in_x - bar_len * (k + 0.5) / 6.0, bar_y, out_z + 0.008))
+	# intake with strainer
+	var in_bot := water_root.position.y + floor_y() + 0.09
+	Mk.cyl(equip_root, 0.01, 0.01, hy - in_bot, Color(0.15, 0.17, 0.2), Vector3(in_x, (hy + in_bot) * 0.5, in_z), 8)
+	Mk.cyl(equip_root, 0.016, 0.016, 0.07, Color(0.08, 0.08, 0.08), Vector3(in_x, in_bot - 0.02, in_z), 10)
+	if _powered:
+		var center := Vector3(in_x - bar_len * 0.5, bar_y, out_z + 0.012)
+		var jets := _particles(center, Vector3(0, -0.05, 1), 0.28, D / 0.22, 70, 6.0, Vector3(0, 0.05, 0), 0.0028,
+			Color(0.95, 0.98, 1.0, 0.6), Vector3(bar_len * 0.5, 0.002, 0.002))
+		jets.damping_min = 0.08
+		jets.damping_max = 0.12
+		_flow_specks(center + Vector3(0, -0.04, 0.02), Vector3(0, -0.3, 1), 0.12, 50, Vector3(bar_len * 0.5, 0.05, 0.01))
+		_particles(Vector3(in_x, in_bot - 0.02, in_z + 0.08), Vector3(0, 0, -1), 0.05, 1.6, 12, 35.0, Vector3.ZERO, 0.0025,
+			Color(1, 1, 1, 0.4), Vector3(0.04, 0.04, 0.02))
+	return Vector2(in_x - bar_len * 0.5, out_z + 0.02)
+
+## Tiny suspended particles that drift along with the current, making the flow visible.
+func _flow_specks(pos: Vector3, dir: Vector3, speed: float, amount: int, box: Vector3) -> CPUParticles3D:
+	var life := clampf((D * 0.9) / maxf(speed, 0.01), 1.0, 9.0)
+	var p := _particles(pos, dir, speed, life, amount, 18.0, Vector3(0, -0.004, 0), 0.0022,
+		Color(0.95, 0.95, 0.85, 0.45), box)
+	p.damping_min = speed * 0.25
+	p.damping_max = speed * 0.4
+	return p
+
+func _particles(pos: Vector3, dir: Vector3, speed: float, life: float, amount: int, spread: float, grav: Vector3,
+		radius: float, color: Color, box: Vector3) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = radius * 2.0
+	m.radial_segments = 5
+	m.rings = 3
+	m.material = Mk.mat(color, 0.1)
+	p.mesh = m
+	p.amount = amount
+	p.lifetime = life
+	p.direction = dir.normalized()
+	p.spread = spread
+	p.gravity = grav
+	p.initial_velocity_min = speed * 0.75
+	p.initial_velocity_max = speed * 1.15
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = box
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.4
+	p.position = pos
+	p.local_coords = true
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	equip_root.add_child(p)
+	return p
 
 func _update_labels() -> void:
 	var counts := species_counts()
@@ -592,6 +777,8 @@ func _process(delta: float) -> void:
 	if _vis_timer <= 0.0:
 		_vis_timer = 0.5
 		refresh_visuals()
+		if _powered == Game.power_out:
+			refresh_equipment()   # power cut / restored: filters stop or start pumping
 	for b in food_bits.duplicate():
 		if not is_instance_valid(b):
 			food_bits.erase(b)

@@ -199,7 +199,7 @@ func _build_hud() -> void:
 	notif_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	notif_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game_ui.add_child(notif_box)
-	var hint := _lbl("H: Help   E: Interact   F: Secondary   Q: Drop   R: Pack up   Esc: Menu", 14, Color(0.8, 0.85, 0.9))
+	var hint := _lbl("H: Help   E: Interact   F: Secondary   Q: Drop   R: Pack up   C: Crouch   Esc: Menu", 14, Color(0.8, 0.85, 0.9))
 	hint.anchor_top = 1.0
 	hint.anchor_bottom = 1.0
 	hint.offset_top = -28
@@ -227,7 +227,7 @@ func _build_help() -> Control:
 	r.custom_minimum_size = Vector2(820, 620)
 	r.text = """[font_size=26][color=#7fd8ff]How to run your fish store[/color][/font_size]
 
-[b]Controls:[/b] WASD move, Shift sprint, Mouse look, [b]E[/b]/Left click interact, [b]F[/b]/Right click secondary, [b]Q[/b] drop box, [b]R[/b] pack up an empty tank/shelf, [b]H[/b] help, [b]Esc[/b] menu.
+[b]Controls:[/b] WASD move, Shift sprint, [b]C[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]E[/b]/Left click interact, [b]F[/b]/Right click secondary, [b]Q[/b] drop box, [b]R[/b] pack up an empty tank/shelf, [b]H[/b] help, [b]Esc[/b] menu.
 
 [b]1. Order stock[/b] at the [color=#9fe]computer in the back room[/color]. A delivery truck drops boxes in the back room soon after.
 [b]2. Stock shelves:[/b] pick up a product box and press E on a shelf slot to put items out. Customers buy what's on the shelves. F takes one back.

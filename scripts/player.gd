@@ -12,6 +12,11 @@ var look_hit := Vector3.ZERO
 var mouse_sens := 0.0025
 var pitch := 0.0
 var step_t := 0.0
+const STAND_EYE := 1.62
+const CROUCH_EYE := 0.98
+var crouch_toggle := false
+var crouching := false
+var eye_h := STAND_EYE
 
 func setup(p_main) -> void:
 	main = p_main
@@ -61,6 +66,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_use("pack")
 	elif event.is_action_pressed("drop"):
 		drop()
+	elif event.is_action_pressed("crouch"):
+		crouch_toggle = not crouch_toggle
 
 func _use(action: String) -> void:
 	if look_target != null and is_instance_valid(look_target) and look_target.has_method("interact"):
@@ -71,17 +78,26 @@ func _physics_process(delta: float) -> void:
 	if enabled:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
+	# crouch: C toggles, holding Ctrl crouches (not on the web, where Ctrl+W closes the tab)
+	var hold_crouch := enabled and not OS.has_feature("web") and Input.is_action_pressed("crouch_hold")
+	crouching = crouch_toggle or hold_crouch
 	var spd := 5.2 if Input.is_action_pressed("sprint") else 3.3
+	if crouching:
+		spd = 1.6
 	velocity.x = dir.x * spd
 	velocity.z = dir.z * spd
 	if not is_on_floor():
 		velocity.y -= 18.0 * delta
 	elif enabled and Input.is_action_just_pressed("jump"):
-		velocity.y = 4.5
+		if crouching:
+			crouch_toggle = false   # Space stands back up
+		else:
+			velocity.y = 4.5
 	move_and_slide()
+	eye_h = move_toward(eye_h, CROUCH_EYE if crouching else STAND_EYE, delta * 4.0)
 	if dir.length() > 0.1 and is_on_floor():
 		step_t += delta * spd * 2.2
-		cam.position.y = 1.62 + sin(step_t) * 0.025
+	cam.position.y = eye_h + (sin(step_t) * (0.012 if crouching else 0.025) if dir.length() > 0.1 else 0.0)
 	_update_look()
 	if held != null and is_instance_valid(held):
 		hand.position.y = -0.42 + sin(step_t * 0.5) * 0.01

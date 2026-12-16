@@ -54,6 +54,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"sprint": [KEY_SHIFT], "interact": [KEY_E], "secondary": [KEY_F], "drop": [KEY_Q],
 		"pack": [KEY_R], "pause": [KEY_ESCAPE], "help": [KEY_H], "jump": [KEY_SPACE],
+		"crouch": [KEY_C], "crouch_hold": [KEY_CTRL],
 	}
 	for a in keys:
 		if not InputMap.has_action(a):
