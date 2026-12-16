@@ -27,6 +27,7 @@ var decor_nodes := []
 var food_bits := []
 var wiggles := {}
 var body: StaticBody3D
+var egg_nodes := []
 
 func setup(p_main, p_fdata: Dictionary) -> void:
 	main = p_main
@@ -137,19 +138,23 @@ func school_leader(sp: String, me):
 
 # ------------------------------------------------------------------ contents
 func rebuild_contents() -> void:
-	for n in fish_nodes + plant_nodes + decor_nodes + food_bits:
+	for n in fish_nodes + plant_nodes + decor_nodes + food_bits + egg_nodes:
 		if is_instance_valid(n):
 			n.queue_free()
 	fish_nodes.clear()
 	plant_nodes.clear()
 	decor_nodes.clear()
 	food_bits.clear()
+	egg_nodes.clear()
+	if not td.has("eggs"):
+		td.eggs = []
 	for d in td.decor:
 		_spawn_decor(d)
 	for p in td.plants:
 		_spawn_plant(p)
 	for f in td.fish:
 		_spawn_fish(f)
+	_refresh_eggs()
 	refresh_visuals()
 	refresh_equipment()
 
@@ -204,7 +209,7 @@ func bioload() -> float:
 	var s := 0.0
 	for f in td.fish:
 		if not f.dead:
-			s += Data.FISH[f.sp].size
+			s += Data.FISH[f.sp].size * (0.3 if Game.is_fry(f) else 1.0)
 	return s
 
 func dead_count() -> int:
@@ -241,9 +246,16 @@ func quality() -> float:
 func species_counts(healthy_only := false) -> Dictionary:
 	var out := {}
 	for f in td.fish:
-		if f.dead or (healthy_only and f.sick):
+		if f.dead or (healthy_only and f.sick) or Game.is_fry(f):
 			continue
 		out[f.sp] = out.get(f.sp, 0) + 1
+	return out
+
+func fry_counts() -> Dictionary:
+	var out := {}
+	for f in td.fish:
+		if not f.dead and Game.is_fry(f):
+			out[f.sp] = out.get(f.sp, 0) + 1
 	return out
 
 func can_add_fish(sp: String) -> String:
@@ -275,7 +287,7 @@ func take_fish(sp: String, n: int) -> int:
 		if taken >= n:
 			break
 		var f: Dictionary = td.fish[i]
-		if f.sp == sp and not f.dead and not f.sick:
+		if f.sp == sp and not f.dead and not f.sick and not Game.is_fry(f):
 			_remove_fish_index(i)
 			taken += 1
 	if taken > 0:
@@ -498,6 +510,7 @@ func sim(hours: float, night := false) -> void:
 			f.dead = true
 			f.sick = false
 			died.append(f)
+	_sim_breeding(hours, q, bio)
 	if td.medicated > 0.0:
 		td.medicated = maxf(0.0, td.medicated - hours)
 	if td.fert > 0.0:
@@ -756,6 +769,202 @@ func flow_at(p: Vector3) -> Vector3:
 		v += Vector3(0, 0, -0.12 * flow_power)
 	return v
 
+# ------------------------------------------------------------------ breeding
+func _hide_decor_count() -> int:
+	var n := 0
+	for d in td.decor:
+		if Data.DECOR[d.id].get("hide", false):
+			n += 1
+	return n
+
+## Why a species can't breed here right now ("" = it can).
+func breed_block(sp: String) -> String:
+	var b: Dictionary = Data.BREED.get(sp, {})
+	if b.is_empty():
+		return "doesn't breed in aquariums"
+	var males := 0
+	var females := 0
+	for f in td.fish:
+		if f.sp == sp and not f.dead and not f.sick and not Game.is_fry(f):
+			if Game.fish_sex(f) == "f":
+				females += 1
+			else:
+				males += 1
+	if males == 0 or females == 0:
+		return "needs a male and a female"
+	if quality() < float(b.q):
+		return "water quality must be %d%%+" % int(b.q)
+	if b.needs == "plants" and td.plants.size() < 2:
+		return "needs live plants"
+	if b.needs == "cave" and _hide_decor_count() == 0:
+		return "needs a cave or hiding decoration"
+	if bioload() >= float(spec.cap):
+		return "tank is too full"
+	if avg_hunger() > 60.0:
+		return "too hungry"
+	return ""
+
+func _sim_breeding(hours: float, q: float, bio: float) -> void:
+	if not td.has("eggs"):
+		td.eggs = []
+	var cover := maxf(0.15, 1.0 - td.plants.size() * 0.12 - _hide_decor_count() * 0.1)
+	var big_fish := 0
+	for f in td.fish:
+		if not f.dead and not Game.is_fry(f) and float(Data.FISH[f.sp].size) >= 1.5:
+			big_fish += 1
+	var births := {}
+	var eaten := 0
+	var grown := 0
+	# fry grow up, or get eaten if there's nowhere to hide
+	for i in range(td.fish.size() - 1, -1, -1):
+		var f: Dictionary = td.fish[i]
+		if f.dead or not Game.is_fry(f):
+			continue
+		var grow_h: float = Data.BREED.get(f.sp, {}).get("grow", 48.0)
+		f.age = float(f.age) + hours
+		if f.age >= grow_h:
+			f.erase("age")
+			grown += 1
+			continue
+		var risk := 0.012 * minf(big_fish, 6) * cover * hours
+		if randf() < risk:
+			_remove_fish_index(i)
+			eaten += 1
+	# pregnancies
+	for f in td.fish.duplicate():
+		if f.dead or not f.has("gravid"):
+			continue
+		f.gravid = float(f.gravid) - hours
+		if f.gravid <= 0.0:
+			f.erase("gravid")
+			var b: Dictionary = Data.BREED[f.sp]
+			var n := randi_range(int(b.brood[0]), int(b.brood[1]))
+			var fnode = _node_for(f)
+			var at: Vector3 = fnode.position if fnode != null else random_point("bottom", 0.03)
+			births[f.sp] = births.get(f.sp, 0) + _add_fry(f.sp, n, at)
+	# new pregnancies / egg clutches
+	for sp in species_counts(true):
+		var b: Dictionary = Data.BREED.get(sp, {})
+		if b.is_empty() or breed_block(sp) != "" or Game.power_out:
+			continue
+		var p: float = float(b.rate) * hours * (1.5 if q > 85.0 else 1.0)
+		if b.kind == "live":
+			for f in td.fish:
+				if f.sp == sp and not f.dead and not f.sick and not Game.is_fry(f) and Game.fish_sex(f) == "f" \
+						and not f.has("gravid") and randf() < p:
+					f.gravid = float(b.gest)
+					f.gest_total = float(b.gest)
+		else:
+			var has_clutch := false
+			for e in td.eggs:
+				if e.sp == sp:
+					has_clutch = true
+			if not has_clutch and randf() < p * 2.0:
+				var pos := _egg_spot(String(b.get("spot", "floor")))
+				td.eggs.append({"sp": sp, "n": randi_range(int(b.brood[0]), int(b.brood[1])), "t": float(b.gest),
+					"x": pos.x, "y": pos.y, "z": pos.z})
+				Game.emit_signal("notify", "%s laid eggs in a tank! Keep the water clean." % Data.FISH[sp].name,
+					Color(1, 0.85, 0.6))
+	# egg clutches: dirty water makes eggs go bad, otherwise they hatch
+	for e in td.eggs.duplicate():
+		e.t = float(e.t) - hours
+		if q < 50.0 and randf() < 0.1 * hours:
+			e.n = int(e.n) - 1
+		if int(e.n) <= 0:
+			td.eggs.erase(e)
+		elif e.t <= 0.0:
+			td.eggs.erase(e)
+			births[e.sp] = births.get(e.sp, 0) + _add_fry(e.sp, int(e.n), Vector3(e.x, e.y, e.z))
+	for sp in births:
+		if births[sp] > 0:
+			Game.emit_signal("notify", "Your %s had %d babies! Fry can be sold once they grow up." % [
+				Data.FISH[sp].name, births[sp]], Color(0.6, 1, 0.75))
+	if eaten > 0:
+		Game.emit_signal("notify", "%d fry got eaten! Add plants and caves so babies can hide." % eaten, Color(1, 0.7, 0.4))
+	if grown > 0:
+		Game.emit_signal("notify", "%d fry grew up and are ready to sell." % grown, Color(0.6, 1, 0.75))
+	_refresh_eggs()
+
+func _add_fry(sp: String, n: int, at: Vector3) -> int:
+	var added := 0
+	for k in range(n):
+		if bioload() + Data.FISH[sp].size * 0.3 > spec.cap * 1.3:
+			break
+		var f := Game.new_fish(sp)
+		f.age = 0.0
+		f.hunger = 20.0
+		td.fish.append(f)
+		_spawn_fish(f)
+		fish_nodes[-1].position = clamp_point(at + Vector3(randf_range(-0.03, 0.03), randf_range(-0.01, 0.02),
+			randf_range(-0.03, 0.03)), 0.02)
+		added += 1
+	return added
+
+func _node_for(f: Dictionary):
+	for n in fish_nodes:
+		if is_instance_valid(n) and n.data == f:
+			return n
+	return null
+
+func _egg_spot(spot: String) -> Vector3:
+	match spot:
+		"glass_top":
+			return Vector3(randf_range(-W * 0.35, W * 0.35), water_h + 0.03, -D * 0.5 + 0.012)
+		"glass":
+			return Vector3(randf_range(-W * 0.4, W * 0.4), randf_range(0.1, water_h * 0.6), D * 0.5 - 0.012)
+		"plant":
+			if not td.plants.is_empty():
+				var p: Dictionary = td.plants.pick_random()
+				return Vector3(p.x, floor_y() + 0.06, p.z)
+		"cave":
+			for d in td.decor:
+				if Data.DECOR[d.id].get("hide", false):
+					return Vector3(d.x, floor_y() + 0.015, d.z + Data.DECOR[d.id].size * 0.3)
+	return Vector3(randf_range(-W * 0.35, W * 0.35), floor_y() + 0.005, randf_range(-D * 0.3, D * 0.3))
+
+## Little clusters of eggs where each clutch was laid.
+func _refresh_eggs() -> void:
+	for n in egg_nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	egg_nodes.clear()
+	for e in td.get("eggs", []):
+		var root := Node3D.new()
+		root.position = Vector3(e.x, e.y, e.z)
+		water_root.add_child(root)
+		var pink: bool = e.sp == "mystery_snail"
+		var col := Color(1.0, 0.75, 0.8) if pink else Color(1.0, 0.95, 0.75, 0.9)
+		for k in range(mini(int(e.n), 14)):
+			var r := 0.0035 if not pink else 0.005
+			Mk.sphere(root, r, col, Vector3(randf_range(-0.015, 0.015), randf_range(-0.008, 0.008),
+				randf_range(-0.004, 0.004) if e.y > floor_y() + 0.02 else randf_range(-0.015, 0.015)), Vector3.ONE, 6)
+		egg_nodes.append(root)
+
+## Line for the tank panel: breeding status of one species.
+func breeding_text(sp: String) -> String:
+	if not Data.BREED.has(sp):
+		return ""
+	var preg := 0
+	for f in td.fish:
+		if f.sp == sp and not f.dead and f.has("gravid"):
+			preg += 1
+	var eggs := 0
+	for e in td.get("eggs", []):
+		if e.sp == sp:
+			eggs += int(e.n)
+	var fry: int = fry_counts().get(sp, 0)
+	var parts := []
+	if preg > 0:
+		parts.append("%d pregnant" % preg)
+	if eggs > 0:
+		parts.append("%d eggs" % eggs)
+	if fry > 0:
+		parts.append("%d fry growing" % fry)
+	var block := breed_block(sp)
+	if parts.is_empty():
+		parts.append("ready to breed" if block == "" else "won't breed: " + block)
+	return ", ".join(parts)
+
 ## Tiny suspended particles that drift along with the current, making the flow visible.
 func _flow_specks(pos: Vector3, dir: Vector3, speed: float, amount: int, box: Vector3) -> CPUParticles3D:
 	var life := clampf((D * 0.9) / maxf(speed, 0.01), 1.0, 9.0)
@@ -800,6 +1009,10 @@ func _update_labels() -> void:
 			lines.append("+ %d more species..." % (counts.size() - 7))
 			break
 		lines.append("%s x%d  %s" % [Data.FISH[s].name, counts[s], Mk.money(Game.get_price(s))])
+	var fry := fry_counts()
+	for s2 in fry:
+		if lines.size() < 8:
+			lines.append("%s fry x%d (growing)" % [Data.FISH[s2].name, fry[s2]])
 	if lines.is_empty():
 		lines.append("(empty %s)" % ("reef tank" if is_salt() else "tank"))
 	info_label.text = "\n".join(lines)

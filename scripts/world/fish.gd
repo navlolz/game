@@ -164,6 +164,26 @@ func _pick_action() -> void:
 		target = tank.random_point("bottom", L)
 		timer = randf_range(3.0, 6.0)
 		return
+	if Game.is_fry(data) and not crawler:
+		# babies stay low and tucked into plants and caves
+		var r0 := randf()
+		var hp0 = tank.get_hide_point(L) if r0 < 0.3 else null
+		if hp0 != null:
+			state = "go_hide"
+			hide_point = hp0
+			target = hp0
+			timer = 8.0
+			return
+		var pl0 = tank.get_random_plant() if r0 < 0.8 else null
+		if pl0 != null:
+			focus = pl0
+			state = "go_plant"
+			target = tank.plant_touch_point(pl0, L, crawler)
+			timer = 8.0
+			return
+		state = "wander"
+		target = tank.random_point("bottom", L)
+		return
 	if data.hunger > 25.0 and tank.food_bits.size() > 0:
 		focus = tank.food_bits[randi() % tank.food_bits.size()]
 		state = "eat"
@@ -214,7 +234,10 @@ func _process(delta: float) -> void:
 		_process_dead(delta)
 		return
 	timer -= delta
+	_update_growth()
 	var spd := speed * (0.35 if data.sick else 1.0) * clampf(data.health / 60.0, 0.4, 1.0)
+	if Game.is_fry(data):
+		spd *= 0.75
 	var flow: Vector3 = tank.flow_at(position)
 	var riding := false
 	match state:
@@ -319,6 +342,19 @@ func _process(delta: float) -> void:
 	if data.sick:
 		tilt = 0.5 + sin(t * 1.3) * 0.2
 	body_root.rotation.z = lerpf(body_root.rotation.z, tilt, delta * 2.0)
+
+## Fry start tiny and grow; pregnant females get a rounder belly.
+func _update_growth() -> void:
+	if Game.is_fry(data):
+		var grow_h: float = Data.BREED.get(data.sp, {}).get("grow", 48.0)
+		scale = Vector3.ONE * lerpf(0.28, 0.85, clampf(float(data.age) / grow_h, 0.0, 1.0))
+	elif scale.x < 0.999:
+		scale = Vector3.ONE
+	var belly := 1.0
+	if data.has("gravid"):
+		var tot: float = data.get("gest_total", 20.0)
+		belly = 1.0 + 0.4 * clampf(1.0 - float(data.gravid) / tot, 0.0, 1.0)
+	body_root.scale.x = belly
 
 func update_look(delta := 1.0) -> void:
 	var d := vel

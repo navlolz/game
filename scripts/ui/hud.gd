@@ -769,6 +769,8 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 	for f in td.fish:
 		if not groups.has(f.sp):
 			groups[f.sp] = {"n": 0, "hp": 0.0, "sick": 0, "dead": 0}
+		if Game.is_fry(f) and not f.dead:
+			continue   # babies are listed on the breeding line
 		var g: Dictionary = groups[f.sp]
 		if f.dead:
 			g.dead += 1
@@ -788,6 +790,9 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 		if g.dead > 0:
 			s += "  [color=#f55]%d DEAD[/color]" % g.dead
 		s += "   (%s each)\n" % Mk.money(Game.get_price(sp))
+		var bt: String = t.breeding_text(sp)
+		if bt != "":
+			s += "      [color=#ffc8e0]Breeding: %s[/color]\n" % bt
 	s += "\n[b][color=#7fd8ff]Plants & decorations[/color][/b] (%d/%d)\n" % [td.plants.size() + td.decor.size(), t.max_items()]
 	for p in td.plants:
 		s += "  %s (%d%% grown)\n" % [Data.PLANTS[p.id].name, int(float(p.growth) * 100)]

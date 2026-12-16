@@ -226,6 +226,28 @@ func _f(id: String, nm: String, cost: float, price: float, size: float, shape: S
 		d[k] = extra[k]
 	FISH[id] = d
 
+## Species that breed in the store. All times are in game hours.
+## kind: live = gives birth to free-swimming fry, eggs = lays a clutch that hatches.
+## gest: pregnancy / egg time, brood: [min, max] babies, rate: chance per hour per pair,
+## grow: hours until fry are adults (and sellable), q: minimum water quality,
+## needs: "" or "plants" / "cave" (the tank must have those for the fish to spawn).
+var BREED := {
+	"guppy": {"kind": "live", "gest": 20.0, "brood": [3, 7], "rate": 0.02, "grow": 40.0, "q": 50.0, "needs": ""},
+	"molly": {"kind": "live", "gest": 24.0, "brood": [3, 6], "rate": 0.016, "grow": 44.0, "q": 55.0, "needs": ""},
+	"platy": {"kind": "live", "gest": 20.0, "brood": [3, 7], "rate": 0.02, "grow": 40.0, "q": 50.0, "needs": ""},
+	"swordtail": {"kind": "live", "gest": 24.0, "brood": [3, 6], "rate": 0.015, "grow": 48.0, "q": 55.0, "needs": ""},
+	"cherry_shrimp": {"kind": "live", "gest": 24.0, "brood": [4, 9], "rate": 0.015, "grow": 36.0, "q": 60.0, "needs": "plants"},
+	"mystery_snail": {"kind": "eggs", "gest": 30.0, "brood": [3, 8], "rate": 0.01, "grow": 48.0, "q": 50.0, "needs": "", "spot": "glass_top"},
+	"zebra_danio": {"kind": "eggs", "gest": 8.0, "brood": [5, 10], "rate": 0.01, "grow": 48.0, "q": 60.0, "needs": "", "spot": "floor"},
+	"cherry_barb": {"kind": "eggs", "gest": 8.0, "brood": [4, 8], "rate": 0.01, "grow": 48.0, "q": 60.0, "needs": "plants", "spot": "plant"},
+	"cory": {"kind": "eggs", "gest": 12.0, "brood": [4, 8], "rate": 0.008, "grow": 60.0, "q": 65.0, "needs": "", "spot": "glass"},
+	"kribensis": {"kind": "eggs", "gest": 12.0, "brood": [6, 12], "rate": 0.007, "grow": 72.0, "q": 65.0, "needs": "cave", "spot": "cave"},
+	"ram": {"kind": "eggs", "gest": 12.0, "brood": [4, 8], "rate": 0.005, "grow": 72.0, "q": 80.0, "needs": "plants", "spot": "floor"},
+	"angelfish": {"kind": "eggs", "gest": 14.0, "brood": [5, 10], "rate": 0.005, "grow": 80.0, "q": 75.0, "needs": "plants", "spot": "plant"},
+	"yellow_lab": {"kind": "live", "gest": 30.0, "brood": [3, 6], "rate": 0.006, "grow": 72.0, "q": 65.0, "needs": "cave"},
+	"clownfish": {"kind": "eggs", "gest": 16.0, "brood": [4, 8], "rate": 0.005, "grow": 72.0, "q": 75.0, "needs": "cave", "spot": "cave"},
+}
+
 # Patterns: 0 solid, 1 vertical bands, 2 neon stripe, 3 spots, 4 two-tone (belly c2),
 # 5 rear half c2, 6 horizontal stripes, 7 clown bands, 8 marbled
 func _build_fish() -> void:

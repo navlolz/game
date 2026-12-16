@@ -57,6 +57,12 @@ external art assets.
   water drift with the current and get pulled into the intake. If the power goes out, the filters stop.
   Fish react to the current: playful swimmers hang in the jet nose-first, let it sweep them away and swim back;
   small fish get pushed around more than big ones, shy fish keep out of it, and dead fish drift with it.
+- **Breeding:** guppies, mollies, platies, swordtails, cherry shrimp and yellow labs get pregnant (their
+  bellies swell) and give birth; danios, barbs, corys, kribensis, rams, angelfish, clownfish and mystery snails
+  lay egg clutches you can see in the tank, which hatch a few hours later. A species breeds when the tank
+  has a male and a female, clean water, isn't too full or hungry, and has what it needs (some want live plants
+  or a cave). Fry start tiny, hide in plants and caves, and grow into sellable adults over 2-3 days - free stock!
+  Bigger fish eat fry, so give babies cover. The tank panel shows each species' breeding status.
 - **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish, bagged
   plants, and a store bag once they've paid.
 - **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green

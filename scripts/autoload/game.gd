@@ -143,7 +143,16 @@ func new_shelf_data(type: String) -> Dictionary:
 
 func new_fish(sp: String) -> Dictionary:
 	return {"sp": sp, "health": 100.0, "hunger": 10.0, "sick": false, "dead": false,
-		"uid": next_uid(), "dead_time": 0.0}
+		"uid": next_uid(), "dead_time": 0.0, "sex": "f" if randf() < 0.5 else "m"}
+
+## Fish saved before breeding existed have no sex: derive a stable one from their id.
+static func fish_sex(f: Dictionary) -> String:
+	if f.has("sex"):
+		return f.sex
+	return "f" if int(f.get("uid", 0)) % 2 == 0 else "m"
+
+static func is_fry(f: Dictionary) -> bool:
+	return f.has("age")
 
 # ------------------------------------------------------------------ economy
 func get_price(id: String) -> float:
