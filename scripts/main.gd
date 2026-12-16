@@ -145,6 +145,9 @@ func _build_world() -> void:
 	rebake_nav()
 	Game.store_open_changed.connect(_on_open_changed)
 	Game.state_changed.connect(_on_state_changed)
+	Game.decor_changed.connect(func():
+		_build_shell()
+		rebake_nav())
 	Game.new_day.connect(_on_new_day)
 	_on_open_changed(false)
 	_last_exp = Game.expansion
@@ -193,12 +196,17 @@ func _build_shell() -> void:
 	var lx := -8.0
 	var width := rx - lx
 	var cx := (rx + lx) * 0.5
-	var wall_col := Color(0.86, 0.9, 0.92)
-	var accent := Color(0.1, 0.42, 0.62)
+	var wall_col: Color = Data.WALL_PAINTS.get(Game.decor.wall, Data.WALL_PAINTS.white).color
+	var accent: Color = Data.TRIMS.get(Game.decor.trim, Data.TRIMS.marine).color
 	var h := 3.4
 	# floor
 	var fm := ShaderMaterial.new()
 	fm.shader = FLOOR_SHADER
+	var fl: Dictionary = Data.FLOORS.get(Game.decor.floor, Data.FLOORS.gray)
+	fm.set_shader_parameter("a", fl.a)
+	fm.set_shader_parameter("b", fl.b)
+	fm.set_shader_parameter("tile", fl.tile)
+	fm.set_shader_parameter("mode", fl.mode)
 	Mk.box(shell, Vector3(width, 0.04, 12), fm, Vector3(cx, 0.0, 0))
 	Mk.box(shell, Vector3(16, 0.04, 5), Color(0.55, 0.55, 0.56), Vector3(0, 0.0, -8.5))
 	# ceiling + roof
@@ -277,6 +285,47 @@ func _build_shell() -> void:
 		Mk.box(shell, Vector3(0.3, 0.4, 12), accent, Vector3(ex, h - 0.2, 0))
 	if Game.upgrade_level("comfy_queue") > 0 and register:
 		register.add_lounge()
+	_build_posters()
+
+## Wall spots for posters: [position, facing yaw]. Back wall either side of the staff door,
+## and along both side walls (the right wall moves out with expansions).
+func poster_slots() -> Array:
+	var rx := right_x()
+	var out := []
+	for x in [-6.6, -3.4, 3.2, 6.2]:
+		out.append([Vector3(x, 2.2, -5.98), 0.0])
+	for z in [-3.6, 0.0, 3.6]:
+		out.append([Vector3(-7.98, 2.2, z), PI * 0.5])
+	for z in [-3.6, 0.0, 3.6]:
+		out.append([Vector3(rx - 0.02, 2.2, z), -PI * 0.5])
+	return out
+
+const POSTER_SLOT_NAMES := ["Back wall, far left", "Back wall, left", "Back wall, right", "Back wall, far right",
+	"Left wall, back", "Left wall, middle", "Left wall, front", "Right wall, back", "Right wall, middle", "Right wall, front"]
+
+func _build_posters() -> void:
+	var slots := poster_slots()
+	for k in Game.decor.posters:
+		var i := int(k)
+		if i < 0 or i >= slots.size() or not Data.POSTERS.has(Game.decor.posters[k]):
+			continue
+		var pd: Dictionary = Data.POSTERS[Game.decor.posters[k]]
+		var n := Node3D.new()
+		n.position = slots[i][0]
+		n.rotation.y = slots[i][1]
+		shell.add_child(n)
+		Mk.box(n, Vector3(0.86, 1.18, 0.02), Color(0.12, 0.1, 0.08), Vector3(0, 0, 0.005))      # frame
+		var art := Mk.quad(n, Vector2(0.78, 1.07), Color.WHITE, Vector3(0, 0, 0.017))
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = PosterArt.texture(Game.decor.posters[k])
+		m.roughness = 0.6
+		art.material_override = m
+		var t := Mk.label(n, pd.title, 64, Vector3(0, -0.36, 0.02), Color(1, 1, 1))
+		t.outline_size = 6
+		t.width = 300
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var sub := Mk.label(n, pd.sub, 26, Vector3(0, -0.46, 0.02), Color(0.9, 0.9, 0.85))
+		sub.outline_size = 4
 
 func _build_backroom() -> void:
 	var br := Node3D.new()

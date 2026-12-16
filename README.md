@@ -76,12 +76,17 @@ external art assets.
   take the picture, then add a caption and post it. Clean, decorated tanks full of fish earn the most likes
   and followers; posting too often wears people out.
 - **Card payments:** the customer's card slides chip-first into the terminal's slot and pops out when approved.
-- **Achievements:** 31 goals (sales, perfect change, breeding, cleaning, followers...) that pay cash bonuses.
+- **Decorate your store:** in the computer's **Decorate** tab pick the wall paint, trim colour and floor
+  (tiles, checkerboard, wood planks, stone) and hang posters on 10 wall spots. Each design is bought once.
+  A stylish store gets better reviews.
+- **Achievements:** 32 goals (sales, perfect change, breeding, cleaning, followers...) that pay cash bonuses.
   See the computer's Achievements tab.
 - **Sound:** all sounds and the background music are generated in code: door chime, register, coins and
   bills, splashes, bubbling filters, the delivery truck horn and more. Volume sliders and a mouse sensitivity slider are in the pause menu (Esc).
 - **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish (still
   swimming around inside), bagged plants, and a store bag once they've paid.
+- **People:** customers and staff come in different heights and builds, with faces, hairstyles, beards,
+  glasses, jackets and everyday clothes. Staff wear a store polo, apron and cap.
 - **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green
   markers, buy upgrades (auto-feeders, UV sterilizers, advertising, music, express delivery...), licenses
   (planted, pro equipment, cichlid, reef, exotic) and three store expansions. Once you've earned enough, hire a

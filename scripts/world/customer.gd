@@ -19,12 +19,16 @@ func setup(p_main, p_wants: Array) -> void:
 	main = p_main
 	wants = p_wants
 	walk_speed = randf_range(1.2, 1.6)
-	var shirts := [Color("e74c3c"), Color("3498db"), Color("2ecc71"), Color("f1c40f"), Color("9b59b6"),
-		Color("e67e22"), Color("1abc9c"), Color("ecf0f1"), Color("34495e"), Color("ff7eb3")]
-	var skins := [Color("f1c27d"), Color("e0ac69"), Color("c68642"), Color("8d5524"), Color("ffdbac"), Color("6b4226")]
-	var hairs := [Color("2c1b10"), Color("090806"), Color("b55239"), Color("e6cea8"), Color("71635a"), Color("504444")]
-	build_person(shirts.pick_random(), Color(0.15, 0.2, 0.35).lerp(Color(0.3, 0.25, 0.2), randf()),
-		skins.pick_random(), hairs.pick_random(), randf() < 0.2)
+	var shirts := [Color("2f3e56"), Color("3b3b3f"), Color("7a2e36"), Color("5b6b3a"), Color("9aa0a6"), Color("e9e6df"),
+		Color("c9a227"), Color("2d6e73"), Color("4a6fa5"), Color("c48b9f"), Color("2f5233"), Color("1d1d1f"),
+		Color("b5651d"), Color("6d5f8a"), Color("d8cbb3")]
+	var pants := [Color("2b3a55"), Color("3d5a80"), Color("1f2a3c"), Color("b8a27a"), Color("1b1b1d"), Color("5a5a5e"),
+		Color("4b3a2a"), Color("6b7b8c")]
+	var skins := [Color("f1c27d"), Color("e0ac69"), Color("c68642"), Color("8d5524"), Color("ffdbac"), Color("6b4226"),
+		Color("f3d3b8"), Color("a8714a")]
+	var hairs := [Color("2c1b10"), Color("090806"), Color("6a4e3a"), Color("b07a4a"), Color("d8c09a"), Color("8e8680"),
+		Color("504444"), Color("3b2418"), Color("c9c6c2")]
+	build_person(shirts.pick_random(), pants.pick_random(), skins.pick_random(), hairs.pick_random(), false)
 	pays_cash = randf() < 0.5
 	patience = 100.0 * (1.5 if Game.upgrade_level("store_music") > 0 else 1.0) * \
 		(2.0 if Game.upgrade_level("comfy_queue") > 0 else 1.0)

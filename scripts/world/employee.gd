@@ -13,13 +13,13 @@ func setup(p_main, p_info: Dictionary) -> void:
 	info = p_info
 	type = info.type
 	walk_speed = 1.9
-	var shirt := Color(0.1, 0.6, 0.6)
+	var shirt := Color(0.16, 0.48, 0.5)       # cashier: teal polo
 	if type == "aquarist":
-		shirt = Color(0.15, 0.4, 0.8)
+		shirt = Color(0.18, 0.36, 0.62)
 	elif type == "stocker":
-		shirt = Color(0.85, 0.5, 0.1)
-	build_person(shirt, Color(0.15, 0.15, 0.2), Color("e0ac69").lerp(Color("8d5524"), randf()),
-		Color(0.1, 0.07, 0.05), true)
+		shirt = Color(0.75, 0.45, 0.15)
+	build_person(shirt, Color(0.15, 0.15, 0.2), Color("f1c27d").lerp(Color("6b4226"), randf()),
+		[Color("2c1b10"), Color("090806"), Color("6a4e3a"), Color("b07a4a")].pick_random(), true)
 	name_label = Mk.label(self, "%s (%s)" % [info.name, Data.STAFF[type].name], 18, Vector3(0, 1.98, 0),
 		Color(0.8, 1, 1), true)
 	state = "idle"

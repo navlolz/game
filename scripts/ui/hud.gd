@@ -435,7 +435,7 @@ func open_computer() -> void:
 	comp_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(comp_tabs)
 	for tname in ["Order Supplies", "Live Fish", "Furniture", "Prices", "Licenses & Upgrades", "Expansion", "Staff",
-			"Bills", "FinFeed", "Achievements", "Store"]:
+			"Bills", "Decorate", "FinFeed", "Achievements", "Store"]:
 		var c := VBoxContainer.new()
 		c.name = tname
 		comp_tabs.add_child(c)
@@ -471,6 +471,8 @@ func _refresh_computer() -> void:
 			_tab_bills(tab)
 		"Store":
 			_tab_store(tab)
+		"Decorate":
+			_tab_decorate(tab)
 		"FinFeed":
 			_feed_view(tab, 1220)
 		"Achievements":
@@ -1118,6 +1120,68 @@ func _on_new_post(post: Dictionary) -> void:
 	var stars := int(post.stars)
 	Game.emit_signal("notify", "New FinFeed review: %d star%s from @%s - press P to read it." % [stars,
 		"" if stars == 1 else "s", post.user], Color(1, 0.85, 0.4) if stars >= 4 else Color(1, 0.6, 0.5))
+
+## Wall paint, trim, floor and posters. Each option is bought once; switching back to it is free.
+func _tab_decorate(tab: Control) -> void:
+	tab.add_child(_lbl("Make the store your own. A nicely decorated store gets better reviews.   Style score: %d / 10" %
+		Game.decor_score(), 17, Color(0.7, 0.9, 1)))
+	var sc := _scroll(640)
+	tab.add_child(sc[0])
+	var v: VBoxContainer = sc[1]
+	for sec in [["Wall paint", "wall", Data.WALL_PAINTS], ["Trim & stripes", "trim", Data.TRIMS], ["Floor", "floor", Data.FLOORS]]:
+		v.add_child(_lbl(sec[0], 20, Color(0.6, 0.9, 1)))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 10)
+		flow.add_theme_constant_override("v_separation", 8)
+		var kind: String = sec[1]
+		var cat: Dictionary = sec[2]
+		for id in cat:
+			var it: Dictionary = cat[id]
+			var col: Color = it.color if it.has("color") else it.a.lerp(it.b, 0.5)
+			var swatch := ColorRect.new()
+			swatch.color = col
+			swatch.custom_minimum_size = Vector2(26, 26)
+			swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var current: bool = Game.decor[kind] == id
+			var price := "owned" if Game.decor_owns(kind, id) else Mk.money(float(it.cost))
+			var b := _btn("%s%s  (%s)" % ["> " if current else "", it.name, price], func():
+				if Game.set_decor(kind, id):
+					Sfx.play("kaching", -8.0)
+				_refresh_computer(), current)
+			flow.add_child(_hbox([swatch, b], 4))
+		v.add_child(flow)
+	v.add_child(_lbl("Posters", 20, Color(0.6, 0.9, 1)))
+	v.add_child(_lbl("Pick a poster for each wall spot. A poster design is bought once and can be hung anywhere.", 15,
+		Color(0.75, 0.8, 0.85)))
+	var ids: Array = Data.POSTERS.keys()
+	for i in range(main.POSTER_SLOT_NAMES.size()):
+		var ob := OptionButton.new()
+		ob.focus_mode = Control.FOCUS_NONE
+		ob.custom_minimum_size.x = 340
+		ob.add_item("(empty)")
+		var cur: String = Game.decor.posters.get(str(i), "")
+		for k in range(ids.size()):
+			var pid: String = ids[k]
+			var pd: Dictionary = Data.POSTERS[pid]
+			ob.add_item("%s  (%s)" % [pd.name, "owned" if Game.decor_owns("poster", pid) else Mk.money(float(pd.cost))])
+			if pid == cur:
+				ob.select(k + 1)
+		var slot := i
+		ob.item_selected.connect(func(idx):
+			if Game.set_decor("poster", "" if idx == 0 else ids[idx - 1], slot) and idx > 0:
+				Sfx.play("kaching", -8.0)
+			_refresh_computer())
+		var nm := _lbl(main.POSTER_SLOT_NAMES[i], 16)
+		nm.custom_minimum_size.x = 220
+		var row := _hbox([nm, ob])
+		if cur != "":
+			var prev := TextureRect.new()
+			prev.texture = PosterArt.texture(cur)
+			prev.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			prev.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+			prev.custom_minimum_size = Vector2(36, 50)
+			row.add_child(prev)
+		v.add_child(row)
 
 func _tab_store(tab: Control) -> void:
 	var name_edit := LineEdit.new()

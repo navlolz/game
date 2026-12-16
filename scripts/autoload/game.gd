@@ -18,6 +18,8 @@ const BILL_PERIOD := 3
 var sec_per_game_min := 0.6   # 13 game hours ~ 7.8 real minutes
 
 var store_name := "Coral Cove Aquatics"
+var decor := {"wall": "white", "trim": "marine", "floor": "gray", "posters": {}}   # posters: slot index -> poster id
+var decor_owned := []    # "wall:ocean", "poster:koi" ... bought once, free to switch back to
 var money := 1000.0
 var day := 1
 var minutes := float(START_MIN)
@@ -48,6 +50,7 @@ var followers := 0            # FinFeed followers
 var posts := []               # FinFeed posts, newest first
 signal achievement_unlocked(a: Dictionary)
 signal new_post(p: Dictionary)
+signal decor_changed       # paint, floor or posters changed: rebuild the store's look
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -87,6 +90,8 @@ func reset_today() -> void:
 # ------------------------------------------------------------------ new game
 func new_game() -> void:
 	store_name = "Coral Cove Aquatics"
+	decor = {"wall": "white", "trim": "marine", "floor": "gray", "posters": {}}
+	decor_owned = []
 	money = 1000.0
 	day = 1
 	minutes = float(START_MIN)
@@ -510,6 +515,7 @@ func save_game(world_boxes: Array) -> void:
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
 		"power_out": power_out, "water_off": water_off, "locked_out": locked_out,
 		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts,
+		"decor": decor, "decor_owned": decor_owned,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -529,6 +535,14 @@ func load_game() -> bool:
 		return false
 	var d: Dictionary = parsed
 	store_name = d.get("store_name", store_name)
+	decor = {"wall": "white", "trim": "marine", "floor": "gray", "posters": {}}
+	var dd: Dictionary = d.get("decor", {})
+	for k in ["wall", "trim", "floor"]:
+		if dd.has(k):
+			decor[k] = String(dd[k])
+	for k in dd.get("posters", {}):
+		decor.posters[str(k)] = String(dd.posters[k])
+	decor_owned = Array(d.get("decor_owned", []))
 	money = float(d.money)
 	day = int(d.day)
 	reputation = float(d.reputation)
@@ -581,3 +595,40 @@ func load_game() -> bool:
 	emit_signal("money_changed", money)
 	emit_signal("state_changed")
 	return true
+
+# ------------------------------------------------------------------ store decoration
+func decor_owns(kind: String, id: String) -> bool:
+	var cat: Dictionary = {"wall": Data.WALL_PAINTS, "trim": Data.TRIMS, "floor": Data.FLOORS, "poster": Data.POSTERS}[kind]
+	return int(cat[id].cost) == 0 or decor_owned.has(kind + ":" + id)
+
+## Buy (if needed) and apply a paint / trim / floor, or put a poster in a slot ("" empties it).
+## Returns false if you can't afford it.
+func set_decor(kind: String, id: String, slot := -1) -> bool:
+	if id != "" and not decor_owns(kind, id):
+		var cat: Dictionary = {"wall": Data.WALL_PAINTS, "trim": Data.TRIMS, "floor": Data.FLOORS, "poster": Data.POSTERS}[kind]
+		if not spend(float(cat[id].cost), "other_spent"):
+			return false
+		decor_owned.append(kind + ":" + id)
+	if kind == "poster":
+		if id == "":
+			decor.posters.erase(str(slot))
+		else:
+			decor.posters[str(slot)] = id
+	else:
+		decor[kind] = id
+	track_max("decor_score", decor_score())
+	emit_signal("decor_changed")
+	return true
+
+## 0..10: how nicely the store is decorated (custom paint, trim, floor and posters).
+func decor_score() -> int:
+	var sc := 0
+	if decor.wall != "white":
+		sc += 2
+	if decor.trim != "marine":
+		sc += 1
+	if decor.floor != "gray":
+		sc += 2
+	sc += mini(decor.posters.size(), 5)
+	return mini(sc, 10)
+

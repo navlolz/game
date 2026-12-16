@@ -46,6 +46,9 @@ func customer_left_store(c) -> void:
 			stars += 1
 	if Game.reputation < 30.0:
 		stars -= 1
+	var stylish := Game.decor_score() >= 6
+	if stylish and stars < 5 and randf() < 0.4:
+		stars += 1   # people love a store that looks nice
 	stars = clampi(stars, 1, 5)
 	# unhappy people almost always post; happy ones sometimes
 	var chance := 0.85 if stars <= 2 else (0.3 + Game.followers / 4000.0)
@@ -53,7 +56,9 @@ func customer_left_store(c) -> void:
 		return
 	var post := {
 		"id": Game.next_uid(), "user": _username(), "color": AVATAR_COLORS.pick_random(),
-		"stars": stars, "text": _review_text(stars, bought, complaints, tank),
+		"stars": stars, "text": _review_text(stars, bought, complaints, tank) + (
+			" " + ["Love how the store looks, too!", "The posters and decor are so cute.", "Such a nicely decorated shop."].pick_random()
+			if stylish and stars >= 4 and randf() < 0.35 else ""),
 		"likes": 0, "liked": false, "day": Game.day, "min": Game.minutes, "photo": "",
 	}
 	if tank != null and can_photograph() and randf() < 0.65:
