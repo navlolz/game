@@ -55,8 +55,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.relative.length() > 250.0:
 		return  # ignore the jump some browsers send right after locking the mouse
 	if event is InputEventMouseMotion:
-		rotation.y -= event.relative.x * mouse_sens
-		pitch = clampf(pitch - event.relative.y * mouse_sens, -1.45, 1.45)
+		var sens := mouse_sens * Sfx.mouse_sens   # player-adjustable in the pause menu
+		rotation.y -= event.relative.x * sens
+		pitch = clampf(pitch - event.relative.y * sens, -1.45, 1.45)
 		cam.rotation.x = pitch
 	elif event.is_action_pressed("interact") or event.is_action_pressed("click"):
 		_use("interact")

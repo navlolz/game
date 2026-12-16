@@ -17,7 +17,7 @@ external art assets.
 | Key | Action |
 | --- | --- |
 | WASD / arrows | Move |
-| Mouse | Look |
+| Mouse | Look (adjust the speed with "Mouse sensitivity" in the Esc menu) |
 | Shift | Sprint |
 | C (or hold Ctrl) | Crouch, to get eye level with the tanks. Space stands up. Ctrl isn't used on the web version (Ctrl+W would close the tab). |
 | Space | Jump |
@@ -74,7 +74,7 @@ external art assets.
 - **Achievements:** 29 goals (sales, perfect change, breeding, cleaning, followers...) that pay cash bonuses.
   See the computer's Achievements tab.
 - **Sound:** all sounds and the background music are generated in code: door chime, register, coins and
-  bills, splashes, bubbling filters, the delivery truck horn and more. Volume sliders are in the pause menu.
+  bills, splashes, bubbling filters, the delivery truck horn and more. Volume sliders and a mouse sensitivity slider are in the pause menu (Esc).
 - **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish (still
   swimming around inside), bagged plants, and a store bag once they've paid.
 - **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green

@@ -11,6 +11,7 @@ var pool_i := 0
 var music_player: AudioStreamPlayer
 var music_volume := 0.6     # 0..1
 var sfx_volume := 0.8       # 0..1
+var mouse_sens := 1.0       # look-speed multiplier, 0.1..3 (kept with the other settings)
 var _music_buf := PackedFloat32Array()
 var _music_pos := 0
 var _music_len := 0
@@ -82,9 +83,17 @@ func set_volumes(music: float, sfx: float) -> void:
 	music_volume = clampf(music, 0.0, 1.0)
 	sfx_volume = clampf(sfx, 0.0, 1.0)
 	_apply_volumes()
+	_save_settings()
+
+func set_mouse_sens(v: float) -> void:
+	mouse_sens = clampf(v, 0.1, 3.0)
+	_save_settings()
+
+func _save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("audio", "music", music_volume)
 	cf.set_value("audio", "sfx", sfx_volume)
+	cf.set_value("controls", "mouse_sens", mouse_sens)
 	cf.save(SETTINGS_PATH)
 
 func _load_settings() -> void:
@@ -92,6 +101,7 @@ func _load_settings() -> void:
 	if cf.load(SETTINGS_PATH) == OK:
 		music_volume = float(cf.get_value("audio", "music", music_volume))
 		sfx_volume = float(cf.get_value("audio", "sfx", sfx_volume))
+		mouse_sens = clampf(float(cf.get_value("controls", "mouse_sens", mouse_sens)), 0.1, 3.0)
 
 func _apply_volumes() -> void:
 	for pair in [["Music", music_volume], ["SFX", sfx_volume]]:

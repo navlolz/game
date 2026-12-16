@@ -380,7 +380,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ================================================================= pause
 func _open_pause() -> void:
-	var r := _make_panel("Paused", Vector2(460, 470))
+	var r := _make_panel("Paused", Vector2(460, 520))
 	var v: VBoxContainer = r[1]
 	v.add_child(_btn("Resume", close_panel))
 	for row in [["Music", Sfx.music_volume, true], ["Sound effects", Sfx.sfx_volume, false]]:
@@ -400,6 +400,21 @@ func _open_pause() -> void:
 		var l := _lbl(row[0])
 		l.custom_minimum_size.x = 150
 		v.add_child(_hbox([l, sl]))
+	# mouse look speed: 10% .. 300%, shown as a percentage
+	var ms := HSlider.new()
+	ms.min_value = 0.1
+	ms.max_value = 3.0
+	ms.step = 0.05
+	ms.value = Sfx.mouse_sens
+	ms.custom_minimum_size.x = 170
+	var ms_val := _lbl("%d%%" % roundi(Sfx.mouse_sens * 100))
+	ms_val.custom_minimum_size.x = 60
+	ms.value_changed.connect(func(val):
+		Sfx.set_mouse_sens(val)
+		ms_val.text = "%d%%" % roundi(val * 100))
+	var ml := _lbl("Mouse sensitivity")
+	ml.custom_minimum_size.x = 150
+	v.add_child(_hbox([ml, ms, ms_val]))
 	v.add_child(_btn("Save Game", func(): main.save_now()))
 	v.add_child(_btn("Help", func():
 		close_panel()
