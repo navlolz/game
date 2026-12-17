@@ -34,7 +34,7 @@ external art assets.
 - **Computer (back room):** order supplies, live fish and furniture; set prices; buy licenses, upgrades
   and expansions; hire staff; pay bills. Orders arrive on a **delivery truck** at the back door.
 - **Shelves:** carry a product box to a shelf slot and press E to stock it. Customers take items off shelves.
-- **Fish:** carry a fish box to a tank and press E (one fish) or F (all). Saltwater fish need a reef tank.
+- **Fish:** carry a fish box to a tank and press E (one fish) or F (all). Saltwater fish need a saltwater tank; sharks need the Shark Tank.
 - **Decorating:** use plant and decoration boxes on a tank. Fish **hide inside** skulls, castles, caves, logs,
   huts and shipwrecks, and **peck at and play around** live plants (the plants wiggle when nibbled).
 - **Equipment:** use filters, LED lights, heaters, air pumps, CO2, gravel/sand, medicine, bacteria starter and
@@ -87,15 +87,29 @@ external art assets.
   swimming around inside), bagged plants, and a store bag once they've paid.
 - **People:** customers and staff come in different heights and builds, with faces, hairstyles, beards,
   glasses, jackets and everyday clothes. Staff wear a store polo, apron and cap.
-- **Growth:** buy more tanks (20/40/75/125 gal and a 90 gal reef tank) and shelves, place them on the green
+- **Saltwater & reef** (Saltwater Reef License, level 3): 20 gal nano reef, 40 gal saltwater, 90 gal reef and
+  150 gal reef display tanks; marine fish (clownfish, tangs, chromis, damsels, angelfish, gobies, wrasses,
+  lionfish...) and inverts (cleaner/peppermint shrimp, hermit crabs, turbo snails); **corals** (zoanthids, star
+  polyps, torch, hammer, frogspawn, duncan, acropora, montipora, brain, leather, kenya tree) and bubble-tip
+  anemones that **clownfish live in**. Corals need a **reef light** (Reef LED, Actinic Blue or Pro Reef) and clean
+  water, or they fade and **bleach** white and eventually die. Reef gear: protein skimmer (keeps the water
+  cleaner), wavemaker (strong visible current), coral food and calcium supplement (faster coral growth), live
+  sand, crushed coral, salt mix, RO water, refractometers and test kits.
+- **Sharks** (Shark Permit, level 6): the giant **300 gallon Shark Tank** holds coral catsharks, bamboo and
+  epaulette sharks that cruise the bottom, and blacktip reef sharks. Sharks only live in the Shark Tank and
+  want **Shark Food** (frozen squid and shrimp chunks); flakes barely count for them.
+- **Save files:** **Download Save File** in the pause menu saves your game to a file on your computer, and
+  **Load Save File...** (pause menu or main menu) loads it back, photos included. Handy for the web version if
+  you clear your browser data.
+- **Growth:** buy more tanks (20/40/75/125 gal, saltwater/reef tanks and the shark tank) and shelves, place them on the green
   markers, buy upgrades (auto-feeders, UV sterilizers, advertising, music, express delivery...), licenses
-  (planted, pro equipment, cichlid, reef, exotic) and three store expansions. Once you've earned enough, hire a
-  **Cashier**, **Aquarists** (tank maintenance) and **Stockers** (refill shelves from the storage rack).
+  (planted, pro equipment, cichlid, reef, exotic, shark) and three store expansions. Hire a
+  **Cashier**, **Aquarists** (tank maintenance) and **Stockers** (refill shelves from the storage rack) from day one; they're paid a daily wage.
 
 ## Content
 
-- 40 fish species (freshwater community fish, cichlids, bottom dwellers, shrimp, snails, exotics, saltwater fish).
-- 15 live plants and corals, 13 decorations, 7 substrates, and 50+ store products across 10 categories.
+- 58 fish species (freshwater community fish, cichlids, bottom dwellers, shrimp, snails, exotics, saltwater fish, inverts and 4 sharks).
+- 28 live plants, corals and anemones, 15 decorations, 9 substrates, and 100+ store products across 11 categories.
 
 ## Project layout
 

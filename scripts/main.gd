@@ -736,7 +736,7 @@ func _random_demand() -> Dictionary:
 	if randf() < 0.5:
 		var fl := []
 		for k in Data.FISH:
-			if Game.is_unlocked(Data.FISH[k].lic) and Data.FISH[k].water == "fresh":
+			if Game.is_unlocked(Data.FISH[k].lic) and not Data.FISH[k].get("shark", false):
 				fl.append(k)
 		return {"kind": "fish", "id": fl.pick_random()}
 	var pl := []
@@ -769,6 +769,8 @@ func _make_wants() -> Array:
 		if w.kind == "fish":
 			var f: Dictionary = Data.FISH[w.id]
 			w.qty = randi_range(2, 6) if f.school else randi_range(1, 2)
+			if f.get("shark", false) or float(f.size) >= 4.0:
+				w.qty = 1
 		else:
 			w.qty = 2 if randf() < 0.2 else 1
 		wants.append(w)

@@ -7,6 +7,7 @@ var frames := 0
 var phase := 0
 var placed := false
 var checkouts := 0
+var keys_clicked := false
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
@@ -52,10 +53,8 @@ func _process(_d: float) -> void:
 				main.place_fixture("isl_0_0_f", b)
 				break
 		print("fixtures now ", Game.fixtures.size(), " boxes=", main.box_root.get_child_count(), " customers=", main.customers.size())
-		Game.xp = 20000
-		Game.hire("cashier")
-		Game.hire("aquarist")
-		Game.hire("stocker")
+		Game.xp = 0   # staff can be hired right away, no earnings needed
+		assert(Game.hire("cashier") and Game.hire("aquarist") and Game.hire("stocker"), "couldn't hire staff")
 		Game.backstock["flakes"] = 30
 		Game.backstock["medicine"] = 5
 	if not placed:
@@ -73,6 +72,8 @@ func _process(_d: float) -> void:
 			reg.enter_player_mode()
 			var money_before: float = Game.money - _rewards
 			var tot: float = c.total()
+			if not keys_clicked:
+				c.pays_cash = false   # make sure the card terminal gets tested at least once (before payment is shown)
 			for k in range(reg.units.size()):
 				reg.scan_unit(k)
 			assert(absf(reg.scanned_total() - tot) < 0.01, "scanned total mismatch")
@@ -87,6 +88,12 @@ func _process(_d: float) -> void:
 				reg.take_card()
 				assert(reg.card_node.get_parent() == reg.term_node, "card not moved into the terminal")
 				var card_ref = reg.card_node
+				# every key on the terminal can be clicked with the card sitting in the slot
+				reg._view("card", true)
+				for ka in reg.key_areas:
+					var sp: Vector2 = reg.cam.unproject_position(ka.global_position)
+					assert(reg._pick(sp) == ka, "keypad key not clickable: " + str(ka.get_meta("hint")))
+				keys_clicked = true
 				reg.key_press("9")
 				reg.key_press("OK")   # wrong amount: should be rejected
 				assert(reg.phase == "card")
@@ -118,6 +125,7 @@ func _process(_d: float) -> void:
 	if phase >= 3:
 		Game.load_game()
 		print("save/load ok; day=", Game.day, " fixtures=", Game.fixtures.size(), " bills=", Game.bills.size())
+		assert(keys_clicked, "no card checkout happened, keypad clicks untested")
 		print("SMOKE OK")
 		get_tree().quit()
 	if frames > 60000:

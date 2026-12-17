@@ -234,13 +234,13 @@ func _build_help() -> Control:
 
 [b]1. Order stock[/b] at the [color=#9fe]computer in the back room[/color]. A delivery truck drops boxes in the back room soon after.
 [b]2. Stock shelves:[/b] pick up a product box and press E on a shelf slot to put items out. Customers buy what's on the shelves. F takes one back.
-[b]3. Live fish:[/b] carry a fish box to a tank and press E to release one fish (F releases all). Saltwater fish need a reef tank.
+[b]3. Live fish:[/b] carry a fish box to a tank and press E to release one fish (F releases all). Saltwater fish need a saltwater tank, sharks need the 300 gal Shark Tank. Corals need a reef light or they bleach.
 [b]4. Decorate:[/b] carry plants or decorations to a tank and press E. Fish hide inside skulls, castles, caves and logs, and peck and play with live plants.
 [b]5. Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank (E while carrying the box).
 [b]6. Tank care:[/b] look at a tank and press E. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!
 [b]7. Open the store:[/b] flip the sign by the front door. Check customers out at the register (scan items, then charge the card or count out the change).
 [b]8. Night:[/b] the store closes at 8 PM. You get a report of earnings. Bills (electricity, water, rent) arrive every 3 days. Pay them on the computer or face late fees, power cuts and lock-outs!
-[b]9. Grow:[/b] buy more tanks and shelves (Furniture tab), then place them on the green markers. Buy upgrades, licenses, store expansions and hire staff once you've earned enough.
+[b]9. Grow:[/b] buy more tanks and shelves (Furniture tab), then place them on the green markers. Buy upgrades, licenses, store expansions, and hire staff any time from the Staff tab.
 
 Unused stock can be put in the [b]storage rack[/b] (back room). Stockers refill labelled shelf slots from storage, and aquarists use medicine from storage.
 
@@ -289,6 +289,9 @@ func show_main_menu() -> void:
 	var nb := _btn("New Game", func(): _start(false))
 	nb.custom_minimum_size.y = 50
 	v.add_child(nb)
+	var ib := _btn("Load Save File...", import_save_file)
+	ib.custom_minimum_size.y = 40
+	v.add_child(ib)
 	if not OS.has_feature("web"):
 		var qb := _btn("Quit", func(): get_tree().quit())
 		qb.custom_minimum_size.y = 50
@@ -380,7 +383,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ================================================================= pause
 func _open_pause() -> void:
-	var r := _make_panel("Paused", Vector2(460, 520))
+	var r := _make_panel("Paused", Vector2(480, 580))
 	var v: VBoxContainer = r[1]
 	v.add_child(_btn("Resume", close_panel))
 	for row in [["Music", Sfx.music_volume, true], ["Sound effects", Sfx.sfx_volume, false]]:
@@ -416,6 +419,7 @@ func _open_pause() -> void:
 	ml.custom_minimum_size.x = 150
 	v.add_child(_hbox([ml, ms, ms_val]))
 	v.add_child(_btn("Save Game", func(): main.save_now()))
+	v.add_child(_hbox([_btn("Download Save File", export_save_file), _btn("Load Save File...", import_save_file)]))
 	v.add_child(_btn("Help", func():
 		close_panel()
 		help_panel.visible = true))
@@ -697,7 +701,7 @@ func _tab_expansion(tab: Control) -> void:
 		Color(0.75, 0.85, 0.95)))
 
 func _tab_staff(tab: Control) -> void:
-	tab.add_child(_lbl("Lifetime earnings: %s. Staff are paid daily at closing." % Mk.money(Game.xp), 17))
+	tab.add_child(_lbl("Staff are paid their daily wage at closing.", 17))
 	for id in Data.STAFF:
 		var s: Dictionary = Data.STAFF[id]
 		var locked: bool = Game.xp < s.unlock
@@ -1251,10 +1255,25 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 	s += "[b]Avg hunger[/b]     %s\n" % _bar(t.avg_hunger(), false)
 	s += "Stocking: %.1f / %d   Water: %s\n" % [t.bioload(), t.spec.cap, "Saltwater" if t.is_salt() else "Freshwater"]
 	s += "Filter tier %d  |  Light: %s  |  Heater: %s  |  Air pump: %s  |  CO2: %s\n" % [td.filter,
-		Data.LIGHT_TIERS[int(td.light)].name, "yes" if td.heater else "NO", "yes" if td.air else "no", "yes" if td.co2 else "no"]
+		Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)].name, "yes" if td.heater else "NO", "yes" if td.air else "no", "yes" if td.co2 else "no"]
 	s += "Substrate: %s%s%s\n\n" % [Data.item_name(td.substrate),
 		"   [color=#7cf]Medicated (%dh left)[/color]" % int(td.medicated) if td.medicated > 0 else "",
 		"   [color=#7f7]Fertilized[/color]" if td.fert > 0 else ""]
+	if t.is_salt():
+		s = s.trim_suffix("\n")
+		s += "Protein skimmer: %s  |  Wavemaker: %s  |  Reef light: %s\n" % ["yes" if td.get("skimmer", false) else "no",
+			"yes" if td.get("wave", false) else "no",
+			"[color=#7f7]yes[/color]" if int(td.light) in Data.REEF_LIGHTS else "[color=#f77]NO - corals will bleach[/color]"]
+		if t.coral_count() > 0:
+			var worst := 0.0
+			for p in td.plants:
+				if Data.PLANTS[p.id].kind == "coral":
+					worst = maxf(worst, float(p.get("bleach", 0.0)))
+			s += "Corals: %d  |  Health: %s%s%s\n" % [t.coral_count(),
+				"[color=#7f7]colorful[/color]" if worst < 25.0 else ("[color=#fd7]fading[/color]" if worst < 60.0 else "[color=#f77]BLEACHING[/color]"),
+				"   [color=#7cf]Supplemented[/color]" if td.get("supp", 0.0) > 0.0 else "",
+				"   [color=#fc7]Coral-fed[/color]" if td.get("coral_fed", 0.0) > 0.0 else ""]
+		s += "\n"
 	s += "[b][color=#7fd8ff]Fish[/color][/b]\n"
 	var groups := {}
 	for f in td.fish:
@@ -1421,3 +1440,95 @@ func open_report() -> void:
 	b.custom_minimum_size.y = 46
 	v.add_child(b)
 	_open(r[0])
+
+# ================================================================= save files you keep yourself
+var _js_import_cb   # keeps the browser callback alive while the file picker is open
+
+## Saves the game, then downloads it (browser) or asks where to put it (desktop).
+func export_save_file() -> void:
+	if main != null and game_ui.visible:
+		main.save_now()
+	var text := SaveFile.export_text()
+	if text == "":
+		Game.emit_signal("notify", "There's no save to export yet.", Color(1, 0.6, 0.4))
+		return
+	var fname := SaveFile.file_name()
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(text.to_utf8_buffer(), fname, "application/json")
+		Game.emit_signal("notify", "Save file downloaded: %s" % fname, Color(0.6, 1, 0.7))
+		return
+	var fd := _file_dialog(FileDialog.FILE_MODE_SAVE_FILE)
+	fd.current_file = fname
+	fd.file_selected.connect(func(path: String):
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			Game.emit_signal("notify", "Couldn't write that file.", Color(1, 0.5, 0.4))
+		else:
+			f.store_string(text)
+			f.close()
+			Game.emit_signal("notify", "Save file written: %s" % path.get_file(), Color(0.6, 1, 0.7))
+		fd.queue_free())
+	fd.popup_centered_ratio(0.6)
+
+## Picks a save file and installs it, then restarts at the main menu so you can press Continue.
+func import_save_file() -> void:
+	if OS.has_feature("web"):
+		_js_import_cb = JavaScriptBridge.create_callback(func(args):
+			_finish_import(String(args[0])))
+		JavaScriptBridge.get_interface("window").godotSaveImport = _js_import_cb
+		JavaScriptBridge.eval("""(function () {
+			var i = document.createElement('input');
+			i.type = 'file';
+			i.accept = '.json,application/json';
+			i.onchange = function () {
+				var f = i.files[0];
+				if (!f) return;
+				var r = new FileReader();
+				r.onload = function () { window.godotSaveImport(r.result); };
+				r.readAsText(f);
+			};
+			i.click();
+		})();""", true)
+		return
+	var fd := _file_dialog(FileDialog.FILE_MODE_OPEN_FILE)
+	fd.file_selected.connect(func(path: String):
+		fd.queue_free()
+		_finish_import(FileAccess.get_file_as_string(path)))
+	fd.popup_centered_ratio(0.6)
+
+func _finish_import(text: String) -> void:
+	var err := SaveFile.import_text(text)
+	if err != "":
+		Game.emit_signal("notify", err, Color(1, 0.5, 0.4))
+		_toast_text(err)
+		return
+	get_tree().paused = false
+	Game.load_game()
+	Game.emit_signal("notify", "Save loaded!", Color(0.6, 1, 0.7))
+	get_tree().reload_current_scene()   # back to the main menu with the loaded save ready to Continue
+
+func _file_dialog(mode: int) -> FileDialog:
+	var fd := FileDialog.new()
+	fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.file_mode = mode
+	fd.filters = PackedStringArray(["*.json ; Aquarium Shop save"])
+	fd.use_native_dialog = true
+	fd.process_mode = Node.PROCESS_MODE_ALWAYS
+	fd.canceled.connect(fd.queue_free)
+	add_child(fd)
+	return fd
+
+## A short message that also shows on the main menu (where the HUD notifications are hidden).
+func _toast_text(text: String) -> void:
+	var l := _lbl(text, 20, Color(1, 0.7, 0.5))
+	l.anchor_left = 0.5
+	l.anchor_right = 0.5
+	l.offset_left = -400
+	l.offset_right = 400
+	l.offset_top = 40
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(l)
+	var tw := l.create_tween()
+	tw.tween_interval(3.5)
+	tw.tween_callback(l.queue_free)
+

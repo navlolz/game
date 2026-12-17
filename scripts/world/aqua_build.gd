@@ -130,8 +130,10 @@ static func decor(id: String, water_h: float) -> Node3D:
 	return root
 
 ## Builds a live plant. Its height is in meta "h", its material in meta "mat".
-static func plant(id: String, growth: float) -> Node3D:
+static func plant(id: String, growth: float, bleach := 0.0) -> Node3D:
 	var p: Dictionary = Data.PLANTS[id]
+	if p.kind == "coral":
+		return _coral(id, growth, bleach)
 	var h: float = p.height * (0.45 + 0.55 * clampf(growth, 0.0, 1.0))
 	var root := Node3D.new()
 	root.name = "Plant_" + id
@@ -209,6 +211,154 @@ static func plant(id: String, growth: float) -> Node3D:
 	root.set_meta("h", maxf(h, 0.04))
 	root.set_meta("mat", m)
 	return root
+
+## Corals and anemones. bleach 0..100 fades them to white and kills their glow.
+static func _coral(id: String, growth: float, bleach: float) -> Node3D:
+	var p: Dictionary = Data.PLANTS[id]
+	var g := clampf(growth, 0.0, 1.0)
+	var h: float = p.height * (0.45 + 0.55 * g)
+	var sc := 0.55 + 0.45 * g          # overall colony size
+	var b := clampf(bleach / 100.0, 0.0, 1.0)
+	var white := Color(0.95, 0.94, 0.9)
+	var base_c: Color = p.color.lerp(white, b)
+	var glow := 0.9 * (1.0 - b)
+	var root := Node3D.new()
+	root.name = "Coral_" + id
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id) + 7
+	var body := Mk.mat(base_c, 0.55, 0.0, glow * 0.35)
+	var tip := Mk.mat(base_c.lightened(0.35).lerp(white, b * 0.5), 0.35, 0.0, glow)
+	var rock := Mk.mat(Color(0.78, 0.74, 0.66).lerp(Color(0.6, 0.55, 0.5), 0.3), 0.95)
+	# every frag sits on a little rock / plug
+	Mk.sphere(root, 0.035 * sc, rock, Vector3(0, 0.008, 0), Vector3(1.3, 0.45, 1.1), 8)
+	match id:
+		"coral_zoa", "coral_gsp":
+			# carpet of small polyps
+			var n := int(10 + 16 * g)
+			var r := 0.007 if id == "coral_zoa" else 0.004
+			var ring := Mk.mat(Color(0.2, 0.9, 1.0).lerp(white, b), 0.4, 0.0, glow) if id == "coral_zoa" else tip
+			for i in range(n):
+				var a := rng.randf() * TAU
+				var d := sqrt(rng.randf()) * 0.05 * sc
+				var pos := Vector3(cos(a) * d, 0.016, sin(a) * d)
+				Mk.cyl(root, r, r * 0.8, 0.012 if id == "coral_zoa" else 0.016, body, pos, 6)
+				Mk.cyl(root, r * 1.15, r * 1.15, 0.002, ring, pos + Vector3(0, 0.007, 0), 8)
+		"coral_duncan":
+			for i in range(int(4 + 5 * g)):
+				var a := rng.randf() * TAU
+				var d := rng.randf() * 0.03 * sc
+				var ht := rng.randf_range(0.02, 0.04) * sc
+				var pos := Vector3(cos(a) * d, 0.01 + ht * 0.5, sin(a) * d)
+				Mk.cyl(root, 0.006, 0.007, ht, Color(0.5, 0.45, 0.4).lerp(white, b), pos, 6)
+				Mk.cyl(root, 0.016, 0.01, 0.008, body, pos + Vector3(0, ht * 0.5 + 0.004, 0), 10)
+				Mk.sphere(root, 0.006, tip, pos + Vector3(0, ht * 0.5 + 0.009, 0), Vector3(1, 0.6, 1), 6)
+		"coral_torch", "coral_hammer", "coral_frogspawn":
+			# long fleshy tentacles on a branching skeleton; each type has its own tip shape
+			for i in range(int(5 + 7 * g)):
+				var a := rng.randf() * TAU
+				var lean := Vector3(cos(a) * 0.35, 1.0, sin(a) * 0.35).normalized()
+				var ln := h * rng.randf_range(0.6, 1.0)
+				var top := Vector3(cos(a) * 0.015, 0.01, sin(a) * 0.015) + lean * ln
+				var stalk := Mk.cyl(root, 0.006, 0.009, ln, body, (top + Vector3(0, 0.01, 0)) * 0.5, 6)
+				var ax := Vector3.UP.cross(lean)
+				if ax.length() > 0.001:
+					stalk.rotate(ax.normalized(), Vector3.UP.angle_to(lean))
+				match id:
+					"coral_torch":
+						Mk.sphere(root, 0.008, tip, top, Vector3.ONE, 6)
+					"coral_hammer":
+						var hm := Mk.box(root, Vector3(0.03, 0.01, 0.012), tip, top)
+						hm.rotation.y = a
+					"coral_frogspawn":
+						for k in range(4):
+							var o := Vector3(rng.randf_range(-0.01, 0.01), rng.randf_range(0.0, 0.008), rng.randf_range(-0.01, 0.01))
+							Mk.sphere(root, 0.005, tip, top + o, Vector3.ONE, 5)
+		"coral_acro":
+			# branching staghorn with glowing tips
+			_branch(root, Vector3(0, 0.01, 0), Vector3.UP, h * 0.45, 0.009 * sc, 3, body, tip, rng)
+		"coral_kenya":
+			_branch(root, Vector3(0, 0.01, 0), Vector3.UP, h * 0.4, 0.008 * sc, 3, body, tip, rng)
+			for i in range(14):
+				var pos := Vector3(rng.randf_range(-0.04, 0.04) * sc, rng.randf_range(0.3, 1.0) * h, rng.randf_range(-0.04, 0.04) * sc)
+				Mk.sphere(root, 0.006, tip, pos, Vector3.ONE, 5)
+		"coral_monti":
+			# stacked plates
+			for i in range(int(2 + 3 * g)):
+				var y := 0.015 + i * 0.018
+				var r := (0.06 - i * 0.008) * sc
+				var pl := Mk.cyl(root, r, r * 0.9, 0.006, body, Vector3(rng.randf_range(-0.01, 0.01), y, rng.randf_range(-0.01, 0.01)), 14)
+				pl.rotation = Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
+				Mk.cyl(root, r * 1.02, r * 1.02, 0.002, tip, pl.position + Vector3(0, 0.003, 0), 14).rotation = pl.rotation
+		"coral_brain":
+			var dome := Mk.sphere(root, 0.05 * sc, body, Vector3(0, 0.02, 0), Vector3(1, 0.6, 1), 14)
+			dome.name = "Dome"
+			for i in range(6):   # meandering grooves
+				var gr := Mk.box(root, Vector3(0.09 * sc, 0.004, 0.004), tip, Vector3(0, 0.02 + 0.03 * sc * 0.95, -0.03 * sc + i * 0.012 * sc))
+				gr.rotation.y = sin(i * 1.7) * 0.4
+				gr.position.y = 0.02 + 0.03 * sc * sqrt(maxf(0.0, 1.0 - pow((-0.03 + i * 0.012) / 0.05, 2.0)))
+		"coral_leather":
+			# toadstool: a stalk with a wide cap covered in tiny polyps
+			Mk.cyl(root, 0.018 * sc, 0.022 * sc, h * 0.55, body, Vector3(0, h * 0.28, 0), 12)
+			Mk.sphere(root, 0.055 * sc, body, Vector3(0, h * 0.58, 0), Vector3(1, 0.28, 1), 14)
+			for i in range(18):
+				var a := rng.randf() * TAU
+				var d := sqrt(rng.randf()) * 0.05 * sc
+				Mk.cyl(root, 0.002, 0.002, 0.008, tip, Vector3(cos(a) * d, h * 0.58 + 0.014 * sc, sin(a) * d), 4)
+		"anemone_bta", "coral_rainbow_bta":
+			# soft column with swaying bubble-tipped tentacles (clownfish love these)
+			Mk.cyl(root, 0.025 * sc, 0.03 * sc, 0.02, Mk.mat(Color(0.85, 0.5, 0.4).lerp(white, b), 0.6), Vector3(0, 0.02, 0), 12)
+			var m := ShaderMaterial.new()
+			m.shader = PLANT_SHADER
+			m.set_shader_parameter("color", base_c)
+			m.set_shader_parameter("height", maxf(h, 0.02))
+			m.set_shader_parameter("sway", 0.7)
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var n := int(18 + 14 * g)
+			for i in range(n):
+				var a := i * TAU / n + rng.randf() * 0.2
+				var d := rng.randf_range(0.005, 0.03) * sc
+				var dir := Vector3(cos(a) * 0.6, 1.0, sin(a) * 0.6).normalized()
+				var ln := h * rng.randf_range(0.55, 0.9)
+				_leaf(st, Vector3(cos(a) * d, 0.028, sin(a) * d), dir, ln, 0.007, a + PI * 0.5)
+				var tc := tip
+				if id == "coral_rainbow_bta":
+					tc = Mk.mat(Color.from_hsv(fmod(float(i) / n + 0.9, 1.0), 0.6, 1.0).lerp(white, b), 0.35, 0.0, glow)
+				Mk.sphere(root, 0.006, tc, Vector3(cos(a) * d, 0.028, sin(a) * d) + dir * ln * 0.95, Vector3.ONE, 5)
+			st.generate_normals()
+			var mi := MeshInstance3D.new()
+			mi.mesh = st.commit()
+			mi.material_override = m
+			root.add_child(mi)
+			root.set_meta("anemone", true)
+		_:
+			# mushroom coral (and anything else): flat discs
+			for i in range(int(3 + 4 * g)):
+				var pos := Vector3(rng.randf_range(-0.04, 0.04) * sc, 0.012, rng.randf_range(-0.03, 0.03) * sc)
+				Mk.cyl(root, 0.022, 0.012, 0.01, body, pos, 10)
+				Mk.sphere(root, 0.004, tip, pos + Vector3(0, 0.006, 0), Vector3(1, 0.5, 1), 5)
+	root.set_meta("h", maxf(h, 0.04))
+	var mm := ShaderMaterial.new()   # nibble wiggle expects a material meta; corals just ignore it
+	mm.shader = PLANT_SHADER
+	root.set_meta("mat", mm)
+	root.set_meta("coral", true)
+	return root
+
+## Recursive branching for staghorn / kenya tree corals.
+static func _branch(root: Node3D, from: Vector3, dir: Vector3, length: float, r: float, depth: int,
+		body: Material, tip: Material, rng: RandomNumberGenerator) -> void:
+	var to := from + dir * length
+	var c := Mk.cyl(root, r * 0.75, r, length, body, (from + to) * 0.5, 6)
+	var axis := Vector3.UP.cross(dir)
+	if axis.length() > 0.001:
+		c.rotate(axis.normalized(), Vector3.UP.angle_to(dir))
+	if depth <= 0:
+		Mk.sphere(root, r * 1.1, tip, to, Vector3.ONE, 6)
+		return
+	for i in range(2 + (1 if rng.randf() < 0.4 else 0)):
+		var a := rng.randf() * TAU
+		var nd := (dir + Vector3(cos(a), 0.1, sin(a)) * 0.6).normalized()
+		_branch(root, to, nd, length * 0.72, r * 0.75, depth - 1, body, tip, rng)
 
 static func _leaf(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, width: float, twist: float) -> void:
 	var side := Vector3(cos(twist), 0, sin(twist)) * width

@@ -178,7 +178,7 @@ func _spawn_fish(f: Dictionary) -> void:
 	fish_nodes.append(n)
 
 func _spawn_plant(p: Dictionary) -> void:
-	var n := AquaBuild.plant(p.id, float(p.growth))
+	var n := AquaBuild.plant(p.id, float(p.growth), float(p.get("bleach", 0.0)))
 	n.position = Vector3(p.x, floor_y(), p.z)
 	n.rotation.y = hash(p.id) % 6
 	water_root.add_child(n)
@@ -231,6 +231,25 @@ func dead_count() -> int:
 			n += 1
 	return n
 
+## A random anemone in this tank (for clownfish to host in), or null.
+func get_anemone():
+	var out := []
+	for n in plant_nodes:
+		if is_instance_valid(n) and n.get_meta("anemone", false):
+			out.append(n)
+	return null if out.is_empty() else out.pick_random()
+
+func coral_count() -> int:
+	var n := 0
+	for p in td.plants:
+		if Data.PLANTS[p.id].kind == "coral":
+			n += 1
+	return n
+
+## True when the light can keep corals alive (a reef light that has power).
+func reef_lit() -> bool:
+	return int(td.light) in Data.REEF_LIGHTS and not Game.power_out
+
 func sick_count() -> int:
 	var n := 0
 	for f in td.fish:
@@ -273,6 +292,8 @@ func fry_counts() -> Dictionary:
 func can_add_fish(sp: String) -> String:
 	if Data.FISH[sp].water != spec.water:
 		return "%s needs a %s tank!" % [Data.FISH[sp].name, "saltwater" if Data.FISH[sp].water == "salt" else "freshwater"]
+	if Data.FISH[sp].get("shark", false) and not spec.get("shark", false):
+		return "Sharks need the big 300 Gallon Shark Tank!"
 	if bioload() + Data.FISH[sp].size > spec.cap * 1.5:
 		return "This tank is way too crowded!"
 	return ""
@@ -339,6 +360,9 @@ func add_plant(id: String) -> bool:
 	_spawn_plant(p)
 	refresh_visuals()
 	Game.track("plants_planted")
+	if Data.PLANTS[id].kind == "coral" and not (int(td.light) in Data.REEF_LIGHTS):
+		Game.emit_signal("notify", "Corals need a reef light (Reef LED, Actinic or Pro Reef) or they'll bleach!",
+			Color(1, 0.75, 0.4))
 	_sfx("splash", -14.0)
 	return true
 
@@ -380,24 +404,35 @@ func _to_backstock(pid: String) -> void:
 	Game.backstock[pid] = Game.backstock.get(pid, 0) + 1
 
 # ------------------------------------------------------------------ care actions
-func feed() -> void:
+func feed(pid := "") -> void:
 	# part of the meal counts straight away (so feeding also works when nobody watches),
 	# the rest comes from the flakes each fish actually catches
+	var chunky := pid == "shark_food"
+	var sharks_snub := false
 	for f in td.fish:
 		if not f.dead:
-			f.hunger = maxf(0.0, f.hunger - 40.0)
+			if Data.FISH[f.sp].get("shark", false) and pid != "" and not chunky:
+				f.hunger = maxf(0.0, f.hunger - 12.0)   # flakes barely count for a shark
+				sharks_snub = true
+			else:
+				f.hunger = maxf(0.0, f.hunger - (60.0 if chunky else 40.0))
+	if sharks_snub:
+		Game.emit_signal("notify", "Sharks barely notice flakes - feed them Shark Food.", Color(1, 0.8, 0.4))
 	td.fed += 1.0
 	_sfx("feed", -6.0)
 	var cx := randf_range(-W * 0.2, W * 0.2)
 	var cz := randf_range(-D * 0.15, D * 0.15)
 	for i in range(clampi(living_fish().size() * 4, 8, 40)):
-		var b := Mk.box(water_root, Vector3(0.009, 0.002, 0.009), Color(0.9, 0.55, 0.2).lerp(Color(0.95, 0.8, 0.3), randf() * 0.5),
+		var bs := Vector3(0.02, 0.008, 0.016) if chunky else Vector3(0.009, 0.002, 0.009)
+		var bc := Color(0.85, 0.6, 0.6).lerp(Color(0.95, 0.85, 0.8), randf() * 0.5) if chunky else \
+			Color(0.9, 0.55, 0.2).lerp(Color(0.95, 0.8, 0.3), randf() * 0.5)
+		var b := Mk.box(water_root, bs, bc,
 			Vector3(clampf(cx + randf_range(-0.08, 0.08), -W * 0.45, W * 0.45), water_h - 0.004,
 				clampf(cz + randf_range(-0.06, 0.06), -D * 0.4, D * 0.4)))
 		b.rotation = Vector3(randf() * 0.6, randf() * TAU, randf() * 0.6)
 		b.set_meta("life", randf_range(55.0, 70.0))
 		b.set_meta("float", randf_range(0.3, 3.5))     # flakes sit on the surface a moment before sinking
-		b.set_meta("sink", randf_range(0.012, 0.024))   # metres per second: a slow, fluttering fall
+		b.set_meta("sink", randf_range(0.04, 0.06) if chunky else randf_range(0.012, 0.024))   # m/s: flakes flutter, chunks drop
 		b.set_meta("landed", false)
 		food_bits.append(b)
 	for fn in fish_nodes:
@@ -461,7 +496,7 @@ func install(pid: String) -> String:
 		"substrate":
 			if td.substrate == pid:
 				return "That substrate is already in the tank."
-			if (pid == "aragonite") != is_salt():
+			if bool(Data.PRODUCTS[pid].get("salt", false)) != is_salt():
 				return "That substrate isn't right for this water type."
 			td.substrate = pid
 		"medicine":
@@ -474,6 +509,26 @@ func install(pid: String) -> String:
 			td.dirt = maxf(0.0, td.dirt - 8.0)
 		"fertilizer":
 			td.fert = 48.0
+		"skimmer":
+			if not is_salt():
+				return "Protein skimmers are for saltwater tanks."
+			if td.get("skimmer", false):
+				return "This tank already has a protein skimmer."
+			td.skimmer = true
+		"wave":
+			if not is_salt():
+				return "Wavemakers are for saltwater tanks."
+			if td.get("wave", false):
+				return "This tank already has a wavemaker."
+			td.wave = true
+		"coral_food":
+			if coral_count() == 0:
+				return "There are no corals in this tank to feed."
+			td.coral_fed = 48.0
+		"supplement":
+			if not is_salt():
+				return "Reef supplements are for saltwater tanks."
+			td.supp = 72.0
 		_:
 			return "Can't install that."
 	refresh_visuals()
@@ -493,10 +548,12 @@ func sim(hours: float, night := false) -> void:
 	if Game.power_out:
 		filt_mult *= 2.0
 	var dirt_rate := (0.6 + 4.0 * bio + 3.0 * dead_count()) * filt_mult
+	if td.get("skimmer", false) and not Game.power_out:
+		dirt_rate *= 0.6
 	if night:
 		dirt_rate *= 0.6
 	td.dirt = clampf(td.dirt + dirt_rate * hours, 0.0, 100.0)
-	var light_g: float = Data.LIGHT_TIERS[clampi(int(td.light), 0, 4)].growth
+	var light_g: float = Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)].growth
 	if night or Game.power_out:
 		light_g = 0.15
 	var eaters := 0.0
@@ -552,17 +609,45 @@ func sim(hours: float, night := false) -> void:
 		td.fert = maxf(0.0, td.fert - hours)
 	var grow := 0.02 * light_g * (1.5 if td.fert > 0.0 else 1.0) * (1.5 if td.co2 else 1.0) * \
 		(1.3 if td.substrate == "aqua_soil" else 1.0)
+	# corals: need a reef light, like steady flow, and grow faster with supplements and coral food
+	var lit := reef_lit() or night   # corals rest at night; that's not a lack of light
+	var coral_grow := 0.006 * (1.6 if td.get("supp", 0.0) > 0.0 else 1.0) * \
+		(1.5 if td.get("coral_fed", 0.0) > 0.0 else 1.0) * (1.25 if td.get("wave", false) else 1.0)
+	if q < 60.0:
+		coral_grow *= 0.3
 	var regrow := false
+	var lost_corals := []
 	for p in td.plants:
 		var before := int(float(p.growth) * 5.0)
-		p.growth = minf(1.0, float(p.growth) + grow * hours)
+		if Data.PLANTS[p.id].kind == "coral":
+			var bl := float(p.get("bleach", 0.0))
+			var bad := not lit or q < 40.0
+			bl = clampf(bl + (6.0 if bad else -3.0) * hours, 0.0, 100.0)
+			if int(bl / 25.0) != int(float(p.get("bleach", 0.0)) / 25.0):
+				regrow = true
+			p.bleach = bl
+			if bl >= 100.0:
+				lost_corals.append(p)
+			if not bad and not night:
+				p.growth = minf(1.0, float(p.growth) + coral_grow * hours)
+		else:
+			p.growth = minf(1.0, float(p.growth) + grow * hours)
 		if int(float(p.growth) * 5.0) != before:
 			regrow = true
+	for p in lost_corals:
+		td.plants.erase(p)
+		regrow = true
+		Game.emit_signal("notify", "A %s bleached completely and died. Corals need a reef light and clean water." %
+			Data.PLANTS[p.id].name, Color(1, 0.4, 0.4))
+	if td.get("supp", 0.0) > 0.0:
+		td.supp = maxf(0.0, float(td.supp) - hours)
+	if td.get("coral_fed", 0.0) > 0.0:
+		td.coral_fed = maxf(0.0, float(td.coral_fed) - hours)
 	for f in died:
 		Game.today.fish_died += 1
 		Game.emit_signal("notify", "A %s died in a tank! Clean up and check the water." % Data.FISH[f.sp].name,
 			Color(1, 0.35, 0.35))
-	if regrow and not night:
+	if regrow and (not night or not lost_corals.is_empty()):
 		for n in plant_nodes:
 			n.queue_free()
 		plant_nodes.clear()
@@ -581,6 +666,10 @@ func needs() -> Array:
 		out.append("ALGAE")
 	if avg_hunger() > 60.0:
 		out.append("HUNGRY")
+	for p in td.plants:
+		if float(p.get("bleach", 0.0)) > 50.0:
+			out.append("BLEACHING")
+			break
 	return out
 
 func refresh_visuals() -> void:
@@ -594,7 +683,7 @@ func refresh_visuals() -> void:
 	glass_mat.albedo_color = Color(0.75, 0.9, 0.95, 0.10).lerp(Color(0.2, 0.55, 0.12, 0.85), alg * 0.9)
 	substrate.material_override = Mk.mat(Data.SUBSTRATE_COLORS.get(td.substrate, Color(0.6, 0.5, 0.4)).lerp(
 		Color(0.25, 0.3, 0.1), dirt * 0.5), 0.95)
-	var lt: Dictionary = Data.LIGHT_TIERS[clampi(int(td.light), 0, 4)]
+	var lt: Dictionary = Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)]
 	var on: bool = not Game.power_out and main != null and main.lights_on and int(td.light) > 0
 	light.visible = on
 	light.light_color = lt.color
@@ -622,6 +711,24 @@ func refresh_equipment() -> void:
 		AquaBuild.bubbles(equip_root, water_root.position + Vector3(-W * 0.3, floor_y() + 0.01, -D * 0.3), water_h - 0.06, 24, 0.012)
 	if td.co2:
 		Mk.cyl(equip_root, 0.04, 0.04, 0.35, Color(0.15, 0.15, 0.15), Vector3(W * 0.5 - 0.05, 0.2, D * 0.5 + 0.1), 10)
+	if td.get("skimmer", false):
+		# protein skimmer hanging on the back glass: a tall body with a foam-filled collection cup
+		var sx := -W * 0.5 + 0.12
+		var sz := -D * 0.5 - 0.06
+		Mk.cyl(equip_root, 0.045, 0.045, H * 0.75, Color(0.1, 0.12, 0.15), Vector3(sx, STAND_H + H * 0.45, sz), 12)
+		Mk.cyl(equip_root, 0.05, 0.05, 0.08, Mk.clear_mat(Color(0.9, 0.95, 1.0, 0.35)), Vector3(sx, STAND_H + H * 0.88, sz), 12)
+		Mk.cyl(equip_root, 0.045, 0.045, 0.05, Color(0.55, 0.48, 0.25), Vector3(sx, STAND_H + H * 0.86, sz), 12)
+		Mk.box(equip_root, Vector3(0.03, 0.06, 0.08), Color(0.1, 0.12, 0.15), Vector3(sx, STAND_H + H - 0.02, sz + 0.05))
+		if _powered:
+			AquaBuild.bubbles(equip_root, Vector3(sx, STAND_H + H * 0.15, sz), H * 0.65, 30, 0.02)
+	if td.get("wave", false):
+		# wavemaker powerhead stuck to the side glass, pushing a strong sideways current
+		var wx := W * 0.5 - 0.035
+		var wy := water_root.position.y + water_h * 0.65
+		var wz := -D * 0.25
+		var wm := Mk.cyl(equip_root, 0.03, 0.03, 0.05, Color(0.12, 0.12, 0.14), Vector3(wx, wy, wz), 12)
+		wm.rotation.z = PI * 0.5
+		Mk.cyl(equip_root, 0.034, 0.03, 0.015, Color(0.2, 0.22, 0.25), Vector3(wx - 0.03, wy, wz), 12).rotation.z = PI * 0.5
 	var src := Vector2(0.5, 0.1)
 	var strength := 0.0
 	flow_power = 0.0
@@ -639,6 +746,12 @@ func refresh_equipment() -> void:
 	if not _powered:
 		strength = 0.0
 		flow_power = 0.0
+	if td.get("wave", false) and _powered:
+		# the wavemaker dominates the current: a strong sweep along the tank
+		var wp := Vector3(W * 0.5 - 0.06, water_root.position.y + water_h * 0.65, -D * 0.25)
+		_flow_specks(wp, Vector3(-1, 0, 0.15), 0.12, 24, Vector3(0.01, 0.02, 0.02))
+		_set_flow(wp, Vector3(-1, 0, 0.15), maxf(flow_power, 0.11), 0.0)
+		strength = maxf(strength, 0.8)
 	# bubbling / trickling sound near the tank while the filter or air pump runs
 	if _powered and (int(td.filter) > 0 or td.air):
 		var bp := Sfx.bubble_player(strength if strength > 0.0 else 0.4)
@@ -1179,5 +1292,5 @@ func interact(player, action: String, _hit := Vector3.ZERO) -> void:
 			Game.emit_signal("notify", "Used %s on the tank." % p.name, Color(0.6, 1, 0.7))
 			box.consume(1)
 	elif p.cat == "Food":
-		feed()
+		feed(c.id)
 		Game.emit_signal("notify", "Fed the fish.", Color(0.6, 1, 0.7))

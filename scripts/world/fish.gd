@@ -73,6 +73,7 @@ func _build() -> void:
 		"pleco": Vector2(0.24, 0.36), "angel": Vector2(0.72, 0.12), "disc": Vector2(0.95, 0.16),
 		"gourami": Vector2(0.52, 0.18), "loach": Vector2(0.3, 0.2), "eel": Vector2(0.15, 0.12),
 		"fancy": Vector2(0.72, 0.55), "oscar": Vector2(0.55, 0.26), "tang": Vector2(0.8, 0.13),
+		"shark": Vector2(0.16, 0.19),
 	}
 	var dm: Vector2 = dims.get(sp.shape, Vector2(0.35, 0.2))
 	var h := dm.x * L
@@ -83,6 +84,9 @@ func _build() -> void:
 	var er := maxf(L * 0.055, 0.0035)
 	for s in [-1, 1]:
 		Mk.sphere(body_root, er, Color(0.02, 0.02, 0.02), Vector3(s * w * 0.42, h * 0.12, -L * 0.33), Vector3.ONE, 6)
+	if sp.shape == "shark":
+		_build_shark(h, w, fin_col)
+		return
 	# tail
 	tail_pivot = Node3D.new()
 	tail_pivot.position = Vector3(0, 0, L * 0.45)
@@ -133,6 +137,43 @@ func _build() -> void:
 	for s in [-1, 1]:
 		Mk.fan(body_root, [Vector3(s * w * 0.45, -h * 0.1, -L * 0.15), Vector3(s * w * 0.9, -h * 0.25, -L * 0.02),
 			Vector3(s * w * 0.6, -h * 0.3, L * 0.05)], fin_col)
+
+## Shark: pointed snout, gill slits, tall first dorsal, small second dorsal, wide flat pectorals
+## and a tail with a long upper lobe. Blacktips get black fin tips.
+func _build_shark(h: float, w: float, fin_col: Color) -> void:
+	fin_col.a = 1.0
+	var fc: Color = sp.c1.darkened(0.1)
+	var tipc: Color = sp.c3 if data.sp == "blacktip_shark" else fc
+	# tapered tail stock and snout
+	Mk.sphere(body_root, 0.5, body_mat, Vector3(0, h * 0.02, L * 0.42), Vector3(w * 0.5, h * 0.5, L * 0.45), 10)
+	Mk.sphere(body_root, 0.5, body_mat, Vector3(0, -h * 0.05, -L * 0.42), Vector3(w * 0.7, h * 0.55, L * 0.25), 10)
+	for k in range(3):   # gill slits
+		for s in [-1, 1]:
+			Mk.box(body_root, Vector3(0.001, h * 0.4, L * 0.006), Color(0.15, 0.15, 0.15), Vector3(s * w * 0.49, 0, -L * 0.2 + k * L * 0.03))
+	# first dorsal (tall, swept back) + second dorsal
+	Mk.fan(body_root, [Vector3(0, h * 0.45, -L * 0.12), Vector3(0, h * 1.25, L * 0.08), Vector3(0, h * 0.45, L * 0.1)], fc)
+	if tipc != fc:
+		Mk.fan(body_root, [Vector3(0, h * 1.0, L * 0.0), Vector3(0, h * 1.25, L * 0.08), Vector3(0, h * 0.98, L * 0.06)], tipc)
+	Mk.fan(body_root, [Vector3(0, h * 0.3, L * 0.3), Vector3(0, h * 0.6, L * 0.4), Vector3(0, h * 0.25, L * 0.42)], fc)
+	# wide pectoral fins held out flat like wings
+	for s in [-1, 1]:
+		Mk.fan(body_root, [Vector3(s * w * 0.4, -h * 0.3, -L * 0.22), Vector3(s * w * 2.4, -h * 0.75, L * 0.0),
+			Vector3(s * w * 0.45, -h * 0.35, -L * 0.04)], fc)
+		if tipc != fc:
+			Mk.fan(body_root, [Vector3(s * w * 2.0, -h * 0.68, -L * 0.03), Vector3(s * w * 2.4, -h * 0.75, L * 0.0),
+				Vector3(s * w * 2.0, -h * 0.7, L * 0.0)], tipc)
+		# pelvic fins
+		Mk.fan(body_root, [Vector3(s * w * 0.3, -h * 0.4, L * 0.18), Vector3(s * w * 0.9, -h * 0.6, L * 0.28),
+			Vector3(s * w * 0.3, -h * 0.35, L * 0.28)], fc)
+	# heterocercal tail: long upper lobe
+	tail_pivot = Node3D.new()
+	tail_pivot.position = Vector3(0, h * 0.05, L * 0.62)
+	body_root.add_child(tail_pivot)
+	var ts := L * 0.35
+	Mk.fan(tail_pivot, [Vector3.ZERO, Vector3(0, ts * 0.75, ts * 0.95), Vector3(0, ts * 0.6, ts * 1.05),
+		Vector3(0, ts * 0.05, ts * 0.35), Vector3(0, -ts * 0.4, ts * 0.45), Vector3(0, -ts * 0.1, ts * 0.05)], fc)
+	if tipc != fc:
+		Mk.fan(tail_pivot, [Vector3(0, ts * 0.6, ts * 0.85), Vector3(0, ts * 0.75, ts * 0.95), Vector3(0, ts * 0.6, ts * 1.05)], tipc)
 
 func _build_shrimp() -> void:
 	for i in range(5):
@@ -194,6 +235,15 @@ func _pick_action() -> void:
 		state = "wander"
 		target = tank.random_point("bottom", L)
 		return
+	# clownfish host in an anemone: they spend most of their time nestled in its tentacles
+	if data.sp in ["clownfish", "black_clown"] and randf() < 0.75:
+		var an = tank.get_anemone()
+		if an != null:
+			focus = an
+			state = "host"
+			target = an.position + Vector3(0, an.get_meta("h", 0.1) * 0.6, 0)
+			timer = randf_range(6.0, 12.0)
+			return
 	var r := randf()
 	var shy: float = sp.shy
 	var play: float = sp.playful
@@ -352,6 +402,21 @@ func _process(delta: float) -> void:
 				_do_peck(delta)
 				spd = _peck_speed
 				direct = peck_phase != "line"   # line up smoothly, then precise dart-bite-back moves
+		"host":
+			if focus == null or not is_instance_valid(focus):
+				_pick_action()
+			else:
+				# snuggle and wriggle through the tentacles, never straying far
+				var c: Vector3 = focus.position
+				var hh: float = focus.get_meta("h", 0.1)
+				var ang := t * 2.3 + phase
+				var rad := 0.025 + 0.015 * sin(t * 0.9 + phase)
+				target = tank.clamp_point(Vector3(c.x + cos(ang) * rad, c.y + hh * (0.45 + 0.25 * sin(t * 1.3 + phase)),
+					c.z + sin(ang) * rad), L)
+				if fmod(t, 1.1) < 0.03:
+					tank.wiggle_plant(focus)
+				if timer <= 0.0:
+					_pick_action()
 		"play":
 			if focus == null or not is_instance_valid(focus):
 				_pick_action()

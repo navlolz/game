@@ -479,6 +479,12 @@ const CARD_IN := Vector3(-0.072, 0.016, 0.0)     # pushed in: about a third stil
 ## The card flies over to the terminal, lines up chip-first and slides into the slot.
 func _insert_card() -> void:
 	card_node.reparent(term_node, true)
+	# the card's own click zone would now sit over the keypad and swallow clicks on the number keys
+	for a in card_node.find_children("*", "Area3D", false, false):
+		a.collision_layer = 0
+		a.set_meta("base_scale", Vector3.ONE)
+	if hover_area != null and is_instance_valid(hover_area) and hover_area.get_parent() == card_node:
+		hover_area = null
 	var tw := card_node.create_tween()
 	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(card_node, "position", CARD_OUT, 0.3)

@@ -10,17 +10,19 @@ var LICENSES := {
 		"desc": "Canister filters, full-spectrum LEDs, big aquarium kits, 75 gal display tanks."},
 	"lic_cichlid": {"name": "Cichlid License", "cost": 900, "level": 3,
 		"desc": "Oscars, Jack Dempseys, Rams, Kribensis, Yellow Labs and cichlid food."},
-	"lic_reef": {"name": "Saltwater Reef License", "cost": 2500, "level": 5,
-		"desc": "Reef display tanks, saltwater fish, reef LEDs and salt mix."},
+	"lic_reef": {"name": "Saltwater Reef License", "cost": 1500, "level": 3,
+		"desc": "Saltwater and reef tanks, marine fish and invertebrates, corals, reef lights, skimmers, wavemakers and salt mix."},
 	"lic_exotic": {"name": "Exotic Fish License", "cost": 5000, "level": 7,
 		"desc": "Discus, Silver Arowana, Mandarin Dragonets and 125 gal display tanks."},
+	"lic_shark": {"name": "Shark Permit", "cost": 4000, "level": 6,
+		"desc": "The giant 300 gallon Shark Tank, bamboo, epaulette, coral cat and blacktip reef sharks, plus shark food."},
 }
 
 # ---------------------------------------------------------------- products
 # id: name, category, wholesale cost per unit, market price, units per box, size (s/m/l/xl), shape, color, extra
 var PRODUCTS := {}
 var CATEGORIES := ["Food", "Filters", "Heaters", "Lighting", "Substrate", "Care", "Accessories",
-	"Aquariums", "Decor", "Plants"]
+	"Aquariums", "Decor", "Plants", "Reef"]
 
 # ---------------------------------------------------------------- fish
 var FISH := {}
@@ -41,8 +43,16 @@ var FIXTURES := {
 		"cap": 34, "water": "fresh", "lic": "lic_equipment"},
 	"tank_125": {"name": "125 Gallon Display Tank", "kind": "tank", "cost": 950, "w": 2.1, "d": 0.56, "h": 0.62,
 		"cap": 56, "water": "fresh", "lic": "lic_exotic"},
+	"nano_reef_20": {"name": "20 Gallon Nano Reef", "kind": "tank", "cost": 380, "w": 0.8, "d": 0.4, "h": 0.45,
+		"cap": 8, "water": "salt", "lic": "lic_reef"},
+	"salt_40": {"name": "40 Gallon Saltwater Tank", "kind": "tank", "cost": 650, "w": 1.2, "d": 0.45, "h": 0.5,
+		"cap": 16, "water": "salt", "lic": "lic_reef"},
 	"reef_90": {"name": "90 Gallon Reef Tank", "kind": "tank", "cost": 1400, "w": 1.7, "d": 0.56, "h": 0.6,
 		"cap": 30, "water": "salt", "lic": "lic_reef"},
+	"shark_300": {"name": "300 Gallon Shark Tank", "kind": "tank", "cost": 4800, "w": 2.8, "d": 0.75, "h": 0.95,
+		"cap": 90, "water": "salt", "lic": "lic_shark", "shark": true},
+	"reef_150": {"name": "150 Gallon Reef Display", "kind": "tank", "cost": 2600, "w": 2.1, "d": 0.62, "h": 0.66,
+		"cap": 52, "water": "salt", "lic": "lic_reef"},
 	"shelf_small": {"name": "Small Shelf (6 slots)", "kind": "shelf", "cost": 150, "w": 1.3, "levels": 3, "cols": 2, "lic": ""},
 	"shelf_large": {"name": "Large Shelf (12 slots)", "kind": "shelf", "cost": 340, "w": 2.1, "levels": 4, "cols": 3, "lic": ""},
 }
@@ -76,11 +86,11 @@ var EXPANSIONS := [
 ]
 
 var STAFF := {
-	"cashier": {"name": "Cashier", "wage": 60, "unlock": 1500, "max": 1,
+	"cashier": {"name": "Cashier", "wage": 60, "unlock": 0, "max": 1,
 		"desc": "Runs the register and checks out customers for you."},
-	"aquarist": {"name": "Aquarist", "wage": 85, "unlock": 3000, "max": 2,
+	"aquarist": {"name": "Aquarist", "wage": 85, "unlock": 0, "max": 2,
 		"desc": "Feeds fish, scrubs algae, changes water, removes dead fish and gives medicine (uses Fish Medicine from storage)."},
-	"stocker": {"name": "Stocker", "wage": 70, "unlock": 2500, "max": 2,
+	"stocker": {"name": "Stocker", "wage": 70, "unlock": 0, "max": 2,
 		"desc": "Restocks labelled shelf slots from the storage rack."},
 }
 
@@ -90,7 +100,7 @@ var STAFF_NAMES := ["Maya", "Leo", "Priya", "Sam", "Ines", "Kai", "Noah", "Zoe",
 var SUBSTRATE_COLORS := {
 	"gravel_natural": Color("a88b62"), "gravel_black": Color("222222"), "gravel_white": Color("ece6d6"),
 	"gravel_pink": Color("e98bb5"), "gravel_blue": Color("3f74d8"), "aqua_soil": Color("3b2a1d"),
-	"aragonite": Color("f3ecdf"),
+	"aragonite": Color("f3ecdf"), "live_sand": Color("e6dcc4"), "crushed_coral": Color("efe2d0"),
 }
 
 var LIGHT_TIERS := [
@@ -99,7 +109,11 @@ var LIGHT_TIERS := [
 	{"name": "Full Spectrum", "color": Color(1.0, 0.97, 0.9), "energy": 0.9, "growth": 1.6},
 	{"name": "RGB Color", "color": Color(0.85, 0.5, 1.0), "energy": 0.8, "growth": 1.2},
 	{"name": "Reef Panel", "color": Color(0.45, 0.6, 1.0), "energy": 1.0, "growth": 1.5},
+	{"name": "Actinic Blue Strip", "color": Color(0.3, 0.38, 1.0), "energy": 0.75, "growth": 1.1},
+	{"name": "Pro Reef LED", "color": Color(0.62, 0.74, 1.0), "energy": 1.35, "growth": 2.2},
 ]
+## Light tiers that corals can live under (anything else and they slowly bleach).
+const REEF_LIGHTS := [4, 5, 6]
 
 func _init() -> void:
 	_build_products()
@@ -119,6 +133,7 @@ func _build_products() -> void:
 	_p("flakes", "Tropical Flakes", "Food", 2.5, 5.99, 12, "s", "bottle", "f28c28")
 	_p("pellets", "Sinking Pellets", "Food", 3.0, 6.99, 12, "s", "bottle", "8a5a2b")
 	_p("bloodworms", "Freeze-Dried Bloodworms", "Food", 3.5, 7.99, 12, "s", "bottle", "b3202a")
+	_p("shark_food", "Frozen Squid & Shrimp (Shark Food)", "Food", 6.0, 13.99, 8, "s", "bag", "d8a0a0", {"lic": "lic_shark"})
 	_p("algae_wafers", "Algae Wafers", "Food", 3.0, 6.49, 12, "s", "bag", "4c8c3a")
 	_p("goldfish_food", "Goldfish Flakes", "Food", 2.0, 4.99, 12, "s", "bottle", "f2d22e")
 	_p("betta_food", "Betta Pellets", "Food", 2.0, 4.49, 12, "s", "bottle", "e05aa0")
@@ -142,6 +157,10 @@ func _build_products() -> void:
 	_p("led_rgb", "RGB Color LED", "Lighting", 30.0, 59.99, 4, "m", "box", "a569bd", {"install": "light", "tier": 3})
 	_p("led_reef", "Reef LED Panel", "Lighting", 90.0, 189.99, 3, "l", "box", "2e4fd1",
 		{"install": "light", "tier": 4, "lic": "lic_reef"})
+	_p("led_actinic", "Actinic Blue LED Strip", "Lighting", 35.0, 74.99, 4, "m", "box", "3a3aff",
+		{"install": "light", "tier": 5, "lic": "lic_reef"})
+	_p("led_reef_pro", "Pro Reef LED (Programmable)", "Lighting", 180.0, 379.99, 2, "l", "box", "101830",
+		{"install": "light", "tier": 6, "lic": "lic_reef"})
 	# Substrate
 	_p("gravel_natural", "Natural Gravel", "Substrate", 6.0, 12.99, 6, "m", "bag", "a88b62", {"install": "substrate"})
 	_p("gravel_black", "Black Sand", "Substrate", 7.0, 14.99, 6, "m", "bag", "333333", {"install": "substrate"})
@@ -151,7 +170,11 @@ func _build_products() -> void:
 	_p("aqua_soil", "Plant Aqua Soil", "Substrate", 12.0, 24.99, 6, "m", "bag", "3b2a1d",
 		{"install": "substrate", "lic": "lic_planted"})
 	_p("aragonite", "Aragonite Reef Sand", "Substrate", 10.0, 22.99, 6, "m", "bag", "f3ecdf",
-		{"install": "substrate", "lic": "lic_reef"})
+		{"install": "substrate", "lic": "lic_reef", "salt": true})
+	_p("live_sand", "Live Ocean Sand", "Substrate", 14.0, 29.99, 6, "m", "bag", "e8dcc2",
+		{"install": "substrate", "lic": "lic_reef", "salt": true})
+	_p("crushed_coral", "Crushed Coral", "Substrate", 9.0, 19.99, 6, "m", "bag", "f7efe6",
+		{"install": "substrate", "lic": "lic_reef", "salt": true})
 	# Care
 	_p("conditioner", "Water Conditioner", "Care", 3.0, 8.99, 12, "s", "bottle", "5dade2", {"install": "conditioner"})
 	_p("medicine", "Fish Medicine (Ich Cure)", "Care", 5.0, 12.99, 10, "s", "bottle", "e74c3c", {"install": "medicine"})
@@ -160,6 +183,16 @@ func _build_products() -> void:
 	_p("plant_fert", "Liquid Plant Fertilizer", "Care", 4.0, 9.99, 12, "s", "bottle", "27ae60",
 		{"install": "fertilizer", "lic": "lic_planted"})
 	_p("salt_mix", "Reef Salt Mix", "Care", 15.0, 34.99, 4, "l", "bag", "d6eaf8", {"lic": "lic_reef"})
+	# Saltwater & reef gear
+	_p("skimmer", "Protein Skimmer", "Reef", 60.0, 129.99, 3, "l", "box", "1d2a38", {"install": "skimmer", "lic": "lic_reef"})
+	_p("wavemaker", "Wavemaker Powerhead", "Reef", 30.0, 64.99, 4, "m", "box", "263238", {"install": "wave", "lic": "lic_reef"})
+	_p("coral_food", "Coral Food (Reef Roids)", "Reef", 6.0, 14.99, 10, "s", "bottle", "f0a35e", {"install": "coral_food", "lic": "lic_reef"})
+	_p("reef_supplement", "Calcium & Alkalinity Supplement", "Reef", 7.0, 16.99, 10, "s", "bottle", "7ec8e3", {"install": "supplement", "lic": "lic_reef"})
+	_p("refractometer", "Salinity Refractometer", "Reef", 15.0, 34.99, 6, "s", "box", "455a64", {"lic": "lic_reef"})
+	_p("reef_test_kit", "Reef Master Test Kit", "Reef", 18.0, 42.99, 6, "m", "box", "00897b", {"lic": "lic_reef"})
+	_p("ro_water", "RO/DI Water (5 gal)", "Reef", 2.0, 6.99, 6, "l", "bottle", "e1f5fe", {"lic": "lic_reef"})
+	_p("coral_glue", "Coral Frag Glue", "Reef", 3.0, 8.99, 12, "s", "box", "cfd8dc", {"lic": "lic_reef"})
+	_p("frag_rack", "Magnetic Frag Rack", "Reef", 6.0, 15.99, 8, "s", "box", "37474f", {"lic": "lic_reef"})
 	# Accessories
 	_p("net", "Fish Net", "Accessories", 1.0, 3.99, 12, "s", "box", "117a65")
 	_p("air_pump", "Air Pump", "Accessories", 8.0, 17.99, 8, "m", "box", "5d6d7e", {"install": "air"})
@@ -172,6 +205,8 @@ func _build_products() -> void:
 	_p("kit_10", "10 Gallon Aquarium Kit", "Aquariums", 25.0, 59.99, 3, "l", "tank", "c7ecff")
 	_p("kit_29", "29 Gallon Aquarium Kit", "Aquariums", 60.0, 129.99, 2, "xl", "tank", "b8e4ff")
 	_p("kit_75", "75 Gallon Aquarium", "Aquariums", 150.0, 299.99, 1, "xl", "tank", "a9dcff", {"lic": "lic_equipment"})
+	_p("kit_nano_reef", "Nano Reef Aquarium Kit", "Aquariums", 90.0, 199.99, 2, "l", "tank", "9fc6ff", {"lic": "lic_reef"})
+	_p("kit_reef_40", "40 Gallon Reef-Ready Tank", "Aquariums", 180.0, 379.99, 1, "xl", "tank", "8fb8ff", {"lic": "lic_reef"})
 
 	# Live plants
 	var plants := [
@@ -191,10 +226,23 @@ func _build_products() -> void:
 		["sea_grass", "Turtle Grass (Marine)", "grass", "8bc34a", 0.25, 6.0, 14.99, "lic_reef"],
 		["coral_mushroom", "Mushroom Coral", "coral", "ff6f61", 0.06, 15.0, 34.99, "lic_reef"],
 		["coral_torch", "Torch Coral", "coral", "39e6a0", 0.12, 25.0, 54.99, "lic_reef"],
+		["coral_zoa", "Zoanthid Colony", "coral", "ff9a1a", 0.04, 12.0, 29.99, "lic_reef"],
+		["coral_gsp", "Green Star Polyps", "coral", "5dff5a", 0.04, 10.0, 24.99, "lic_reef"],
+		["coral_hammer", "Hammer Coral", "coral", "7affc8", 0.11, 28.0, 64.99, "lic_reef"],
+		["coral_frogspawn", "Frogspawn Coral", "coral", "c6ff7a", 0.1, 26.0, 59.99, "lic_reef"],
+		["coral_duncan", "Duncan Coral", "coral", "5affd0", 0.07, 18.0, 39.99, "lic_reef"],
+		["coral_acro", "Acropora (Blue Tips)", "coral", "4ab0ff", 0.16, 40.0, 89.99, "lic_reef"],
+		["coral_monti", "Montipora Plate", "coral", "e2741a", 0.08, 22.0, 49.99, "lic_reef"],
+		["coral_brain", "Brain Coral", "coral", "d04aa0", 0.08, 35.0, 79.99, "lic_reef"],
+		["coral_leather", "Toadstool Leather", "coral", "e8d8a0", 0.13, 20.0, 44.99, "lic_reef"],
+		["coral_kenya", "Kenya Tree Coral", "coral", "c9a878", 0.15, 14.0, 32.99, "lic_reef"],
+		["anemone_bta", "Bubble Tip Anemone", "coral", "ff5a7a", 0.12, 30.0, 69.99, "lic_reef"],
+		["coral_rainbow_bta", "Rainbow Bubble Tip Anemone", "coral", "ff7ad8", 0.12, 60.0, 129.99, "lic_exotic"],
+		["chaeto", "Chaetomorpha Macroalgae", "moss", "7ed957", 0.05, 4.0, 11.99, "lic_reef"],
 	]
 	for p in plants:
 		PLANTS[p[0]] = {"id": p[0], "name": p[1], "kind": p[2], "color": Color(p[3]), "height": p[4],
-			"salt": p[2] == "coral" or p[0] == "sea_grass"}
+			"salt": p[2] == "coral" or p[0] == "sea_grass" or p[0] == "chaeto"}
 		_p("plant_" + p[0], p[1], "Plants", p[5], p[6], 6, "m", "pot", p[3], {"plant": p[0], "lic": p[7]})
 
 	var decor := [
@@ -212,6 +260,8 @@ func _build_products() -> void:
 		["ruins", "Greek Ruins", "ruins", false, "e0d6c2", 0.2, 9.0, 22.99, ""],
 		["lava_rock", "Lava Rock Pile", "rocks", false, "3e2723", 0.14, 4.0, 10.99, ""],
 		["live_rock", "Live Rock Arch", "cave", true, "c9a27e", 0.2, 20.0, 44.99, "lic_reef"],
+		["reef_pillar", "Purple Reef Rock Pillar", "cave", true, "9c5aa8", 0.22, 22.0, 49.99, "lic_reef"],
+		["reef_rubble", "Coral Rubble Pile", "rocks", false, "efe4d6", 0.14, 8.0, 18.99, "lic_reef"],
 	]
 	for d in decor:
 		DECOR[d[0]] = {"id": d[0], "name": d[1], "kind": d[2], "hide": d[3], "color": Color(d[4]), "size": d[5]}
@@ -370,6 +420,45 @@ func _build_fish() -> void:
 		{"water": "salt", "batch": 2, "lic": "lic_reef", "shy": 0.9})
 	_f("cleaner_shrimp", "Cleaner Shrimp", 10.0, 24.99, 0.5, "shrimp", "ff2a2a", "ffffff", "000000", 6, 0.05,
 		{"water": "salt", "batch": 2, "lic": "lic_reef", "zone": "bottom", "algae": 0.05})
+	_f("black_clown", "Black Ice Clownfish", 18.0, 39.99, 1.5, "round", "141414", "ffffff", "141414", 7, 0.06,
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "playful": 0.9, "hardy": 0.7})
+	_f("green_chromis", "Green Chromis", 5.0, 12.99, 1, "slim", "3fd6a0", "8ff7ff", "000000", 4, 0.05,
+		{"water": "salt", "school": true, "batch": 3, "lic": "lic_reef", "hardy": 0.8, "zone": "top"})
+	_f("yellowtail_damsel", "Yellowtail Blue Damsel", 4.0, 9.99, 1, "round", "1f4fff", "ffe11a", "000000", 5, 0.05,
+		{"water": "salt", "batch": 3, "lic": "lic_reef", "hardy": 0.95, "playful": 0.6})
+	_f("banggai", "Banggai Cardinalfish", 12.0, 29.99, 1.5, "round", "e4e4e4", "141414", "000000", 1, 0.06,
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "shy": 0.6})
+	_f("sixline", "Six Line Wrasse", 14.0, 32.99, 1, "slim", "ff7a1a", "4a3aff", "000000", 6, 0.05,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "playful": 0.8})
+	_f("coral_beauty", "Coral Beauty Angelfish", 20.0, 49.99, 2, "round", "3a2aff", "ff7a1a", "000000", 8, 0.07,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "shy": 0.5})
+	_f("flame_angel", "Flame Angelfish", 35.0, 79.99, 2, "round", "ff2a1a", "1a1a1a", "000000", 1, 0.07,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "shy": 0.5, "hardy": 0.5})
+	_f("lawnmower_blenny", "Lawnmower Blenny", 10.0, 24.99, 1.5, "slim", "8a7a5a", "d8c89a", "000000", 3, 0.07,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "zone": "bottom", "algae": 0.15, "hardy": 0.8})
+	_f("watchman_goby", "Yellow Watchman Goby", 12.0, 27.99, 1, "slim", "ffd21a", "3a9fff", "000000", 3, 0.06,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "zone": "bottom", "shy": 0.7})
+	_f("foxface", "Foxface Rabbitfish", 28.0, 64.99, 3, "tang", "ffd21a", "f2f2f2", "141414", 5, 0.12,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "algae": 0.12})
+	_f("peppermint_shrimp", "Peppermint Shrimp", 6.0, 14.99, 0.4, "shrimp", "ff5a5a", "ffffff", "000000", 6, 0.04,
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "zone": "bottom", "algae": 0.03, "playful": 0.8})
+	_f("hermit_crab", "Scarlet Hermit Crab", 3.0, 7.99, 0.3, "snail", "d8261a", "f2e2c8", "000000", 0, 0.035,
+		{"water": "salt", "batch": 3, "lic": "lic_reef", "zone": "bottom", "algae": 0.06, "hardy": 0.9})
+	_f("turbo_snail", "Turbo Snail", 2.0, 5.99, 0.3, "snail", "6b5a3a", "c9b98a", "000000", 0, 0.04,
+		{"water": "salt", "batch": 3, "lic": "lic_reef", "zone": "bottom", "algae": 0.1, "hardy": 0.9})
+	_f("powder_blue_tang", "Powder Blue Tang", 45.0, 99.99, 4, "tang", "7fc8ff", "141414", "ffe11a", 5, 0.13,
+		{"water": "salt", "batch": 1, "lic": "lic_exotic", "hardy": 0.3, "algae": 0.12})
+	_f("lionfish", "Volitans Lionfish", 40.0, 89.99, 5, "betta", "a0281a", "ffffff", "000000", 6, 0.15,
+		{"water": "salt", "batch": 1, "lic": "lic_exotic", "hardy": 0.8, "shy": 0.2})
+	# sharks: only live in the Shark Tank
+	_f("coral_catshark", "Coral Catshark", 180.0, 399.99, 10, "shark", "8a7a6a", "3a2e24", "d8cbb8", 7, 0.2,
+		{"water": "salt", "batch": 1, "lic": "lic_shark", "zone": "bottom", "shy": 0.5, "hardy": 0.8, "shark": true})
+	_f("bamboo_shark", "Brownbanded Bamboo Shark", 220.0, 499.99, 12, "shark", "b8a080", "5a4630", "efe4d0", 7, 0.24,
+		{"water": "salt", "batch": 1, "lic": "lic_shark", "zone": "bottom", "shy": 0.3, "hardy": 0.9, "shark": true})
+	_f("epaulette_shark", "Epaulette Shark", 260.0, 579.99, 12, "shark", "c8b090", "2a2018", "f2e8d8", 3, 0.24,
+		{"water": "salt", "batch": 1, "lic": "lic_shark", "zone": "bottom", "shy": 0.3, "hardy": 0.85, "shark": true})
+	_f("blacktip_shark", "Blacktip Reef Shark", 520.0, 1199.99, 24, "shark", "8a96a0", "e8ecef", "111111", 4, 0.32,
+		{"water": "salt", "batch": 1, "lic": "lic_shark", "zone": "mid", "shy": 0.1, "hardy": 0.6, "shark": true, "active": true})
 	_f("mandarin", "Mandarin Dragonet", 18.0, 44.99, 1.5, "round", "ff7a1a", "1fa0ff", "000000", 8, 0.06,
 		{"water": "salt", "batch": 1, "lic": "lic_exotic", "zone": "bottom", "shy": 0.6, "hardy": 0.3})
 
