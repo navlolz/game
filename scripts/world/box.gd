@@ -9,6 +9,8 @@ var size := Vector3(0.45, 0.32, 0.35)
 func setup(p_main, c: Dictionary) -> void:
 	main = p_main
 	content = {"type": c.type, "id": c.id, "count": int(c.count)}
+	if c.get("delivery", false):
+		content.delivery = true   # fresh off the truck: a stocker may carry it to storage
 	collision_layer = 4
 	collision_mask = 1 | 4
 	mass = 4.0
@@ -72,5 +74,5 @@ func interact(player, action: String, _hit := Vector3.ZERO) -> void:
 		player.pick_up(self)
 
 func to_save() -> Dictionary:
-	return {"type": content.type, "id": content.id, "count": content.count,
+	return {"type": content.type, "id": content.id, "count": content.count, "delivery": content.get("delivery", false),
 		"pos": [global_position.x, global_position.y, global_position.z]}

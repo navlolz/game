@@ -239,10 +239,10 @@ func _build_help() -> Control:
 [b]5. Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank (E while carrying the box).
 [b]6. Tank care:[/b] look at a tank and press E. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!
 [b]7. Open the store:[/b] flip the sign by the front door. Check customers out at the register (scan items, then charge the card or count out the change).
-[b]8. Night:[/b] the store closes at 8 PM. You get a report of earnings. Bills (electricity, water, rent) arrive every 3 days. Pay them on the computer or face late fees, power cuts and lock-outs!
+[b]8. Night:[/b] you close up yourself: from 5 PM, turn the front door sign to CLOSED to end the day (it closes by itself at midnight). You get a report of earnings. Bills (electricity, water, rent) arrive every 3 days. Pay them on the computer or face late fees, power cuts and lock-outs!
 [b]9. Grow:[/b] buy more tanks and shelves (Furniture tab), then place them on the green markers. Buy upgrades, licenses, store expansions, and hire staff any time from the Staff tab.
 
-Unused stock can be put in the [b]storage rack[/b] (back room). Stockers refill labelled shelf slots from storage, and aquarists use medicine from storage.
+Unused stock can be put in the [b]storage rack[/b] (back room). Stockers carry delivery boxes to storage and refill shelves from it, and aquarists use medicine from storage. With empty hands, E / F on a shelf slot takes one / all of its items out.
 
 [color=#aaa]Press H to close.[/color]"""
 	pc.add_child(r)
@@ -1278,6 +1278,10 @@ func _tab_store(tab: Control) -> void:
 	tab.add_child(_btn("Close store sign" if Game.store_open else "Open store sign", func():
 		Game.set_open(not Game.store_open)
 		_refresh_computer()))
+	if Game.minutes >= Game.NIGHT_MIN and not Game.closing:
+		tab.add_child(_btn("Close up for the night", func():
+			Game.close_for_night()
+			_refresh_computer()))
 	var t: Dictionary = Game.today
 	tab.add_child(_lbl("\nToday so far", 20, Color(0.6, 0.9, 1)))
 	tab.add_child(_lbl("Revenue: %s   Customers: %d   Items sold: %d   Fish sold: %d   Fish deaths: %d" % [

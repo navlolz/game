@@ -140,7 +140,7 @@ func take(i: int, n: int) -> int:
 
 func add(i: int, pid: String, n: int) -> int:
 	var s: Dictionary = sd.slots[i]
-	if s.pid != "" and s.pid != pid:
+	if s.pid != "" and s.pid != pid and int(s.count) > 0:
 		return 0
 	s.pid = pid
 	var k := mini(n, Data.slot_capacity(pid) - int(s.count))
@@ -159,12 +159,14 @@ func get_prompt(player, hit := Vector3.ZERO) -> String:
 	var desc := "Empty slot" if s.pid == "" else "%s (%d/%d)" % [Data.PRODUCTS[s.pid].name, s.count, Data.slot_capacity(s.pid)]
 	var box = player.held
 	if box == null:
-		if s.pid != "" and int(s.count) == 0:
-			return desc + "   [F] Clear label"
+		if s.pid != "" and int(s.count) > 0:
+			return desc + "   [E] Take 1 out   [F] Take all out   [R] Pack up shelf"
+		if s.pid != "":
+			return desc + "   [F] Clear label   [R] Pack up shelf"
 		return desc + "   [R] Pack up shelf"
 	if box.content.type != "product":
 		return desc
-	if s.pid == "" or s.pid == box.content.id:
+	if s.pid == "" or s.pid == box.content.id or int(s.count) == 0:
 		return desc + "   [E] Stock 1   [F] Take 1 back"
 	return desc + "   (different product)"
 
@@ -179,13 +181,22 @@ func interact(player, action: String, hit := Vector3.ZERO) -> void:
 		if action == "secondary" and s.pid != "" and int(s.count) == 0:
 			s.pid = ""
 			refresh_slot(i)
+		elif s.pid != "" and int(s.count) > 0 and action in ["interact", "secondary"]:
+			# take items off the shelf into a box in your hands (E = one, F = the whole slot)
+			var pid0: String = s.pid
+			var n := take(i, 1 if action == "interact" else int(s.count))
+			var nb = main.spawn_box({"type": "product", "id": pid0, "count": n}, player.global_position + Vector3(0, 1.0, 0))
+			player.pick_up(nb)
+			if int(s.count) == 0:
+				s.pid = ""
+				refresh_slot(i)
 		return
 	if box.content.type != "product":
 		return
 	var pid: String = box.content.id
 	if action == "interact":
-		if s.pid != "" and s.pid != pid:
-			Game.emit_signal("notify", "This slot holds a different product. Empty it first.", Color(1, 0.7, 0.4))
+		if s.pid != "" and s.pid != pid and int(s.count) > 0:
+			Game.emit_signal("notify", "This slot holds a different product. Take it out first (E / F with empty hands).", Color(1, 0.7, 0.4))
 			return
 		if add(i, pid, 1) == 1:
 			box.consume(1)

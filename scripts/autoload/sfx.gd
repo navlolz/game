@@ -270,6 +270,13 @@ func _build_sounds() -> void:
 	for k in range(6):
 		_tone(b, randf_range(0.0, 0.2), 0.05, 1200, 1800, 0.08, 40.0)
 	sounds.feed = _wav(b)
+	# receipt printer: a buzzy thermal-printer whirr in little steps, then the paper tear
+	b = _buf(1.1)
+	for k in range(16):
+		_tone(b, k * 0.055, 0.045, 520, 560, 0.07, 30.0, 0.0)
+		_noise(b, k * 0.055, 0.045, 0.06, 40.0, 0.4)
+	_noise(b, 0.95, 0.12, 0.22, 25.0, 0.2)
+	sounds.printer = _wav(b)
 	# tank bubbling loop: soft rumble with random bubble "blips"
 	b = _buf(2.0)
 	_noise(b, 0, 2.0, 0.18, 0.0, 0.93)

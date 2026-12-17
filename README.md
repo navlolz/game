@@ -34,6 +34,8 @@ external art assets.
 - **Computer (back room):** order supplies, live fish and furniture; set prices; buy licenses, upgrades
   and expansions; hire staff; pay bills. Orders arrive on a **delivery truck** at the back door.
 - **Shelves:** carry a product box to a shelf slot and press E to stock it. Customers take items off shelves.
+  With empty hands, E takes one item off a slot into a box and F takes the whole slot, so you can rearrange
+  shelves without packing them up. An empty slot takes any product.
 - **Fish:** carry a fish box to a tank and press E (one fish) or F (all). Saltwater fish need a saltwater tank; sharks need the Shark Tank.
 - **Decorating:** use plant and decoration boxes on a tank. Fish **hide inside** skulls, castles, caves, logs,
   huts and shipwrecks (swimming in and out through the doorway), swim around decorations rather than
@@ -48,7 +50,8 @@ external art assets.
 - **Feeding time:** food floats for a moment, then flutters slowly down. Fish dart over and snap it up
   mid-water until they're full; corydoras, plecos, loaches, shrimp and snails pick the leftovers off the
   gravel. Food nobody eats rots and dirties the water.
-- **Day / night:** the store opens at 8 AM (flip the sign at the front door) and closes at 8 PM. After the last
+- **Day / night:** the store opens at 8 AM (flip the sign at the front door). You close it yourself: from 5 PM,
+  turning the sign to CLOSED ends the day (you get a reminder at 8 PM, and it closes by itself at midnight). After the last
   customer leaves you get an **end-of-day report**, then sleep to start the next day (auto-save).
 - **Bills:** electricity, water and rent build up daily and are billed every 3 days. Late bills get fees; very
   late ones cut the power (filters/lights off), shut off the water, or lock you out.
@@ -114,7 +117,12 @@ external art assets.
 - **Growth:** buy more tanks (20/40/75/125 gal, saltwater/reef tanks and the shark tank) and shelves, place them on the green
   markers, buy upgrades (auto-feeders, UV sterilizers, advertising, music, express delivery...), licenses
   (planted, pro equipment, cichlid, reef, exotic, shark) and three store expansions. Hire a
-  **Cashier**, **Aquarists** (tank maintenance) and **Stockers** (refill shelves from the storage rack) from day one; they're paid a daily wage.
+  **Cashier**, **Aquarists** (tank maintenance) and **Stockers** (carry delivery boxes to the storage rack, refill shelves from it and put new products on empty slots)
+  from day one; they're paid a daily wage. Aquarists feed, clean, change water, treat sick fish and check on
+  tanks between jobs.
+- **Receipt printer:** every sale prints a receipt that feeds out of the printer and goes to the customer.
+- **Quieter staff checkout:** when a hired cashier works the till its beeps and coins come from the counter,
+  quieter than when you run it yourself.
 
 ## Content
 

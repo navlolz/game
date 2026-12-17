@@ -138,6 +138,8 @@ func _process(_d: float) -> void:
 	if Game.day == 3 and Game.expansion == 0:
 		Game.buy_expansion()
 		print("expansion ", Game.expansion, " staff nodes ", main.staff_nodes.size())
+	if Game.minutes >= Game.CLOSE_MIN and not Game.closing:
+		Game.set_open(false)   # closing is manual now: flip the sign at 8 PM
 	if main.hud.report_open and phase < 3:
 		phase += 1
 		print("REPORT day ", Game.day, " revenue=", Game.today.revenue, " customers=", Game.today.customers,

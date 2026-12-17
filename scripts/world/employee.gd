@@ -52,7 +52,13 @@ func _aquarist(delta: float) -> void:
 				return
 			task = main.find_tank_task(self)
 			if task.is_empty():
+				# nothing needs doing: walk over and check on a tank instead of standing still
 				wait_t = 3.0
+				if not main.tanks.is_empty() and randf() < 0.6:
+					var t = main.tanks.pick_random()
+					task = {"tank": t, "kind": "check", "label": "Checking the water"}
+					state = "going"
+					go_to(t.approach_point())
 				return
 			state = "going"
 			go_to(task.tank.approach_point())
@@ -68,13 +74,15 @@ func _aquarist(delta: float) -> void:
 		"working":
 			wait_t -= delta
 			if wait_t <= 0.0:
-				if is_instance_valid(task.tank):
+				if is_instance_valid(task.tank) and task.kind != "check":
 					main.do_tank_task(task)
 				_release_task()
+				if task.is_empty():
+					wait_t = randf_range(2.0, 5.0)
 
 func _release_task() -> void:
 	if task.has("tank") and is_instance_valid(task.tank):
-		if task.tank.has_meta("claimed"):
+		if task.tank.has_meta("claimed") and task.tank.get_meta("claimed") == self:
 			task.tank.remove_meta("claimed")
 	task = {}
 	state = "idle"
@@ -91,8 +99,40 @@ func _stocker(delta: float) -> void:
 			if task.is_empty():
 				wait_t = 4.0
 				return
+			if task.get("kind", "stock") == "haul":
+				state = "to_box"
+				wait_t = 25.0
+				go_to(task.box.global_position)
+				return
 			state = "to_storage"
 			go_to(main.storage_point)
+		"to_box":
+			wait_t -= delta
+			if not is_instance_valid(task.box) or task.box.get_parent() != main.box_root or wait_t <= 0.0:
+				_release_stock()   # the player took it, or it can't be reached
+				return
+			if arrived or global_position.distance_to(task.box.global_position) < 1.0:
+				# pick the box up; its contents count as stored right away (safe if the game saves now)
+				var b = task.box
+				Game.backstock[b.content.id] = Game.backstock.get(b.content.id, 0) + int(b.content.count)
+				say("Taking %s to storage" % Data.item_name(b.content.id), 2.0)
+				b.freeze = true
+				b.collision_layer = 0
+				b.collision_mask = 0
+				b.reparent(self, false)
+				b.position = Vector3(0, 1.0, -0.38)
+				b.rotation = Vector3.ZERO
+				carried = b
+				state = "haul_to_storage"
+				go_to(main.storage_point)
+		"haul_to_storage":
+			if arrived:
+				face(main.storage_rack_pos)
+				if carried != null and is_instance_valid(carried):
+					carried.queue_free()
+				carried = null
+				main.refresh_storage_vis()
+				_release_stock()
 		"to_storage":
 			if arrived:
 				state = "grab"
@@ -130,9 +170,13 @@ func _stocker(delta: float) -> void:
 					Game.backstock[task.pid] = Game.backstock.get(task.pid, 0) + left
 				_release_stock()
 
+var carried = null   # box the stocker is carrying to the storage rack
+
 func _release_stock() -> void:
 	if task.has("key"):
 		main.stock_claims.erase(task.key)
+	if task.has("box") and is_instance_valid(task.box) and task.box.has_meta("claimed"):
+		task.box.remove_meta("claimed")
 	task = {}
 	state = "idle"
 	wait_t = 1.0

@@ -128,6 +128,7 @@ func pick_up(box) -> void:
 	if held != null:
 		return
 	held = box
+	box.content.erase("delivery")   # you've handled it: staff leave it alone now
 	box.freeze = true
 	box.collision_layer = 0
 	box.collision_mask = 0

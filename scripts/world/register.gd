@@ -45,7 +45,7 @@ var pos_display: Label3D
 var term_display: Label3D
 var term_node: Node3D      # the card terminal (tilted); the card slides into a slot on its near end
 var key_areas := []
-var beep_player: AudioStreamPlayer
+var beep_player: AudioStreamPlayer3D
 var cam_tween: Tween
 
 # player mode UI
@@ -83,6 +83,7 @@ func setup(p_main) -> void:
 	screen.rotation = Vector3(0, PI * 0.5, 0)
 	_build_drawer()
 	_build_terminal()
+	_build_printer()
 	# change tray
 	tray_root = Node3D.new()
 	tray_root.position = TRAY_POS
@@ -97,10 +98,13 @@ func setup(p_main) -> void:
 		add_lounge()
 	var body := Mk.collider(self, Vector3(0.8, 1.1, 2.4), Vector3(0, 0.55, 0))
 	body.set_meta("interact", self)
-	beep_player = AudioStreamPlayer.new()
+	beep_player = AudioStreamPlayer3D.new()
 	beep_player.stream = _make_beep()
 	beep_player.volume_db = -8.0
 	beep_player.bus = "SFX"
+	beep_player.unit_size = 2.0
+	beep_player.max_distance = 20.0
+	beep_player.position = Vector3(BELT_X, 1.1, 0)
 	add_child(beep_player)
 	_update_displays()
 
@@ -215,11 +219,69 @@ func front_waiting():
 	return null
 
 ## Completes payment for the front customer. received = money actually kept by the store.
+const PRINTER_POS := Vector3(-0.2, 1.0, -1.1)
+var printer: Node3D
+
+## Thermal receipt printer next to the register.
+func _build_printer() -> void:
+	printer = Node3D.new()
+	printer.position = PRINTER_POS
+	add_child(printer)
+	Mk.box(printer, Vector3(0.15, 0.09, 0.15), Color(0.16, 0.16, 0.18), Vector3(0, 0.045, 0))
+	Mk.box(printer, Vector3(0.15, 0.02, 0.12), Color(0.24, 0.24, 0.27), Vector3(-0.01, 0.1, 0))  # lid
+	Mk.box(printer, Vector3(0.012, 0.004, 0.1), Color(0.05, 0.05, 0.05), Vector3(0.055, 0.112, 0))  # paper slot
+	Mk.box(printer, Vector3(0.008, 0.008, 0.008), Mk.mat(Color(0.2, 1.0, 0.3), 0.3, 0.0, 2.0), Vector3(0.076, 0.07, 0.05))
+	Mk.box(printer, Vector3(0.004, 0.01, 0.03), Color(0.3, 0.3, 0.32), Vector3(0.076, 0.05, -0.03))   # feed button
+
+## Prints the customer's receipt: the paper feeds out of the slot line by line, tears off and
+## goes to the customer.
+func _print_receipt(c) -> void:
+	if printer == null:
+		return
+	var lines := ["%s" % Game.store_name.to_upper(), "Day %d  %s" % [Game.day, Game.fmt_time(Game.minutes)], "--------------"]
+	var total := 0.0
+	for it in c.cart:
+		var price: float = it.price * it.qty
+		total += price
+		lines.append("%s x%d  %s" % [Data.item_name(it.id).left(16), it.qty, Mk.money(price)])
+	lines.append("--------------")
+	lines.append("TOTAL  %s" % Mk.money(total))
+	lines.append("PAID: %s" % ("CASH" if c.pays_cash else "CARD"))
+	lines.append("Thank you!")
+	var length := 0.06 + lines.size() * 0.012
+	var paper := Node3D.new()
+	paper.position = Vector3(0.055, 0.112, 0)
+	printer.add_child(paper)
+	var strip := Mk.box(paper, Vector3(0.002, length, 0.08), Color(0.97, 0.97, 0.94), Vector3(0, length * 0.5, 0))
+	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var txt := Label3D.new()
+	txt.text = "\n".join(lines)
+	txt.font_size = 22
+	txt.pixel_size = 0.00045
+	txt.modulate = Color(0.1, 0.1, 0.1)
+	txt.outline_size = 0
+	txt.position = Vector3(0.0015, length * 0.5, 0)
+	txt.rotation.y = PI * 0.5
+	paper.add_child(txt)
+	paper.scale = Vector3(1, 0.02, 1)
+	Sfx.play_3d("printer", global_position + PRINTER_POS, -6.0 if player_busy else -14.0)
+	var tw := paper.create_tween()
+	tw.tween_property(paper, "scale", Vector3.ONE, 0.9)   # feeding out
+	tw.tween_interval(0.35)
+	var dest: Vector3 = (c.global_position + Vector3(0, 1.0, 0)) if is_instance_valid(c) else global_position + Vector3(0.6, 1.1, 0)
+	tw.tween_callback(func():
+		if is_instance_valid(paper):
+			paper.reparent(get_parent(), true))
+	tw.tween_property(paper, "global_position", dest, 0.45).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(paper, "scale", Vector3.ONE * 0.4, 0.45)
+	tw.tween_callback(paper.queue_free)
+
 func finish(c, received: float) -> void:
+	_print_receipt(c)
 	Game.earn(received)
 	Game.today.customers += 1
 	Game.track("customers")
-	Sfx.play_3d("kaching", global_position + Vector3(0, 1.2, 0), -4.0)
+	Sfx.play_3d("kaching", global_position + Vector3(0, 1.2, 0), -4.0 if player_busy else -13.0)
 	for it in c.cart:
 		if it.kind == "fish":
 			Game.today.fish_sold += it.qty
@@ -366,7 +428,7 @@ func _start_payment() -> void:
 func take_cash() -> void:
 	if phase != "pay_cash":
 		return
-	Sfx.play("bill", -2.0)
+	_snd("bill", -2.0)
 	for n in cash_nodes:
 		var tw: Tween = n.create_tween()
 		tw.tween_property(n, "position", Vector3(DRAWER_OPEN_X, DRAWER_Y + 0.05, DRAWER_Z), 0.3)
@@ -392,7 +454,7 @@ func change_counted() -> float:
 func add_change(v: float) -> void:
 	if phase != "change":
 		return
-	Sfx.play("coin" if ItemVis.is_coin(v) else "bill", -6.0, randf_range(0.95, 1.08))
+	_snd("coin" if ItemVis.is_coin(v) else "bill", -6.0, randf_range(0.95, 1.08))
 	var p := ItemVis.money_piece(v)
 	var nb := 0
 	var nc := 0
@@ -908,8 +970,16 @@ func _beep(freq := 1600.0, dur := 0.09) -> void:
 	if beep_player == null:
 		return
 	beep_player.pitch_scale = freq / 1600.0
-	beep_player.volume_db = -8.0 if dur >= 0.08 else -12.0
+	beep_player.volume_db = (-8.0 if dur >= 0.08 else -12.0) - (0.0 if player_busy else 10.0)
 	beep_player.play()
+
+## Register sounds: full volume when you're working the till, quieter and from the counter when a
+## hired cashier is (so it doesn't blast across the whole store all day).
+func _snd(name: String, vol: float, pitch := 1.0) -> void:
+	if player_busy:
+		Sfx.play(name, vol, pitch)
+	else:
+		Sfx.play_3d(name, global_position + Vector3(BELT_X, 1.05, 0), vol - 10.0, pitch)
 
 func _make_beep() -> AudioStreamWAV:
 	var rate := 22050

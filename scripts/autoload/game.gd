@@ -12,7 +12,9 @@ signal state_changed       # generic refresh for UIs
 const SAVE_PATH := "user://aquarium_shop_save.json"
 const START_MIN := 7 * 60
 const OPEN_MIN := 8 * 60
-const CLOSE_MIN := 20 * 60
+const CLOSE_MIN := 20 * 60    # usual closing time: a reminder, you close up yourself at the sign
+const NIGHT_MIN := 17 * 60    # from 5 PM, turning the sign to CLOSED ends the day
+const LATE_MIN := 23 * 60 + 59   # at midnight the store closes no matter what
 const BILL_PERIOD := 3
 
 var sec_per_game_min := 0.6   # 13 game hours ~ 7.8 real minutes
@@ -132,7 +134,6 @@ func new_game() -> void:
 	fixtures.append({"uid": next_uid(), "type": "tank_40", "slot": "back_0_1", "tank": tank})
 	var shelf := new_shelf_data("shelf_small")
 	shelf.slots[0] = {"pid": "flakes", "count": 8}
-	shelf.slots[1] = {"pid": "net", "count": 0}
 	fixtures.append({"uid": next_uid(), "type": "shelf_small", "slot": "isl_1_0_f", "shelf": shelf})
 	reset_today()
 	running = true
@@ -351,25 +352,36 @@ func fmt_time(m: float) -> String:
 	return "%d:%02d %s" % [h12, mm, ap]
 
 func set_open(v: bool) -> void:
-	if v and (minutes >= CLOSE_MIN or closing):
-		emit_signal("notify", "It's after closing time. Come back tomorrow!", Color(1, 0.7, 0.4))
+	if v and closing:
+		emit_signal("notify", "You've closed up for the night. Come back tomorrow!", Color(1, 0.7, 0.4))
 		return
 	if v and locked_out:
 		emit_signal("notify", "The landlord locked the store! Pay your rent at the computer.", Color(1, 0.4, 0.4))
 		return
+	if not v and store_open and minutes >= NIGHT_MIN:
+		close_for_night()
+		return
 	store_open = v
 	emit_signal("store_open_changed", v)
+	if not v:
+		emit_signal("notify", "Store closed for now - flip the sign to reopen. After 5 PM, closing the sign ends the day.",
+			Color(0.9, 0.85, 0.6))
+
+## Ends the business day: no new customers, the report comes once the last shoppers leave.
+func close_for_night() -> void:
+	if closing:
+		return
+	closing = true
+	store_open = false
+	emit_signal("store_open_changed", false)
+	emit_signal("notify", "Closed for the night. Finish up with the last customers!", Color(1, 0.8, 0.4))
 
 func advance(delta: float) -> void:
-	if not running:
+	if not running or closing:
 		return
-	if minutes >= CLOSE_MIN:
-		if not closing:
-			closing = true
-			store_open = false
-			emit_signal("store_open_changed", false)
-			emit_signal("notify", "8:00 PM - The store is now closed. Finish up with the last customers!",
-				Color(1, 0.8, 0.4))
+	if minutes >= LATE_MIN:
+		emit_signal("notify", "It's midnight - time to go home!", Color(1, 0.8, 0.4))
+		close_for_night()
 		return
 	var before := int(minutes)
 	minutes += delta / sec_per_game_min
@@ -377,6 +389,9 @@ func advance(delta: float) -> void:
 		emit_signal("time_changed", minutes)
 		if int(minutes) == OPEN_MIN and not store_open:
 			emit_signal("notify", "It's 8:00 AM - open the store at the front door sign!", Color(0.7, 1, 0.7))
+		if int(minutes) == CLOSE_MIN:
+			emit_signal("notify", "It's 8:00 PM - turn the front door sign to CLOSED when you're ready to end the day.",
+				Color(1, 0.85, 0.5))
 
 ## Called when the night report is dismissed. Computes daily expenses and starts the next day.
 func end_day_finances() -> Dictionary:

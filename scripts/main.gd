@@ -275,10 +275,19 @@ func _build_shell() -> void:
 	sign2.name = "Outside"
 	var sb := Mk.collider(sign, Vector3(0.6, 0.3, 0.1), Vector3.ZERO, false)
 	sb.set_meta("interact", sign)
-	sign.prompt_fn = func(_p, _h): return "[E] Turn sign to %s" % ("CLOSED" if Game.store_open else "OPEN")
+	sign.prompt_fn = func(_p, _h):
+		if Game.closing:
+			return "Closed for the night"
+		if Game.store_open:
+			return "[E] Close for the night" if Game.minutes >= Game.NIGHT_MIN else "[E] Turn sign to CLOSED"
+		if Game.minutes >= Game.NIGHT_MIN:
+			return "[E] Turn sign to OPEN   [F] Close up for the night"
+		return "[E] Turn sign to OPEN"
 	sign.interact_fn = func(_p, action, _h):
 		if action == "interact":
 			Game.set_open(not Game.store_open)
+		elif action == "secondary" and not Game.store_open and Game.minutes >= Game.NIGHT_MIN:
+			Game.close_for_night()
 	# ceiling lights
 	var nx := int(width / 4.0)
 	for i in range(nx):
@@ -625,7 +634,7 @@ func _unload(order: Dictionary) -> void:
 				cnt = Data.PRODUCTS[it.id].box
 			elif it.type == "fish":
 				cnt = Data.FISH[it.id].batch
-			spawn_box({"type": it.type, "id": it.id, "count": cnt}, Vector3(x, y, z))
+			spawn_box({"type": it.type, "id": it.id, "count": cnt, "delivery": true}, Vector3(x, y, z))
 			i += 1
 	Game.emit_signal("notify", "Delivery unloaded in the back room (%d boxes)." % i, Color(0.6, 1, 0.7))
 
@@ -664,11 +673,11 @@ func find_tank_task(emp) -> Dictionary:
 			p = 6; kind = "dead"; label = "Removing dead fish"
 		elif t.sick_count() > 0 and t.td.medicated <= 0.0 and Game.backstock.get("medicine", 0) > 0:
 			p = 5; kind = "medicine"; label = "Treating sick fish"
-		elif t.avg_hunger() > 50.0:
+		elif t.avg_hunger() > 40.0:
 			p = 4; kind = "feed"; label = "Feeding fish"
-		elif t.quality() < 65.0 and not Game.water_off:
+		elif t.quality() < 75.0 and not Game.water_off:
 			p = 3; kind = "water"; label = "Changing water"
-		elif t.td.algae > 35.0:
+		elif t.td.algae > 20.0:
 			p = 2; kind = "scrub"; label = "Scrubbing algae"
 		if p > best_p:
 			best_p = p
@@ -697,6 +706,7 @@ func do_tank_task(task: Dictionary) -> void:
 			t.scrub()
 
 func find_stock_task(_emp) -> Dictionary:
+	# 1) top up labelled slots that are running low from the storage rack
 	for s in shelves:
 		for i in range(s.sd.slots.size()):
 			var sl: Dictionary = s.sd.slots[i]
@@ -708,7 +718,31 @@ func find_stock_task(_emp) -> Dictionary:
 			var cap := Data.slot_capacity(sl.pid)
 			if int(sl.count) < cap * 0.5 and Game.backstock.get(sl.pid, 0) > 0:
 				stock_claims[key] = true
-				return {"shelf": s, "slot": i, "pid": sl.pid, "qty": cap - int(sl.count), "key": key}
+				return {"kind": "stock", "shelf": s, "slot": i, "pid": sl.pid, "qty": cap - int(sl.count), "key": key}
+	# 2) delivery boxes left lying around: carry them to the storage rack
+	for b in box_root.get_children():
+		if b.is_queued_for_deletion() or b.has_meta("claimed") or b.content.type != "product" \
+				or not b.content.get("delivery", false):
+			continue
+		if not Data.PRODUCTS.has(b.content.id):
+			continue
+		b.set_meta("claimed", true)
+		return {"kind": "haul", "box": b}
+	# 3) products in storage that aren't on any shelf yet: put them in an empty slot
+	var on_shelf := {}
+	for s in shelves:
+		for sl in s.sd.slots:
+			if sl.pid != "":
+				on_shelf[sl.pid] = true
+	for pid in Game.backstock:
+		if on_shelf.has(pid) or int(Game.backstock[pid]) <= 0 or not Data.PRODUCTS.has(pid):
+			continue
+		for s in shelves:
+			for i in range(s.sd.slots.size()):
+				var key := "%d_%d" % [s.fdata.uid, i]
+				if s.sd.slots[i].pid == "" and not stock_claims.has(key):
+					stock_claims[key] = true
+					return {"kind": "stock", "shelf": s, "slot": i, "pid": pid, "qty": Data.slot_capacity(pid), "key": key}
 	return {}
 
 # ================================================================= customers
