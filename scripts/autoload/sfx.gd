@@ -44,8 +44,14 @@ func set_gfx_preset(name: String) -> void:
 func apply_graphics() -> void:
 	var vp := get_viewport()
 	if vp:
-		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(gfx.msaa), 0, 2)]
-		vp.scaling_3d_scale = clampf(float(gfx.scale), 0.5, 1.0)
+		if OS.has_feature("web"):
+			# In the browser (WebGL), multisampling and lower render resolution draw the 3D view into an
+			# extra buffer that some browsers/GPUs lose, leaving only the brown sky on screen. Keep them off.
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			vp.scaling_3d_scale = 1.0
+		else:
+			vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(gfx.msaa), 0, 2)]
+			vp.scaling_3d_scale = clampf(float(gfx.scale), 0.5, 1.0)
 	Engine.max_fps = int(gfx.fps)
 	if not OS.has_feature("web"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if gfx.vsync else DisplayServer.VSYNC_DISABLED)

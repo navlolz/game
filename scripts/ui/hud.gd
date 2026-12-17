@@ -473,8 +473,14 @@ func _open_graphics() -> void:
 		aa.add_item(o)
 	aa.selected = clampi(int(Sfx.gfx.msaa), 0, 2)
 	aa.item_selected.connect(func(i): Sfx.set_gfx("msaa", i))
-	row.call("Anti-aliasing", aa)
-	for item in [["Render resolution", "scale", 0.5, 1.0], ["Bubbles & water effects", "effects", 0.2, 1.0]]:
+	var sliders := [["Bubbles & water effects", "effects", 0.2, 1.0]]
+	if OS.has_feature("web"):
+		v.add_child(_lbl("Anti-aliasing and render resolution are only in the desktop version."))
+		aa.queue_free()
+	else:
+		row.call("Anti-aliasing", aa)
+		sliders.push_front(["Render resolution", "scale", 0.5, 1.0])
+	for item in sliders:
 		var sl := HSlider.new()
 		sl.min_value = item[2]
 		sl.max_value = item[3]
