@@ -118,8 +118,8 @@ external art assets.
   markers, buy upgrades (auto-feeders, UV sterilizers, advertising, music, express delivery...), licenses
   (planted, pro equipment, cichlid, reef, exotic, shark) and three store expansions. Hire a
   **Cashier**, **Aquarists** (tank maintenance) and **Stockers** (carry delivery boxes to the storage rack, refill shelves from it and put new products on empty slots)
-  from day one; they're paid a daily wage. Aquarists feed, clean, change water, treat sick fish and check on
-  tanks between jobs.
+  from day one; they're paid a daily wage. Aquarists feed, clean, change water, treat sick fish and release
+  fish from fish boxes into tanks that have room (same species first); with nothing to do they wait in the back room.
 - **Receipt printer:** every sale prints a receipt that feeds out of the printer and goes to the customer.
 - **Quieter staff checkout:** when a hired cashier works the till its beeps and coins come from the counter,
   quieter than when you run it yourself.

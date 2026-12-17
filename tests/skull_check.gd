@@ -8,6 +8,9 @@ var worst := 0.0
 var worst_who := ""
 var hid := 0
 var seen_hiding := {}
+var skull_in := {}
+var skull_cross := 0
+var skull_bad := 0
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
@@ -47,6 +50,20 @@ func _physics_process(_d: float) -> void:
 	for fn in t.fish_nodes:
 		if not is_instance_valid(fn) or fn.data.dead:
 			continue
+		if fn.state in ["go_hide", "hiding", "leave_hide"] and fn.hide_node != null and is_instance_valid(fn.hide_node) \
+				and String(fn.hide_node.name).begins_with("Decor_skull"):
+			# going in or out of a skull: the fish must cross the skull's surface through the open mouth
+			var sz: float = fn.hide_node.get_meta("size", 0.1)
+			var lp: Vector3 = fn.hide_node.transform.affine_inverse() * fn.position / sz
+			var e := Vector3(lp.x / 0.5, (lp.y - 0.5) / 0.45, (lp.z + 0.05) / 0.55)
+			var inside := e.length() < 1.0
+			if skull_in.has(fn) and skull_in[fn] != inside:
+				skull_cross += 1
+				var m := Vector3(lp.x / 0.22, (lp.y - 0.25) / 0.136, (lp.z - 0.36) / 0.099)
+				if absf(m.x) > 1.2 or absf(m.y) > 1.3:
+					skull_bad += 1
+					print("crossed the skull outside the mouth at ", lp)
+			skull_in[fn] = inside
 		if fn.state in ["go_hide", "hiding", "leave_hide"]:
 			if fn.state == "hiding" and not seen_hiding.has(fn):
 				seen_hiding[fn] = true
@@ -60,6 +77,7 @@ func _physics_process(_d: float) -> void:
 			worst_who = "%s in state %s" % [fn.data.sp, fn.state]
 	if f == 60 * 60:
 		print("worst penetration into decorations: %.4f m (%s); fish that hid inside: %d" % [worst, worst_who, hid])
-		var ok := worst < 0.003 and hid > 0
+		print("skull entries/exits: %d, through the skull wall instead of the mouth: %d" % [skull_cross, skull_bad])
+		var ok := worst < 0.003 and hid > 0 and skull_bad == 0
 		print("SKULL OK" if ok else "SKULL FAIL")
 		get_tree().quit(0 if ok else 1)

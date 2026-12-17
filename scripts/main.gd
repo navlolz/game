@@ -660,11 +660,21 @@ func refresh_staff() -> void:
 		staff_nodes.append(n)
 		i += 1
 
+## True when another (still working) staff member has dibs on this node.
+func claimed_by_other(n, emp) -> bool:
+	if not n.has_meta("claimed"):
+		return false
+	var who = n.get_meta("claimed")
+	if typeof(who) == TYPE_OBJECT and not is_instance_valid(who):
+		n.remove_meta("claimed")   # that employee is gone (fired, or the day restarted)
+		return false
+	return who != emp
+
 func find_tank_task(emp) -> Dictionary:
 	var best := {}
 	var best_p := 0
 	for t in tanks:
-		if t.has_meta("claimed") and t.get_meta("claimed") != emp:
+		if claimed_by_other(t, emp):
 			continue
 		var p := 0
 		var kind := ""
@@ -685,6 +695,43 @@ func find_tank_task(emp) -> Dictionary:
 	if not best.is_empty():
 		best.tank.set_meta("claimed", emp)
 	return best
+
+## Where the aquarist waits when no tank needs work: the back room, next to the storage rack.
+func aquarist_rest_point() -> Vector3:
+	return storage_point + Vector3(1.3, 0, 0.3)
+
+## Best tank for a new fish of species `sp`: same species first, then the most free room.
+func tank_for_fish(sp: String, emp):
+	var best = null
+	var best_s := -INF
+	var size := float(Data.FISH[sp].size)
+	for t in tanks:
+		if claimed_by_other(t, emp):
+			continue
+		if t.can_add_fish(sp) != "" or t.bioload() + size > t.spec.cap:
+			continue
+		var s: float = t.spec.cap - t.bioload()
+		if t.species_counts().has(sp):
+			s += 1000.0
+		if s > best_s:
+			best_s = s
+			best = t
+	return best
+
+## A fish box lying in the store that fits in some tank.
+func find_fish_box_task(emp) -> Dictionary:
+	for b in box_root.get_children():
+		if b.is_queued_for_deletion() or b.content.type != "fish" or b == player.held or claimed_by_other(b, emp):
+			continue
+		if b.has_meta("no_room_until") and Time.get_ticks_msec() < int(b.get_meta("no_room_until")):
+			continue
+		var t = tank_for_fish(b.content.id, emp)
+		if t == null:
+			continue
+		b.set_meta("claimed", emp)
+		t.set_meta("claimed", emp)
+		return {"kind": "fishbox", "box": b, "tank": t, "label": "Restocking"}
+	return {}
 
 func do_tank_task(task: Dictionary) -> void:
 	var t = task.tank
@@ -847,9 +894,26 @@ func customer_rate() -> float:
 	return r
 
 # ================================================================= main loop
+## Safety net for the "everything turns brown" view (only the sky is drawn): make sure the player's
+## camera is the one in use, and put the player back in the store if they ever end up outside the world.
+func _view_watchdog() -> void:
+	if player == null or player.cam == null:
+		return
+	var p: Vector3 = player.global_position
+	if not (is_finite(p.x) and is_finite(p.y) and is_finite(p.z)) or p.y < -2.0 or p.y > 8.0:
+		player.velocity = Vector3.ZERO
+		player.global_position = Vector3(0, 0.1, 2.5)
+	if not is_finite(player.pitch):
+		player.pitch = 0.0
+		player.cam.rotation = Vector3.ZERO
+	var reg_busy: bool = register != null and register.player_busy
+	if not reg_busy and not player.cam.current:
+		player.cam.make_current()
+
 func _process(delta: float) -> void:
 	if not world_ready:
 		return
+	_view_watchdog()
 	var before := Game.minutes
 	if not hud.report_open:
 		Game.advance(delta)

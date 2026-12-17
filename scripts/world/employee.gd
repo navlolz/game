@@ -44,7 +44,15 @@ func _cashier(_delta: float) -> void:
 		main.register.cashier = self
 
 # ------------------------------------------------------------------ aquarist
+var fish_box = null   # fish box the aquarist is carrying (stays in the box layer so saves keep it)
+var resting := false  # waiting in the back room
+
 func _aquarist(delta: float) -> void:
+	if fish_box != null:
+		if is_instance_valid(fish_box) and not fish_box.is_queued_for_deletion():
+			fish_box.global_transform = Transform3D(global_basis, global_transform * Vector3(0, 1.0, -0.38))
+		else:
+			fish_box = null
 	match state:
 		"idle":
 			wait_t -= delta
@@ -52,16 +60,27 @@ func _aquarist(delta: float) -> void:
 				return
 			task = main.find_tank_task(self)
 			if task.is_empty():
-				# nothing needs doing: walk over and check on a tank instead of standing still
-				wait_t = 3.0
-				if not main.tanks.is_empty() and randf() < 0.6:
-					var t = main.tanks.pick_random()
-					task = {"tank": t, "kind": "check", "label": "Checking the water"}
-					state = "going"
-					go_to(t.approach_point())
+				task = main.find_fish_box_task(self)
+			if task.is_empty():
+				# nothing needs doing: wait in the back room, out of the customers' way
+				wait_t = 2.0
+				if not resting:
+					resting = true
+					state = "to_back"
+					go_to(main.aquarist_rest_point())
+				return
+			resting = false
+			if task.kind == "fishbox":
+				state = "to_fishbox"
+				wait_t = 25.0
+				go_to(task.box.global_position)
 				return
 			state = "going"
 			go_to(task.tank.approach_point())
+		"to_back":
+			if arrived:
+				face(main.storage_rack_pos)
+				state = "idle"
 		"going":
 			if not is_instance_valid(task.tank):
 				_release_task()
@@ -74,13 +93,86 @@ func _aquarist(delta: float) -> void:
 		"working":
 			wait_t -= delta
 			if wait_t <= 0.0:
-				if is_instance_valid(task.tank) and task.kind != "check":
+				if is_instance_valid(task.tank):
 					main.do_tank_task(task)
 				_release_task()
-				if task.is_empty():
-					wait_t = randf_range(2.0, 5.0)
+		"to_fishbox":
+			wait_t -= delta
+			var b = task.box
+			if not is_instance_valid(b) or b.get_parent() != main.box_root or b == main.player.held \
+					or wait_t <= 0.0 or not is_instance_valid(task.tank):
+				_release_task()
+				return
+			if arrived or global_position.distance_to(b.global_position) < 1.0:
+				b.freeze = true
+				b.collision_layer = 0
+				b.collision_mask = 0
+				fish_box = b
+				say("Bringing %s to a tank" % Data.FISH[b.content.id].name, 2.0, Color(0.7, 0.9, 1))
+				state = "carry_fish"
+				go_to(task.tank.approach_point())
+		"carry_fish":
+			if fish_box == null or not is_instance_valid(task.tank):
+				_drop_fish_box()
+				_release_task()
+				return
+			if arrived:
+				face(task.tank.global_position)
+				state = "releasing"
+				wait_t = 1.2
+		"releasing":
+			wait_t -= delta
+			if wait_t > 0.0:
+				return
+			if fish_box == null or not is_instance_valid(task.tank):
+				_drop_fish_box()
+				_release_task()
+				return
+			var sp: String = fish_box.content.id
+			if task.tank.can_add_fish(sp) == "" and task.tank.bioload() + float(Data.FISH[sp].size) <= task.tank.spec.cap:
+				task.tank.add_fish(sp)
+				fish_box.consume(1)
+				wait_t = 0.6
+				if fish_box.is_queued_for_deletion():
+					fish_box = null
+					say("All fish released", 2.0, Color(0.7, 0.9, 1))
+					_release_task()
+				return
+			# this tank is full: try another one, or leave the box in the back
+			if task.tank.has_meta("claimed") and task.tank.get_meta("claimed") == self:
+				task.tank.remove_meta("claimed")
+			var t2 = main.tank_for_fish(sp, self)
+			if t2 != null:
+				task.tank = t2
+				t2.set_meta("claimed", self)
+				state = "carry_fish"
+				go_to(t2.approach_point())
+				return
+			say("No room for more %s" % Data.FISH[sp].name, 2.5, Color(1, 0.8, 0.5))
+			state = "box_to_back"
+			go_to(main.aquarist_rest_point())
+		"box_to_back":
+			if arrived or fish_box == null:
+				if fish_box != null:
+					fish_box.set_meta("no_room_until", Time.get_ticks_msec() + 60000)
+				_drop_fish_box()
+				_release_task()
+
+## Put the carried fish box down in front of the aquarist.
+func _drop_fish_box() -> void:
+	if fish_box != null and is_instance_valid(fish_box):
+		var p: Vector3 = global_transform * Vector3(0, 0.3, -0.5)
+		fish_box.global_transform = Transform3D(global_basis, p)
+		fish_box.collision_layer = 4
+		fish_box.collision_mask = 1 | 4
+		fish_box.freeze = false
+		if fish_box.has_meta("claimed"):
+			fish_box.remove_meta("claimed")
+	fish_box = null
 
 func _release_task() -> void:
+	if task.has("box") and is_instance_valid(task.box) and task.box.has_meta("claimed") and task.box != fish_box:
+		task.box.remove_meta("claimed")
 	if task.has("tank") and is_instance_valid(task.tank):
 		if task.tank.has_meta("claimed") and task.tank.get_meta("claimed") == self:
 			task.tank.remove_meta("claimed")
@@ -180,3 +272,8 @@ func _release_stock() -> void:
 	task = {}
 	state = "idle"
 	wait_t = 1.0
+
+func _exit_tree() -> void:
+	# fired or the day ended while carrying fish: leave the box on the floor
+	if fish_box != null and is_instance_valid(fish_box) and not fish_box.is_queued_for_deletion():
+		_drop_fish_box()

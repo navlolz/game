@@ -91,7 +91,7 @@ var STAFF := {
 	"cashier": {"name": "Cashier", "wage": 60, "unlock": 0, "max": 1,
 		"desc": "Runs the register and checks out customers for you."},
 	"aquarist": {"name": "Aquarist", "wage": 85, "unlock": 0, "max": 2,
-		"desc": "Feeds fish, scrubs algae, changes water, removes dead fish and gives medicine (uses Fish Medicine from storage)."},
+		"desc": "Feeds fish, scrubs algae, changes water, removes dead fish, gives medicine (uses Fish Medicine from storage) and puts fish from fish boxes into tanks."},
 	"stocker": {"name": "Stocker", "wage": 70, "unlock": 0, "max": 2,
 		"desc": "Restocks labelled shelf slots from the storage rack."},
 }

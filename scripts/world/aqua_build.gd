@@ -40,16 +40,23 @@ static func decor(id: String, water_h: float) -> Node3D:
 	var doors := []
 	match d.kind:
 		"skull":
-			Mk.sphere(root, s * 0.5, c, Vector3(0, s * 0.48, -s * 0.05), Vector3(1.0, 0.9, 1.1))
-			Mk.box(root, Vector3(s * 0.55, s * 0.2, s * 0.45), c.darkened(0.08), Vector3(0, s * 0.12, s * 0.12))
+			Mk.sphere(root, s * 0.5, c, Vector3(0, s * 0.5, -s * 0.05), Vector3(1.0, 0.9, 1.1))
+			# lower jaw, hanging open
+			Mk.box(root, Vector3(s * 0.5, s * 0.12, s * 0.42), c.darkened(0.08), Vector3(0, s * 0.06, s * 0.13))
 			for sx in [-1, 1]:
-				Mk.sphere(root, s * 0.13, dark, Vector3(sx * s * 0.17, s * 0.5, s * 0.38), Vector3(1, 1.1, 0.6))
-			Mk.prism(root, Vector3(s * 0.1, s * 0.12, s * 0.05), dark, Vector3(0, s * 0.33, s * 0.44)).rotation.x = PI
+				Mk.sphere(root, s * 0.13, dark, Vector3(sx * s * 0.17, s * 0.58, s * 0.38), Vector3(1, 1.1, 0.6))
+			Mk.prism(root, Vector3(s * 0.1, s * 0.12, s * 0.05), dark, Vector3(0, s * 0.43, s * 0.45)).rotation.x = PI
+			# the open mouth: a dark hole the fish swim into
+			Mk.sphere(root, s * 0.22, dark, Vector3(0, s * 0.25, s * 0.36), Vector3(1.0, 0.62, 0.45))
 			for i in range(5):
-				Mk.box(root, Vector3(s * 0.07, s * 0.08, s * 0.03), Color(0.95, 0.93, 0.85),
-					Vector3(-s * 0.18 + i * s * 0.09, s * 0.21, s * 0.35))
-			hide.append(Vector3(0, s * 0.45, -s * 0.05))
-			doors.append(Vector3(0, s * 0.3, s * 0.62))
+				# upper teeth hang over the mouth, lower teeth stand on the jaw
+				Mk.box(root, Vector3(s * 0.06, s * 0.07, s * 0.03), Color(0.95, 0.93, 0.85),
+					Vector3(-s * 0.16 + i * s * 0.08, s * 0.355, s * 0.43))
+			for i in range(4):
+				Mk.box(root, Vector3(s * 0.06, s * 0.06, s * 0.03), Color(0.92, 0.9, 0.82),
+					Vector3(-s * 0.12 + i * s * 0.08, s * 0.15, s * 0.33))
+			hide.append(Vector3(0, s * 0.3, -s * 0.05))
+			doors.append(Vector3(0, s * 0.25, s * 0.65))
 		"castle":
 			Mk.box(root, Vector3(s, s * 0.7, s * 0.7), c, Vector3(0, s * 0.35, 0))
 			for x in [-1, 1]:

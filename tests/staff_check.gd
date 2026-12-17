@@ -8,6 +8,8 @@ var log_states := {}
 var t0_algae := 0.0
 var flakes0 := 0
 var done_tasks := 0
+var fish0 := 0
+var fish_boxed := 0
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
@@ -39,7 +41,13 @@ func _ready() -> void:
 	main.refresh_storage_vis()
 	# a delivery box left on the floor: the stocker should carry it to storage
 	main.spawn_box({"type": "product", "id": "pellets", "count": 10, "delivery": true}, Vector3(1.5, 0.3, -3.0))
-	print("aq ", aq != null, " st ", st != null)
+	fish0 = t.td.fish.size()
+	for b in main.box_root.get_children():
+		if b.content.type == "fish":
+			fish_boxed += int(b.content.count)
+	main.spawn_box({"type": "fish", "id": "guppy", "count": 4, "delivery": true}, Vector3(-1.5, 0.3, -4.0))
+	fish_boxed += 4
+	print("fish in boxes ", fish_boxed, "  aq ", aq != null, " st ", st != null)
 
 func _physics_process(_d: float) -> void:
 	if aq == null:
@@ -50,7 +58,7 @@ func _physics_process(_d: float) -> void:
 		if not log_states.has(k):
 			log_states[k] = f
 			print("%5d %s  pos %s" % [f, k, e.global_position])
-	if f == 60 * 90:
+	if f == 60 * 150:
 		var t = main.tanks[0]
 		var sl = main.shelves[0].sd.slots[0]
 		print("tank algae %.0f dirt %.0f hunger %.0f; shelf flakes %d, backstock %s" % [t.td.algae, t.td.dirt, t.avg_hunger(), sl.count, Game.backstock])
@@ -65,7 +73,16 @@ func _physics_process(_d: float) -> void:
 				if sl2.pid == "pellets":
 					pellets_on_shelf += int(sl2.count)
 		print("pellet boxes left on the floor %d, pellets in storage %d, on shelves %d" % [floor_boxes, Game.backstock.get("pellets", 0), pellets_on_shelf])
-		var ok: bool = t.td.algae < 30.0 and t.avg_hunger() < 50.0 and int(sl.count) > 5 and floor_boxes == 0 \
+		var fish_total := 0
+		for tk in main.tanks:
+			fish_total += tk.td.fish.size()
+		var fish_boxes := 0
+		for b in main.box_root.get_children():
+			if b.content.type == "fish" and not b.is_queued_for_deletion() and main.tank_for_fish(b.content.id, aq) != null:
+				fish_boxes += 1   # a box that would still fit somewhere
+		var rest_d: float = aq.global_position.distance_to(main.aquarist_rest_point())
+		print("fish in tanks %d (was %d, boxed %d), fish boxes left %d, aquarist %s %.1fm from the back room" % [fish_total, fish0, fish_boxed, fish_boxes, aq.state, rest_d])
+		var ok: bool = fish_boxes == 0 and fish_total > fish0 and rest_d < 1.5 and t.td.algae < 30.0 and t.avg_hunger() < 50.0 and int(sl.count) > 5 and floor_boxes == 0 \
 			and Game.backstock.get("pellets", 0) + pellets_on_shelf == 10
 		print("STAFF OK" if ok else "STAFF FAIL")
 		get_tree().quit(0 if ok else 1)
