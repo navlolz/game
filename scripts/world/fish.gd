@@ -20,6 +20,8 @@ var speed := 0.1
 var wag := 0.0
 var focus = null          # plant / food node being interacted with
 var hide_point := Vector3.ZERO
+var hide_door := Vector3.ZERO   # doorway of the decoration being hidden in (enter and leave through it)
+var hide_node = null            # that decoration: the fish may pass inside it, nothing else
 var crawler := false
 var floating := false
 var phase := 0.0
@@ -61,6 +63,12 @@ func _build() -> void:
 	var fin_col: Color = sp.c1.lerp(sp.c2, 0.4)
 	fin_col.a = 0.85
 	match sp.shape:
+		"ray":
+			_build_ray()
+			return
+		"jelly":
+			_build_jelly()
+			return
 		"shrimp":
 			_build_shrimp()
 			return
@@ -175,6 +183,115 @@ func _build_shark(h: float, w: float, fin_col: Color) -> void:
 	if tipc != fc:
 		Mk.fan(tail_pivot, [Vector3(0, ts * 0.6, ts * 0.85), Vector3(0, ts * 0.75, ts * 0.95), Vector3(0, ts * 0.6, ts * 1.05)], tipc)
 
+var wings := []      # stingray wing pivots (they ripple as it glides)
+var bell: Node3D     # jellyfish bell (it pulses)
+var tentacles := []
+
+## Stingray: a flat round disc with rippling wing edges, eyes on top and a long thin tail.
+func _build_ray() -> void:
+	var w := L * 0.95
+	Mk.sphere(body_root, 0.5, body_mat, Vector3(0, L * 0.03, 0), Vector3(w * 0.55, L * 0.13, L * 0.8), 14)
+	for side in [-1, 1]:
+		var pv := Node3D.new()
+		pv.position = Vector3(side * w * 0.22, L * 0.03, 0)
+		body_root.add_child(pv)
+		wings.append(pv)
+		var wing := Mk.sphere(pv, 0.5, body_mat, Vector3(side * w * 0.2, 0, 0.0), Vector3(w * 0.45, L * 0.06, L * 0.72), 12)
+		wing.name = "Wing"
+	for side in [-1, 1]:   # eyes and spiracles on top
+		Mk.sphere(body_root, L * 0.035, Color(0.1, 0.08, 0.05), Vector3(side * L * 0.09, L * 0.09, -L * 0.18), Vector3(1, 0.8, 1), 6)
+		Mk.sphere(body_root, L * 0.025, Color(0.25, 0.2, 0.15), Vector3(side * L * 0.1, L * 0.08, -L * 0.1), Vector3(1, 0.5, 1), 6)
+	tail_pivot = Node3D.new()
+	tail_pivot.position = Vector3(0, L * 0.02, L * 0.38)
+	body_root.add_child(tail_pivot)
+	var tl := L * 0.8
+	var tail := Mk.cyl(tail_pivot, L * 0.004, L * 0.022, tl, sp.c1.darkened(0.15), Vector3(0, 0, tl * 0.5), 6)
+	tail.rotation.x = -PI * 0.5
+	if data.sp == "blue_spotted_ray":   # blue tail stripes
+		Mk.cyl(tail_pivot, L * 0.012, L * 0.016, tl * 0.25, sp.c2, Vector3(0, 0, tl * 0.35), 6).rotation.x = -PI * 0.5
+	if data.sp == "cownose_ray":   # the "cow nose" bump
+		Mk.sphere(body_root, L * 0.09, body_mat, Vector3(0, L * 0.02, -L * 0.4), Vector3(1.3, 0.8, 0.8), 8)
+
+## Jellyfish: a see-through glowing bell that pulses, with frilly oral arms and long trailing tentacles.
+func _build_jelly() -> void:
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(sp.c1.r, sp.c1.g, sp.c1.b, 0.45)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.emission_enabled = true
+	gm.emission = sp.c1
+	gm.emission_energy_multiplier = 0.6
+	gm.roughness = 0.15
+	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if data.sp == "moon_jelly" else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	var r := L * 0.5
+	bell = Node3D.new()
+	body_root.add_child(bell)
+	var dome := SphereMesh.new()
+	dome.radius = r
+	dome.height = r * 1.2
+	dome.is_hemisphere = true
+	var dm := MeshInstance3D.new()
+	dm.mesh = dome
+	dm.material_override = gm
+	bell.add_child(dm)
+	dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# inner pattern: moon jellies show four pink rings, spotted ones white dots
+	if data.sp == "moon_jelly":
+		for k in range(4):
+			var a := k * TAU / 4.0
+			var ring := Mk.sphere(bell, r * 0.17, Mk.mat(sp.c2, 0.4, 0.0, 0.8), Vector3(cos(a) * r * 0.32, r * 0.25, sin(a) * r * 0.32), Vector3(1, 0.4, 1), 8)
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif data.sp == "spotted_lagoon_jelly":
+		for k in range(10):
+			var a := randf() * TAU
+			var e := randf_range(0.2, 0.9)
+			Mk.sphere(bell, r * 0.07, Mk.mat(sp.c2, 0.4, 0.0, 0.6), Vector3(cos(a) * r * e * 0.9, r * 0.55 * sqrt(1.0 - e * e) + r * 0.05, sin(a) * r * e * 0.9), Vector3.ONE, 5)
+	var tm := gm.duplicate()
+	tm.albedo_color = Color(sp.c2.r, sp.c2.g, sp.c2.b, 0.55)
+	tm.emission = sp.c2
+	# frilly oral arms in the middle
+	for k in range(4):
+		var a := k * TAU / 4.0 + 0.4
+		var arm := Mk.fan(body_root, [Vector3(cos(a) * r * 0.08, 0, sin(a) * r * 0.08), Vector3(cos(a) * r * 0.3, -L * 0.7, sin(a) * r * 0.3),
+			Vector3(cos(a + 0.5) * r * 0.2, -L * 0.75, sin(a + 0.5) * r * 0.2)], sp.c2)
+		arm.material_override = tm
+		tentacles.append(arm)
+	# fine trailing tentacles round the rim
+	var nt := 10 if data.sp != "pacific_nettle" else 14
+	var tlen := L * (0.6 if data.sp != "pacific_nettle" else 1.8)
+	for k in range(nt):
+		var a := k * TAU / nt
+		var tv := Node3D.new()
+		tv.position = Vector3(cos(a) * r * 0.92, 0, sin(a) * r * 0.92)
+		body_root.add_child(tv)
+		var tc := Mk.cyl(tv, L * 0.006, L * 0.004, tlen, tm, Vector3(0, -tlen * 0.5, 0), 4)
+		tc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tentacles.append(tv)
+
+## Jellyfish don't swim to places: they drift with the water, pulsing their bell to rise, then sink.
+func _process_jelly(delta: float) -> void:
+	var pulse := sin(t * 2.4 + phase)
+	if bell:
+		bell.scale = Vector3(1.0 + pulse * 0.08, 1.0 - pulse * 0.12, 1.0 + pulse * 0.08)
+	for i in range(tentacles.size()):
+		var tn: Node3D = tentacles[i]
+		tn.rotation.x = sin(t * 1.3 + i * 0.8 + phase) * 0.25
+		tn.rotation.z = cos(t * 1.1 + i * 0.6 + phase) * 0.2
+	# gentle kreisel current: a slow loop around the tank, plus a push upward on each pulse
+	var c := Vector3(-position.y + tank.water_h * 0.5, position.x, 0.0).normalized() * 0.012
+	var lift := maxf(0.0, pulse) * 0.03 - 0.012
+	if timer <= 0.0:
+		timer = randf_range(4.0, 8.0)
+		target = Vector3(randf_range(-0.6, 0.6), randf_range(-0.2, 0.3), randf_range(-0.6, 0.6)) * 0.02
+	vel = vel.lerp(c + Vector3(target.x, lift, target.z), clampf(delta * 1.5, 0, 1))
+	timer -= delta
+	position += vel * delta
+	var m := L * 0.6
+	position = tank.clamp_point(position, m)
+	position.y = clampf(position.y, tank.floor_y() + L * 0.9, tank.water_h - L * 0.35)
+	rotation.z = lerpf(rotation.z, vel.x * -6.0, delta)
+	rotation.x = lerpf(rotation.x, vel.z * 6.0, delta)
+
 func _build_shrimp() -> void:
 	for i in range(5):
 		var z := -L * 0.35 + i * L * 0.17
@@ -202,7 +319,22 @@ func _build_snail() -> void:
 	body_root.add_child(tail_pivot)
 
 # ------------------------------------------------------------------ behaviour
+func _start_hide(hp: Dictionary, time_limit: float) -> void:
+	hide_point = hp.pt
+	hide_door = hp.door
+	hide_node = hp.node
+	state = "go_door"
+	target = hide_door
+	timer = time_limit
+
 func _pick_action() -> void:
+	# a fish inside a decoration swims out through the doorway first
+	if state in ["go_hide", "hiding"] and hide_node != null and is_instance_valid(hide_node) and not data.dead:
+		state = "leave_hide"
+		target = hide_door
+		timer = 5.0
+		return
+	hide_node = null
 	focus = null
 	timer = randf_range(2.0, 5.0)
 	if data.dead:
@@ -220,10 +352,7 @@ func _pick_action() -> void:
 		var r0 := randf()
 		var hp0 = tank.get_hide_point(L) if r0 < 0.3 else null
 		if hp0 != null:
-			state = "go_hide"
-			hide_point = hp0
-			target = hp0
-			timer = 8.0
+			_start_hide(hp0, 8.0)
 			return
 		var pl0 = tank.get_random_plant() if r0 < 0.8 else null
 		if pl0 != null:
@@ -250,10 +379,7 @@ func _pick_action() -> void:
 	if r < shy * 0.35:
 		var hp = tank.get_hide_point(L)
 		if hp != null:
-			state = "go_hide"
-			hide_point = hp
-			target = hp
-			timer = 10.0
+			_start_hide(hp, 10.0)
 			return
 	# playful swimmers love the filter current: they hold position in it, let it carry them, swim back
 	if not crawler and tank.flow_power > 0.0 and randf() < play * 0.3 + 0.05:
@@ -324,15 +450,23 @@ func _process(delta: float) -> void:
 	if food_alert > 0.0:
 		food_alert -= delta
 		if food_alert <= 0.0 and not data.dead and state != "eat":
-			_pick_action()
+			if state in ["go_hide", "hiding", "leave_hide"]:
+				food_alert = 0.5 if state == "leave_hide" else 0.01   # come out of hiding first, then eat
+				if state != "leave_hide":
+					_pick_action()
+			else:
+				_pick_action()
 	if body_mat:
 		body_mat.set_shader_parameter("sick", 1.0 if data.sick and not data.dead else 0.0)
 		body_mat.set_shader_parameter("dead", 1.0 if data.dead else 0.0)
 	if data.dead:
 		_process_dead(delta)
 		return
-	timer -= delta
 	_update_growth()
+	if sp.shape == "jelly":
+		_process_jelly(delta)
+		return
+	timer -= delta
 	var spd := speed * (0.35 if data.sick else 1.0) * clampf(data.health / 60.0, 0.4, 1.0)
 	if Game.is_fry(data):
 		spd *= 0.75
@@ -365,6 +499,23 @@ func _process(delta: float) -> void:
 					_pick_action()   # usually straight on to the next bite while food lasts
 				elif timer <= 0.0:
 					_pick_action()
+		"go_door":
+			if hide_node == null or not is_instance_valid(hide_node):
+				_pick_action()
+			elif position.distance_to(hide_door) < maxf(L * 0.6, 0.02):
+				state = "go_hide"
+				target = hide_point
+				timer = 6.0
+			elif timer <= 0.0:
+				hide_node = null
+				_pick_action()
+		"leave_hide":
+			spd *= 0.7
+			if hide_node == null or not is_instance_valid(hide_node) or position.distance_to(hide_door) < maxf(L * 0.6, 0.02) \
+					or timer <= 0.0:
+				state = "wander"
+				hide_node = null
+				_pick_action()
 		"go_hide":
 			spd *= 0.8
 			if position.distance_to(hide_point) < L * 0.4:
@@ -457,12 +608,23 @@ func _process(delta: float) -> void:
 		position += flow * drift * delta
 	if state != "hiding" and state != "go_hide":
 		position = tank.clamp_point(position, L * 0.5)
+	# swim around decorations, not through them (except into the one we're hiding in, via its door)
+	var inside_ok = hide_node if state in ["go_hide", "hiding", "leave_hide"] else null
+	position = tank.push_out_of_decor(position, L * 0.3, inside_ok)
+	if inside_ok == null:
+		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5), L * 0.3)
 	if crawler:
 		position.y = tank.floor_y() + L * 0.02
 	update_look(delta)
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
 	if tail_pivot:
 		tail_pivot.rotation.y = sin(t * (6.0 + swim * 9.0) + phase) * (0.25 + 0.25 * swim)
+	for i in range(wings.size()):
+		# stingray wings ripple up and down as it glides
+		var side := -1.0 if i == 0 else 1.0
+		wings[i].rotation.z = side * sin(t * (2.5 + swim * 2.0) + phase) * (0.12 + 0.12 * swim)
+	if sp.shape == "ray" and tail_pivot:
+		tail_pivot.rotation.y *= 0.3
 	body_root.position.y = sin(t * 2.0 + phase) * L * 0.03
 	var tilt := 0.0
 	if data.sick:
@@ -574,6 +736,7 @@ func _process_dead(delta: float) -> void:
 	position.y = move_toward(position.y, top, delta * 0.03)
 	# floating bodies get pushed around by the filter current
 	position = tank.clamp_point(position + tank.flow_at(position) * 0.8 * delta, L * 0.5)
+	position = tank.push_out_of_decor(position, L * 0.3)
 	position.y = minf(position.y, top)
 	body_root.rotation.z = lerpf(body_root.rotation.z, PI, delta * 0.8)
 	if tail_pivot:

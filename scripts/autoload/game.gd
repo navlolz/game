@@ -146,7 +146,7 @@ func next_uid() -> int:
 func new_tank_data(type: String) -> Dictionary:
 	var salt: bool = Data.FIXTURES[type].water == "salt"
 	return {"fish": [], "plants": [], "decor": [], "substrate": "aragonite" if salt else "gravel_natural",
-		"dirt": 5.0, "algae": 0.0, "filter": 1, "light": 4 if salt else 1, "heater": true, "air": false,
+		"dirt": 5.0, "algae": 0.0, "filter": 1, "light": (3 if Data.FIXTURES[type].get("jelly", false) else 4) if salt else 1, "heater": true, "air": false,
 		"co2": false, "fert": 0.0, "medicated": 0.0, "fed": 0.0}
 
 func new_shelf_data(type: String) -> Dictionary:

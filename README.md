@@ -36,7 +36,9 @@ external art assets.
 - **Shelves:** carry a product box to a shelf slot and press E to stock it. Customers take items off shelves.
 - **Fish:** carry a fish box to a tank and press E (one fish) or F (all). Saltwater fish need a saltwater tank; sharks need the Shark Tank.
 - **Decorating:** use plant and decoration boxes on a tank. Fish **hide inside** skulls, castles, caves, logs,
-  huts and shipwrecks, and **peck at and play around** live plants (the plants wiggle when nibbled).
+  huts and shipwrecks (swimming in and out through the doorway), swim around decorations rather than
+  through them, and **peck at and play around** live plants (the plants wiggle when nibbled). Plants and
+  decorations have separate limits per tank (a 40 gal tank holds 18 plants and 9 decorations).
 - **Equipment:** use filters, LED lights, heaters, air pumps, CO2, gravel/sand, medicine, bacteria starter and
   fertilizer directly on a tank.
 - **Tank care:** algae grows on the glass, and the water gets murky from waste and leftover food. Dirty water
@@ -53,8 +55,8 @@ external art assets.
 - **Checkout:** press E at the register to step behind the counter. Customers put their items on the belt:
   click each one to scan it. Cash customers put their money down: click it, the drawer opens, then click
   bills and coins in the drawer to count the change into the tray (click the tray to put one back) and press
-  Enter. Card customers: click the card and type the total on the terminal keypad (or your number keys), then
-  OK / Enter. Esc steps away from the register.
+  Enter. Card customers: click the card and type the total on the terminal keypad, or just start typing it with
+  your number keys (the card goes in by itself), then OK / Enter. Esc steps away from the register.
 - **Filters you can see working:** sponge filters stream bubbles up their lift tube; hang-on-back filters pour a
   waterfall back into the tank that churns the surface and sends bubbles plunging down; canister filters sit
   beside the stand with hoses over the rim and a spray bar pushing a current across the tank. Specks in the
@@ -95,9 +97,17 @@ external art assets.
   water, or they fade and **bleach** white and eventually die. Reef gear: protein skimmer (keeps the water
   cleaner), wavemaker (strong visible current), coral food and calcium supplement (faster coral growth), live
   sand, crushed coral, salt mix, RO water, refractometers and test kits.
+- **Stingrays:** blue spotted and yellow stingrays glide along the sand with rippling wings (90 gal tanks or
+  bigger); cownose rays need the Shark Tank.
+- **Jellyfish:** moon, blue blubber, spotted lagoon jellies and Pacific sea nettles pulse and drift in the
+  30 gal **Jellyfish Tank** (a kreisel tank: normal filters would suck them in), and nothing else can live there.
 - **Sharks** (Shark Permit, level 6): the giant **300 gallon Shark Tank** holds coral catsharks, bamboo and
   epaulette sharks that cruise the bottom, and blacktip reef sharks. Sharks only live in the Shark Tank and
   want **Shark Food** (frozen squid and shrimp chunks); flakes barely count for them.
+- **Graphics settings** (pause menu or main menu): Low / Medium / High presets, or set shadows, glow,
+  anti-aliasing, render resolution, bubble & water effects, how many ceiling lights, a frame rate limit and
+  V-Sync one by one. Lower settings help weaker computers. Settings are remembered.
+- **Save & Quit to Main Menu** in the pause menu saves and goes back to the title screen.
 - **Save files:** **Download Save File** in the pause menu saves your game to a file on your computer, and
   **Load Save File...** (pause menu or main menu) loads it back, photos included. Handy for the web version if
   you clear your browser data.
@@ -108,7 +118,7 @@ external art assets.
 
 ## Content
 
-- 58 fish species (freshwater community fish, cichlids, bottom dwellers, shrimp, snails, exotics, saltwater fish, inverts and 4 sharks).
+- 65 fish species (freshwater community fish, cichlids, bottom dwellers, shrimp, snails, exotics, saltwater fish, inverts, 4 sharks, 3 stingrays and 4 jellyfish).
 - 28 live plants, corals and anemones, 15 decorations, 9 substrates, and 100+ store products across 11 categories.
 
 ## Project layout

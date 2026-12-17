@@ -12,6 +12,44 @@ var music_player: AudioStreamPlayer
 var music_volume := 0.6     # 0..1
 var sfx_volume := 0.8       # 0..1
 var mouse_sens := 1.0       # look-speed multiplier, 0.1..3 (kept with the other settings)
+
+# ------------------------------------------------------------------ graphics settings
+signal graphics_changed
+const GFX_PRESETS := {
+	"Low": {"shadows": false, "glow": false, "msaa": 0, "scale": 0.67, "effects": 0.35, "lights": false},
+	"Medium": {"shadows": true, "glow": false, "msaa": 0, "scale": 0.85, "effects": 0.7, "lights": true},
+	"High": {"shadows": true, "glow": true, "msaa": 1, "scale": 1.0, "effects": 1.0, "lights": true},
+}
+## shadows / glow / lights (extra ceiling lights) on-off, msaa 0=off 1=2x 2=4x, scale = 3D render
+## resolution 0.5..1, effects = how many bubbles and water specks (0.2..1), fps cap 0 = unlimited.
+var gfx := {"shadows": true, "glow": true, "msaa": 1, "scale": 1.0, "effects": 1.0, "lights": true,
+	"vsync": true, "fps": 0}
+
+## Scales a particle count by the effects setting (never below 1).
+func fx(n: int) -> int:
+	return maxi(1, int(round(n * float(gfx.effects))))
+
+func set_gfx(key: String, value) -> void:
+	gfx[key] = value
+	apply_graphics()
+	_save_settings()
+
+func set_gfx_preset(name: String) -> void:
+	for k in GFX_PRESETS[name]:
+		gfx[k] = GFX_PRESETS[name][k]
+	apply_graphics()
+	_save_settings()
+
+## Window-wide settings here; the store (shadows, glow, lights, effects) listens to graphics_changed.
+func apply_graphics() -> void:
+	var vp := get_viewport()
+	if vp:
+		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(gfx.msaa), 0, 2)]
+		vp.scaling_3d_scale = clampf(float(gfx.scale), 0.5, 1.0)
+	Engine.max_fps = int(gfx.fps)
+	if not OS.has_feature("web"):
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if gfx.vsync else DisplayServer.VSYNC_DISABLED)
+	emit_signal("graphics_changed")
 var _music_buf := PackedFloat32Array()
 var _music_pos := 0
 var _music_len := 0
@@ -27,6 +65,7 @@ func _ready() -> void:
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	_load_settings()
+	apply_graphics.call_deferred()
 	for i in range(10):
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
@@ -94,6 +133,8 @@ func _save_settings() -> void:
 	cf.set_value("audio", "music", music_volume)
 	cf.set_value("audio", "sfx", sfx_volume)
 	cf.set_value("controls", "mouse_sens", mouse_sens)
+	for k in gfx:
+		cf.set_value("graphics", k, gfx[k])
 	cf.save(SETTINGS_PATH)
 
 func _load_settings() -> void:
@@ -102,6 +143,8 @@ func _load_settings() -> void:
 		music_volume = float(cf.get_value("audio", "music", music_volume))
 		sfx_volume = float(cf.get_value("audio", "sfx", sfx_volume))
 		mouse_sens = clampf(float(cf.get_value("controls", "mouse_sens", mouse_sens)), 0.1, 3.0)
+		for k in gfx:
+			gfx[k] = cf.get_value("graphics", k, gfx[k])
 
 func _apply_volumes() -> void:
 	for pair in [["Music", music_volume], ["SFX", sfx_volume]]:

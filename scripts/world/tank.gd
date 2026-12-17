@@ -101,19 +101,66 @@ func random_point(zone: String, m: float) -> Vector3:
 		y = randf_range(water_h * 0.55, water_h - 0.03)
 	elif zone == "bottom":
 		y = randf_range(floor_y() + 0.01, floor_y() + 0.06)
-	return clamp_point(Vector3(randf_range(-W * 0.5, W * 0.5), y, randf_range(-D * 0.5, D * 0.5)), m)
+	var pt := clamp_point(Vector3(randf_range(-W * 0.5, W * 0.5), y, randf_range(-D * 0.5, D * 0.5)), m)
+	for i in range(6):
+		if not inside_decor(pt, m * 0.4):
+			break
+		pt = clamp_point(Vector3(randf_range(-W * 0.5, W * 0.5), y, randf_range(-D * 0.5, D * 0.5)), m)
+	return clamp_point(push_out_of_decor(pt, m * 0.4), m)
 
+## A hiding spot inside a decoration: {"pt", "door", "node"} in water space, or null.
 func get_hide_point(fish_len: float):
-	var pts := []
+	var opts := []
 	for d in decor_nodes:
 		var s: float = d.get_meta("size", 0.1)
 		if fish_len > s * 0.9:
 			continue  # too big to fit inside
-		for hp in d.get_meta("hide", []):
-			pts.append(d.transform * hp)
-	if pts.is_empty():
+		var hs: Array = d.get_meta("hide", [])
+		var ds: Array = d.get_meta("doors", [])
+		for i in range(hs.size()):
+			var door: Vector3 = d.transform * (ds[i] if i < ds.size() else hs[i] + Vector3(0, 0, s))
+			opts.append({"pt": d.transform * hs[i], "door": clamp_point(door, fish_len * 0.5), "node": d})
+	if opts.is_empty():
 		return null
-	return pts[randi() % pts.size()]
+	return opts.pick_random()
+
+## Pushes a point (fish centre, radius r) out of every decoration's solid shape, except `skip`
+## (the decoration a fish is hiding in). Returns the corrected point.
+func push_out_of_decor(p: Vector3, r: float, skip = null) -> Vector3:
+	# a few passes: being pushed out of one decoration can land the fish inside a neighbouring one
+	for pass_i in range(4):
+		var q := _push_once(p, r, skip)
+		if q.distance_squared_to(p) < 0.0000001:
+			return q
+		p = q
+	return p
+
+func _push_once(p: Vector3, r: float, skip) -> Vector3:
+	for d in decor_nodes:
+		if d == skip or not is_instance_valid(d):
+			continue
+		var s: float = d.get_meta("size", 0.1)
+		if absf(p.x - d.position.x) > s * 1.6 + r or absf(p.z - d.position.z) > s * 1.6 + r:
+			continue
+		for cap in d.get_meta("solids", []):
+			var a: Vector3 = d.transform * cap[0]
+			var b: Vector3 = d.transform * cap[1]
+			var ab := b - a
+			var t := 0.0
+			if ab.length_squared() > 0.000001:
+				t = clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			var q := a + ab * t
+			var off := p - q
+			var need: float = cap[2] + r
+			var dist := off.length()
+			if dist < need:
+				var n := off / dist if dist > 0.0001 else Vector3.UP
+				p = q + n * need
+	return p
+
+## True if a point is inside any decoration's solid shape.
+func inside_decor(p: Vector3, r: float) -> bool:
+	return push_out_of_decor(p, r).distance_to(p) > 0.0005
 
 func get_random_plant():
 	if plant_nodes.is_empty():
@@ -207,8 +254,12 @@ func _free_spot(radius: float, prefer_back: bool) -> Vector2:
 			best = Vector2(x, z)
 	return best
 
+## How many plants / corals and how many decorations fit (counted separately).
 func max_items() -> int:
-	return int(W * 9.0)
+	return int(W * 14.0) + 2
+
+func max_decor() -> int:
+	return int(W * 6.0) + 2
 
 func living_fish() -> Array:
 	var out := []
@@ -292,8 +343,15 @@ func fry_counts() -> Dictionary:
 func can_add_fish(sp: String) -> String:
 	if Data.FISH[sp].water != spec.water:
 		return "%s needs a %s tank!" % [Data.FISH[sp].name, "saltwater" if Data.FISH[sp].water == "salt" else "freshwater"]
-	if Data.FISH[sp].get("shark", false) and not spec.get("shark", false):
-		return "Sharks need the big 300 Gallon Shark Tank!"
+	var fsp: Dictionary = Data.FISH[sp]
+	if fsp.get("shark", false) and not spec.get("shark", false):
+		return "%s needs the big 300 Gallon Shark Tank!" % fsp.name
+	if fsp.get("jelly", false) and not spec.get("jelly", false):
+		return "Jellyfish need a Jellyfish Tank - normal filters would suck them in!"
+	if spec.get("jelly", false) and not fsp.get("jelly", false):
+		return "Only jellyfish can live in the Jellyfish Tank."
+	if W < float(fsp.get("min_w", 0.0)) - 0.001:
+		return "%s needs a bigger tank (90 gallons or more)." % fsp.name
 	if bioload() + Data.FISH[sp].size > spec.cap * 1.5:
 		return "This tank is way too crowded!"
 	return ""
@@ -347,7 +405,7 @@ func remove_dead() -> int:
 	return n
 
 func add_plant(id: String) -> bool:
-	if td.plants.size() + td.decor.size() >= max_items():
+	if td.plants.size() >= max_items():
 		Game.emit_signal("notify", "No room left in this tank.", Color(1, 0.6, 0.4))
 		return false
 	if Data.PLANTS[id].salt != is_salt():
@@ -367,7 +425,7 @@ func add_plant(id: String) -> bool:
 	return true
 
 func add_decor(id: String) -> bool:
-	if td.plants.size() + td.decor.size() >= max_items():
+	if td.decor.size() >= max_decor():
 		Game.emit_signal("notify", "No room left in this tank.", Color(1, 0.6, 0.4))
 		return false
 	var sz: float = Data.DECOR[id].size
@@ -1143,7 +1201,7 @@ func _particles(pos: Vector3, dir: Vector3, speed: float, life: float, amount: i
 	m.rings = 3
 	m.material = Mk.mat(color, 0.1)
 	p.mesh = m
-	p.amount = amount
+	p.amount = Sfx.fx(amount)
 	p.lifetime = life
 	p.direction = dir.normalized()
 	p.spread = spread

@@ -483,6 +483,8 @@ func _insert_card() -> void:
 	for a in card_node.find_children("*", "Area3D", false, false):
 		a.collision_layer = 0
 		a.set_meta("base_scale", Vector3.ONE)
+		if a.has_meta("hi"):
+			a.get_meta("hi").visible = false
 	if hover_area != null and is_instance_valid(hover_area) and hover_area.get_parent() == card_node:
 		hover_area = null
 	var tw := card_node.create_tween()
@@ -766,7 +768,7 @@ func _refresh_overlay() -> void:
 					Mk.money(given), Mk.money(due), col, Mk.money(counted)]
 				t += "[color=#bfe0ff]Click bills and coins in the drawer. Click the tray to put one back.[/color]"
 			"pay_card":
-				t += "[color=#a0ffa0]Customer pays by CARD. Click their card.[/color]"
+				t += "[color=#a0ffa0]Customer pays by CARD. Click their card, or just type the total with your number keys.[/color]"
 			"card":
 				t += "Typed: [b]%s[/b]\n[color=#bfe0ff]Type the total on the keypad (or your number keys), then OK / Enter.[/color]" \
 					% _entry_text()
@@ -787,24 +789,47 @@ func _unhandled_input(event: InputEvent) -> void:
 			a.get_meta("act").call()
 			get_viewport().set_input_as_handled()
 			_update_hover(event.position)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		var kc: int = event.keycode
-		if phase == "card":
-			if kc >= KEY_0 and kc <= KEY_9:
-				key_press(str(kc - KEY_0))
-			elif kc >= KEY_KP_0 and kc <= KEY_KP_9:
-				key_press(str(kc - KEY_KP_0))
-			elif kc == KEY_BACKSPACE:
-				card_entry = card_entry.left(card_entry.length() - 1)
-				_update_displays()
-			elif kc == KEY_ENTER or kc == KEY_KP_ENTER:
-				key_press("OK")
-			else:
-				return
+
+## Keyboard entry for the card terminal (and Enter to hand over change). Handled in _input so a focused
+## on-screen button can't swallow the keys. Typing a digit while the card is still on the counter
+## takes the card for you, so you can go straight to typing the amount.
+func _input(event: InputEvent) -> void:
+	if not player_busy or overlay == null or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	var kc: int = event.keycode
+	var digit := _key_digit(event)
+	if phase == "pay_card" and (digit != "" or kc == KEY_ENTER or kc == KEY_KP_ENTER):
+		take_card()
+		if digit == "":
 			get_viewport().set_input_as_handled()
-		elif phase == "change" and (kc == KEY_ENTER or kc == KEY_KP_ENTER):
-			give_change()
-			get_viewport().set_input_as_handled()
+			return
+	if phase == "card":
+		if digit != "":
+			key_press(digit)
+		elif kc == KEY_BACKSPACE:
+			card_entry = card_entry.left(card_entry.length() - 1)
+			_update_displays()
+		elif kc == KEY_DELETE or kc == KEY_C:
+			key_press("C")
+		elif kc == KEY_ENTER or kc == KEY_KP_ENTER:
+			key_press("OK")
+		else:
+			return
+		get_viewport().set_input_as_handled()
+	elif phase == "change" and (kc == KEY_ENTER or kc == KEY_KP_ENTER):
+		give_change()
+		get_viewport().set_input_as_handled()
+
+## The digit a key press types ("" if none): number row, numpad, or the typed character on any layout.
+static func _key_digit(e: InputEventKey) -> String:
+	if e.unicode >= 48 and e.unicode <= 57:
+		return char(e.unicode)
+	for kc in [e.keycode, e.physical_keycode]:
+		if kc >= KEY_0 and kc <= KEY_9:
+			return str(kc - KEY_0)
+		if kc >= KEY_KP_0 and kc <= KEY_KP_9:
+			return str(kc - KEY_KP_0)
+	return ""
 
 func _pick(mp: Vector2) -> Area3D:
 	var from := cam.project_ray_origin(mp)
@@ -820,17 +845,18 @@ func _pick(mp: Vector2) -> Area3D:
 func _update_hover(mp: Vector2) -> void:
 	var a := _pick(mp)
 	if a != hover_area:
-		if hover_area != null and is_instance_valid(hover_area):
-			var p: Node3D = hover_area.get_meta("vis")
-			if is_instance_valid(p):
-				p.scale = hover_area.get_meta("base_scale")
+		# highlight with a soft glow box on the hovered button only. (Scaling the object used to grow the
+		# whole terminal or drawer, which moved the button out from under the mouse: it flickered.)
+		if hover_area != null and is_instance_valid(hover_area) and hover_area.has_meta("hi"):
+			hover_area.get_meta("hi").visible = false
 		hover_area = a
-		if a != null:
-			var p2: Node3D = a.get_meta("vis")
-			p2.scale = a.get_meta("base_scale") * 1.12
-	if ov_hint:
-		ov_hint.text = a.get_meta("hint") if a != null else ""
-		ov_hint.get_parent().visible = a != null
+		if a != null and a.has_meta("hi"):
+			a.get_meta("hi").visible = true
+		if ov_hint:
+			ov_hint.text = a.get_meta("hint") if a != null else ""
+			ov_hint.get_parent().visible = a != null
+
+static var _hi_mat: StandardMaterial3D
 
 # ------------------------------------------------------------------ helpers
 func _clickable(parent: Node3D, size: Vector3, pos: Vector3, act: Callable, hint: String) -> Area3D:
@@ -848,6 +874,24 @@ func _clickable(parent: Node3D, size: Vector3, pos: Vector3, act: Callable, hint
 	a.set_meta("hint", hint)
 	a.set_meta("vis", parent)
 	a.set_meta("base_scale", parent.scale)
+	if _hi_mat == null:
+		_hi_mat = StandardMaterial3D.new()
+		_hi_mat.albedo_color = Color(1.0, 0.95, 0.5, 0.22)
+		_hi_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_hi_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hi_mat.emission_enabled = true
+		_hi_mat.emission = Color(1.0, 0.9, 0.4)
+		_hi_mat.emission_energy_multiplier = 0.6
+		_hi_mat.no_depth_test = false
+	var hi := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = size * 1.04
+	hi.mesh = hm
+	hi.material_override = _hi_mat
+	hi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hi.visible = false
+	a.add_child(hi)
+	a.set_meta("hi", hi)
 	parent.add_child(a)
 	return a
 
@@ -855,6 +899,10 @@ func _set_areas(list: Array, on: bool) -> void:
 	for a in list:
 		if is_instance_valid(a):
 			a.collision_layer = CLICK_LAYER if on else 0
+			if not on and a.has_meta("hi"):
+				a.get_meta("hi").visible = false
+				if a == hover_area:
+					hover_area = null
 
 func _beep(freq := 1600.0, dur := 0.09) -> void:
 	if beep_player == null:

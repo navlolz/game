@@ -15,7 +15,7 @@ var LICENSES := {
 	"lic_exotic": {"name": "Exotic Fish License", "cost": 5000, "level": 7,
 		"desc": "Discus, Silver Arowana, Mandarin Dragonets and 125 gal display tanks."},
 	"lic_shark": {"name": "Shark Permit", "cost": 4000, "level": 6,
-		"desc": "The giant 300 gallon Shark Tank, bamboo, epaulette, coral cat and blacktip reef sharks, plus shark food."},
+		"desc": "The giant 300 gallon Shark Tank, bamboo, epaulette, coral cat and blacktip reef sharks, cownose rays, plus shark food."},
 }
 
 # ---------------------------------------------------------------- products
@@ -49,6 +49,8 @@ var FIXTURES := {
 		"cap": 16, "water": "salt", "lic": "lic_reef"},
 	"reef_90": {"name": "90 Gallon Reef Tank", "kind": "tank", "cost": 1400, "w": 1.7, "d": 0.56, "h": 0.6,
 		"cap": 30, "water": "salt", "lic": "lic_reef"},
+	"jelly_30": {"name": "30 Gallon Jellyfish Tank (Kreisel)", "kind": "tank", "cost": 900, "w": 0.9, "d": 0.45, "h": 0.55,
+		"cap": 12, "water": "salt", "lic": "lic_reef", "jelly": true},
 	"shark_300": {"name": "300 Gallon Shark Tank", "kind": "tank", "cost": 4800, "w": 2.8, "d": 0.75, "h": 0.95,
 		"cap": 90, "water": "salt", "lic": "lic_shark", "shark": true},
 	"reef_150": {"name": "150 Gallon Reef Display", "kind": "tank", "cost": 2600, "w": 2.1, "d": 0.62, "h": 0.66,
@@ -459,6 +461,22 @@ func _build_fish() -> void:
 		{"water": "salt", "batch": 1, "lic": "lic_shark", "zone": "bottom", "shy": 0.3, "hardy": 0.85, "shark": true})
 	_f("blacktip_shark", "Blacktip Reef Shark", 520.0, 1199.99, 24, "shark", "8a96a0", "e8ecef", "111111", 4, 0.32,
 		{"water": "salt", "batch": 1, "lic": "lic_shark", "zone": "mid", "shy": 0.1, "hardy": 0.6, "shark": true, "active": true})
+	# stingrays: glide along the sand; they need a big tank
+	_f("blue_spotted_ray", "Blue Spotted Stingray", 120.0, 279.99, 8, "ray", "c9a06a", "2a7bff", "f2e8d8", 3, 0.22,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "zone": "bottom", "shy": 0.4, "hardy": 0.5, "min_w": 1.6})
+	_f("yellow_ray", "Yellow Stingray", 90.0, 199.99, 7, "ray", "c8b04a", "6a5a2a", "f2e8d8", 8, 0.2,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "zone": "bottom", "shy": 0.3, "hardy": 0.8, "min_w": 1.6})
+	_f("cownose_ray", "Cownose Ray", 300.0, 699.99, 16, "ray", "8a7a60", "efe6d6", "f2e8d8", 4, 0.3,
+		{"water": "salt", "batch": 1, "lic": "lic_shark", "zone": "mid", "shy": 0.2, "hardy": 0.7, "shark": true})
+	# jellyfish: drift and pulse; they only live in a Jellyfish (kreisel) Tank
+	_f("moon_jelly", "Moon Jellyfish", 25.0, 59.99, 1.5, "jelly", "dfe8ff", "ff9ad8", "ffffff", 0, 0.08,
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "hardy": 0.6, "jelly": true})
+	_f("blue_blubber", "Blue Blubber Jellyfish", 35.0, 79.99, 2, "jelly", "7fb0ff", "2a5aff", "ffffff", 0, 0.1,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "hardy": 0.6, "jelly": true})
+	_f("spotted_lagoon_jelly", "Spotted Lagoon Jellyfish", 40.0, 89.99, 2, "jelly", "c8b07a", "fff6d8", "ffffff", 3, 0.1,
+		{"water": "salt", "batch": 1, "lic": "lic_reef", "hardy": 0.6, "jelly": true})
+	_f("pacific_nettle", "Pacific Sea Nettle", 60.0, 129.99, 2, "jelly", "ff9a3a", "a03a1a", "ffffff", 0, 0.11,
+		{"water": "salt", "batch": 1, "lic": "lic_exotic", "hardy": 0.4, "jelly": true})
 	_f("mandarin", "Mandarin Dragonet", 18.0, 44.99, 1.5, "round", "ff7a1a", "1fa0ff", "000000", 8, 0.06,
 		{"water": "salt", "batch": 1, "lic": "lic_exotic", "zone": "bottom", "shy": 0.6, "hardy": 0.3})
 

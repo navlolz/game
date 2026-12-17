@@ -292,6 +292,9 @@ func show_main_menu() -> void:
 	var ib := _btn("Load Save File...", import_save_file)
 	ib.custom_minimum_size.y = 40
 	v.add_child(ib)
+	var gb := _btn("Graphics Settings", _open_graphics)
+	gb.custom_minimum_size.y = 40
+	v.add_child(gb)
 	if not OS.has_feature("web"):
 		var qb := _btn("Quit", func(): get_tree().quit())
 		qb.custom_minimum_size.y = 50
@@ -383,7 +386,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ================================================================= pause
 func _open_pause() -> void:
-	var r := _make_panel("Paused", Vector2(480, 580))
+	var r := _make_panel("Paused", Vector2(480, 660))
 	var v: VBoxContainer = r[1]
 	v.add_child(_btn("Resume", close_panel))
 	for row in [["Music", Sfx.music_volume, true], ["Sound effects", Sfx.sfx_volume, false]]:
@@ -418,18 +421,95 @@ func _open_pause() -> void:
 	var ml := _lbl("Mouse sensitivity")
 	ml.custom_minimum_size.x = 150
 	v.add_child(_hbox([ml, ms, ms_val]))
+	v.add_child(_btn("Graphics Settings...", _open_graphics))
 	v.add_child(_btn("Save Game", func(): main.save_now()))
 	v.add_child(_hbox([_btn("Download Save File", export_save_file), _btn("Load Save File...", import_save_file)]))
 	v.add_child(_btn("Help", func():
 		close_panel()
 		help_panel.visible = true))
+	v.add_child(_btn("Save & Quit to Main Menu", save_and_quit_to_menu))
 	if not OS.has_feature("web"):
-		v.add_child(_btn("Save & Quit", func():
+		v.add_child(_btn("Save & Quit Game", func():
 			main.save_now()
 			get_tree().quit()))
 	v.add_child(_lbl("Tip: the game auto-saves every night.", 14, Color(0.7, 0.8, 0.9)))
 	_open(r[0])
 	get_tree().paused = true
+
+## Saves, then goes back to the title screen (a fresh copy of the main scene shows the main menu).
+func save_and_quit_to_menu() -> void:
+	main.save_now()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file(main.scene_file_path if main.scene_file_path != "" else "res://scenes/main.tscn")
+
+## Graphics options: a quality preset plus each setting on its own, for weaker computers.
+func _open_graphics() -> void:
+	var from_menu := main_menu != null
+	var r := _make_panel("Graphics Settings", Vector2(560, 640))
+	var v: VBoxContainer = r[1]
+	v.add_child(_lbl("Lower settings run faster on weaker computers.", 15, Color(0.75, 0.85, 0.95)))
+	var presets: Array = []
+	for pn in ["Low", "Medium", "High"]:
+		presets.append(_btn(pn, func():
+			Sfx.set_gfx_preset(pn)
+			close_panel()
+			_open_graphics()))
+	var pl := _lbl("Quality preset")
+	pl.custom_minimum_size.x = 170
+	v.add_child(_hbox([pl] + presets))
+	var row := func(label: String, ctl: Control) -> void:
+		var l := _lbl(label)
+		l.custom_minimum_size.x = 170
+		v.add_child(_hbox([l, ctl]))
+	for item in [["Shadows", "shadows"], ["Glow / bloom", "glow"], ["All ceiling lights", "lights"]]:
+		var cb := CheckButton.new()
+		cb.button_pressed = bool(Sfx.gfx[item[1]])
+		var key: String = item[1]
+		cb.toggled.connect(func(on): Sfx.set_gfx(key, on))
+		row.call(item[0], cb)
+	var aa := OptionButton.new()
+	for o in ["Off", "MSAA 2x", "MSAA 4x"]:
+		aa.add_item(o)
+	aa.selected = clampi(int(Sfx.gfx.msaa), 0, 2)
+	aa.item_selected.connect(func(i): Sfx.set_gfx("msaa", i))
+	row.call("Anti-aliasing", aa)
+	for item in [["Render resolution", "scale", 0.5, 1.0], ["Bubbles & water effects", "effects", 0.2, 1.0]]:
+		var sl := HSlider.new()
+		sl.min_value = item[2]
+		sl.max_value = item[3]
+		sl.step = 0.05
+		sl.value = float(Sfx.gfx[item[1]])
+		sl.custom_minimum_size.x = 200
+		var vl := _lbl("%d%%" % roundi(sl.value * 100))
+		vl.custom_minimum_size.x = 60
+		var key: String = item[1]
+		sl.value_changed.connect(func(val): vl.text = "%d%%" % roundi(val * 100))
+		# apply when the slider is let go (rebuilding the tank effects on every tick would stutter)
+		sl.drag_ended.connect(func(_c): Sfx.set_gfx(key, sl.value))
+		var l := _lbl(item[0])
+		l.custom_minimum_size.x = 170
+		v.add_child(_hbox([l, sl, vl]))
+	var fps := OptionButton.new()
+	var caps := [0, 30, 60, 120]
+	for c in caps:
+		fps.add_item("Unlimited" if c == 0 else "%d FPS" % c)
+	fps.selected = maxi(0, caps.find(int(Sfx.gfx.fps)))
+	fps.item_selected.connect(func(i): Sfx.set_gfx("fps", caps[i]))
+	row.call("Frame rate limit", fps)
+	if not OS.has_feature("web"):
+		var vs := CheckButton.new()
+		vs.button_pressed = bool(Sfx.gfx.vsync)
+		vs.toggled.connect(func(on): Sfx.set_gfx("vsync", on))
+		row.call("V-Sync", vs)
+	v.add_child(_lbl("FPS: %d" % Engine.get_frames_per_second(), 14, Color(0.7, 0.8, 0.9)))
+	v.add_child(_btn("Back", func():
+		close_panel()
+		if not from_menu:
+			_open_pause()))
+	_open(r[0])
+	if not from_menu:
+		get_tree().paused = true
 
 # ================================================================= computer
 func open_computer() -> void:
@@ -1303,7 +1383,8 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 		var bt: String = t.breeding_text(sp)
 		if bt != "":
 			s += "      [color=#ffc8e0]Breeding: %s[/color]\n" % bt
-	s += "\n[b][color=#7fd8ff]Plants & decorations[/color][/b] (%d/%d)\n" % [td.plants.size() + td.decor.size(), t.max_items()]
+	s += "\n[b][color=#7fd8ff]Plants & decorations[/color][/b] (plants %d/%d, decorations %d/%d)\n" % [td.plants.size(),
+		t.max_items(), td.decor.size(), t.max_decor()]
 	for p in td.plants:
 		s += "  %s (%d%% grown)\n" % [Data.PLANTS[p.id].name, int(float(p.growth) * 100)]
 	for d in td.decor:

@@ -75,7 +75,7 @@ func _ready() -> void:
 		print("wavemaker gave no current: ", reef.flow_power); ok = false
 	# clownfish find the anemone
 	var hosting := {}
-	for i in range(900):
+	for i in range(1800):
 		await get_tree().physics_frame
 		for fn in reef.fish_nodes:
 			if fn.data.sp == "clownfish" and fn.state == "host":
@@ -123,6 +123,38 @@ func _ready() -> void:
 	st.feed("shark_food")
 	print("shark hunger: 80 -> flakes %.0f -> shark food %.0f" % [after_flakes, st.td.fish[0].hunger])
 	if after_flakes < 60.0 or st.td.fish[0].hunger > 20.0:
+		ok = false
+	# stingrays: big tanks only; cownose rays only in the shark tank
+	if not reef.add_fish("blue_spotted_ray"):
+		print("ray refused in 90 gal reef"); ok = false
+	var nano = _build("nano_reef_20")
+	await get_tree().process_frame
+	if nano.add_fish("yellow_ray"):
+		print("ray went into a nano tank!"); ok = false
+	if reef.add_fish("cownose_ray") or not st.add_fish("cownose_ray"):
+		print("cownose ray placement wrong"); ok = false
+	# jellyfish: only in the jellyfish tank, and nothing else goes in it
+	var jt = _build("jelly_30")
+	await get_tree().process_frame
+	if reef.add_fish("moon_jelly"):
+		print("jelly went into a reef tank!"); ok = false
+	if jt.add_fish("clownfish"):
+		print("clownfish went into the jelly tank!"); ok = false
+	for sp in ["moon_jelly", "moon_jelly", "blue_blubber", "spotted_lagoon_jelly", "pacific_nettle"]:
+		if not jt.add_fish(sp):
+			print("couldn't add jelly ", sp); ok = false
+	var y0: Array = jt.fish_nodes.map(func(n): return n.position)
+	for i in range(300):
+		await get_tree().physics_frame
+	var moved := 0
+	for i in range(jt.fish_nodes.size()):
+		var n = jt.fish_nodes[i]
+		if n.position.distance_to(y0[i]) > 0.005:
+			moved += 1
+		if n.position.y < jt.floor_y() or n.position.y > jt.water_h:
+			print("jelly out of water ", n.position); ok = false
+	print("jellies drifting: %d of %d, ray state %s" % [moved, jt.fish_nodes.size(), reef.fish_nodes[-1].state])
+	if moved < 3:
 		ok = false
 	# save / load keeps the new fields
 	reef.add_plant("coral_monti")

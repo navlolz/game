@@ -8,6 +8,7 @@ var phase := 0
 var placed := false
 var checkouts := 0
 var keys_clicked := false
+var keys_typed := false
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
@@ -72,8 +73,8 @@ func _process(_d: float) -> void:
 			reg.enter_player_mode()
 			var money_before: float = Game.money - _rewards
 			var tot: float = c.total()
-			if not keys_clicked:
-				c.pays_cash = false   # make sure the card terminal gets tested at least once (before payment is shown)
+			if not keys_clicked or not keys_typed:
+				c.pays_cash = false   # test the card terminal by mouse, then by keyboard (before payment is shown)
 			for k in range(reg.units.size()):
 				reg.scan_unit(k)
 			assert(absf(reg.scanned_total() - tot) < 0.01, "scanned total mismatch")
@@ -84,6 +85,24 @@ func _process(_d: float) -> void:
 					reg.add_change(v)
 				assert(absf(reg.change_counted() - reg.change_due()) < 0.005, "change mismatch")
 				reg.give_change()
+			elif keys_clicked:
+				# keyboard only: just start typing the amount (the card gets taken automatically)
+				var card_ref2 = reg.card_node
+				for ch in str(int(round(tot * 100.0))):
+					var ev := InputEventKey.new()
+					ev.pressed = true
+					ev.unicode = ch.unicode_at(0)
+					ev.keycode = KEY_0 + int(ch)
+					reg._input(ev)
+				var en := InputEventKey.new()
+				en.pressed = true
+				en.keycode = KEY_ENTER
+				reg._input(en)
+				assert(reg.phase == "done", "keyboard card entry failed, phase " + reg.phase)
+				keys_typed = true
+				reg.done_t = 0.0
+				reg._process(0.016)
+				assert(card_ref2 == null or card_ref2.is_queued_for_deletion(), "card left in the terminal")
 			else:
 				reg.take_card()
 				assert(reg.card_node.get_parent() == reg.term_node, "card not moved into the terminal")
@@ -93,6 +112,11 @@ func _process(_d: float) -> void:
 				for ka in reg.key_areas:
 					var sp: Vector2 = reg.cam.unproject_position(ka.global_position)
 					assert(reg._pick(sp) == ka, "keypad key not clickable: " + str(ka.get_meta("hint")))
+					# hovering a key must not move anything (it used to grow the terminal and flicker)
+					for k2 in range(3):
+						reg._update_hover(sp)
+						assert(reg.hover_area == ka, "hover flickered off key " + str(ka.get_meta("hint")))
+					assert(ka.get_meta("hi").visible and reg.term_node.scale.is_equal_approx(Vector3.ONE), "hover moved the terminal")
 				keys_clicked = true
 				reg.key_press("9")
 				reg.key_press("OK")   # wrong amount: should be rejected
@@ -126,6 +150,7 @@ func _process(_d: float) -> void:
 		Game.load_game()
 		print("save/load ok; day=", Game.day, " fixtures=", Game.fixtures.size(), " bills=", Game.bills.size())
 		assert(keys_clicked, "no card checkout happened, keypad clicks untested")
+		assert(keys_typed, "keyboard card entry untested")
 		print("SMOKE OK")
 		get_tree().quit()
 	if frames > 60000:

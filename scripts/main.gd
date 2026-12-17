@@ -95,6 +95,20 @@ func _build_environment() -> void:
 	sun.directional_shadow_max_distance = 60.0
 	add_child(sun)
 	_update_daylight()
+	Sfx.graphics_changed.connect(_apply_graphics)
+	_apply_graphics()
+
+## Graphics settings that live in the store: shadows, glow, the extra ceiling lights, tank effects.
+func _apply_graphics() -> void:
+	if env:
+		env.glow_enabled = bool(Sfx.gfx.glow)
+	if sun:
+		sun.shadow_enabled = bool(Sfx.gfx.shadows)
+	if sky_mat:
+		_update_daylight()
+	for t in tanks:
+		if is_instance_valid(t):
+			t.refresh_equipment()
 
 func _build_world() -> void:
 	nav_map = get_world_3d().navigation_map
@@ -872,9 +886,14 @@ func _update_daylight() -> void:
 		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.2)
 		env.ambient_light_energy = 0.2 + 0.3 * elev
 	var on := lights_on and not Game.power_out
-	for l in interior_lights:
+	var all_lights := bool(Sfx.gfx.lights)   # low graphics: every other ceiling light, a bit brighter
+	for i in range(interior_lights.size()):
+		var l = interior_lights[i]
 		if is_instance_valid(l):
-			l.visible = on
+			l.visible = on and (all_lights or i % 2 == 0)
+			if not l.has_meta("e0"):
+				l.set_meta("e0", l.light_energy)
+			l.light_energy = l.get_meta("e0") * (1.0 if all_lights else 1.5)
 
 func _on_open_changed(open: bool) -> void:
 	if sign_label == null:

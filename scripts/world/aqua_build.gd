@@ -12,7 +12,7 @@ static func bubbles(parent: Node, pos: Vector3, height: float, amount := 12, spr
 	m.rings = 3
 	m.material = Mk.mat(Color(0.85, 0.95, 1.0, 0.6), 0.1)
 	p.mesh = m
-	p.amount = amount
+	p.amount = Sfx.fx(amount)
 	p.lifetime = maxf(height / 0.12, 0.5)
 	p.direction = Vector3.UP
 	p.spread = 6.0
@@ -37,6 +37,7 @@ static func decor(id: String, water_h: float) -> Node3D:
 	root.name = "Decor_" + id
 	var dark := Color(0.04, 0.04, 0.05)
 	var hide := []
+	var doors := []
 	match d.kind:
 		"skull":
 			Mk.sphere(root, s * 0.5, c, Vector3(0, s * 0.48, -s * 0.05), Vector3(1.0, 0.9, 1.1))
@@ -48,6 +49,7 @@ static func decor(id: String, water_h: float) -> Node3D:
 				Mk.box(root, Vector3(s * 0.07, s * 0.08, s * 0.03), Color(0.95, 0.93, 0.85),
 					Vector3(-s * 0.18 + i * s * 0.09, s * 0.21, s * 0.35))
 			hide.append(Vector3(0, s * 0.45, -s * 0.05))
+			doors.append(Vector3(0, s * 0.3, s * 0.62))
 		"castle":
 			Mk.box(root, Vector3(s, s * 0.7, s * 0.7), c, Vector3(0, s * 0.35, 0))
 			for x in [-1, 1]:
@@ -58,6 +60,7 @@ static func decor(id: String, water_h: float) -> Node3D:
 			for i in range(4):
 				Mk.box(root, Vector3(s * 0.12, s * 0.1, s * 0.7), c, Vector3(-s * 0.3 + i * s * 0.2, s * 0.75, 0))
 			hide.append(Vector3(0, s * 0.3, 0))
+			doors.append(Vector3(0, s * 0.19, s * 0.5))
 		"ship":
 			var hull := Node3D.new()
 			hull.rotation = Vector3(0.15, 0.3, 0.28)
@@ -67,7 +70,8 @@ static func decor(id: String, water_h: float) -> Node3D:
 			Mk.cyl(hull, s * 0.03, s * 0.04, s * 0.9, c.darkened(0.2), Vector3(s * 0.1, s * 0.9, 0), 6)
 			Mk.box(hull, Vector3(s * 0.04, s * 0.35, s * 0.5), Color(0.8, 0.75, 0.6, 0.8), Vector3(s * 0.12, s * 0.95, 0))
 			Mk.box(hull, Vector3(s * 0.3, s * 0.2, 0.01), dark, Vector3(s * 0.2, s * 0.22, s * 0.28))
-			hide.append(Vector3(s * 0.1, s * 0.22, 0))
+			hide.append(hull.transform * Vector3(s * 0.1, s * 0.22, 0))
+			doors.append(hull.transform * Vector3(s * 0.2, s * 0.22, s * 0.48))
 		"chest":
 			Mk.box(root, Vector3(s, s * 0.55, s * 0.62), c, Vector3(0, s * 0.275, 0))
 			var lid := Mk.box(root, Vector3(s, s * 0.08, s * 0.62), c.darkened(0.1), Vector3(0, s * 0.6, -s * 0.2))
@@ -89,10 +93,12 @@ static func decor(id: String, water_h: float) -> Node3D:
 			Mk.sphere(root, s * 0.5, c.lightened(0.05), Vector3(0, s * 0.72, 0), Vector3(1.8, 0.55, 1.0), 10)
 			Mk.box(root, Vector3(s * 0.6, s * 0.4, s * 0.1), dark, Vector3(0, s * 0.25, -s * 0.45))
 			hide.append(Vector3(0, s * 0.25, 0))
+			doors.append(Vector3(0, s * 0.25, -s * 0.62))
 		"hut":
 			Mk.sphere(root, s * 0.5, c, Vector3(0, 0, 0), Vector3(1, 1.1, 1), 12)
 			Mk.sphere(root, s * 0.17, dark, Vector3(0, s * 0.12, s * 0.42), Vector3(1, 1.2, 0.4), 8)
 			hide.append(Vector3(0, s * 0.18, 0))
+			doors.append(Vector3(0, s * 0.12, s * 0.62))
 		"diver":
 			Mk.cyl(root, s * 0.16, s * 0.2, s * 0.55, Color(0.85, 0.8, 0.6), Vector3(0, s * 0.3, 0), 10)
 			Mk.sphere(root, s * 0.22, Mk.mat(c, 0.3, 0.8), Vector3(0, s * 0.72, 0), Vector3.ONE, 12)
@@ -112,6 +118,7 @@ static func decor(id: String, water_h: float) -> Node3D:
 				e.rotation.z = PI * 0.5
 			Mk.sphere(root, s * 0.12, Color(0.2, 0.45, 0.15), Vector3(s * 0.1, s * 0.48, 0), Vector3(1.6, 0.4, 1.2), 8)
 			hide.append(Vector3(0, s * 0.24, 0))
+			doors.append(Vector3(s * 0.75, s * 0.24, 0))
 		"ruins":
 			Mk.box(root, Vector3(s * 1.2, s * 0.08, s * 0.6), c.darkened(0.1), Vector3(0, s * 0.04, 0))
 			for i in range(3):
@@ -126,8 +133,45 @@ static func decor(id: String, water_h: float) -> Node3D:
 				Mk.sphere(root, r, c.lightened(randf() * 0.1), Vector3(randf_range(-0.5, 0.5) * s, r * 0.7,
 					randf_range(-0.3, 0.3) * s), Vector3(1.0, randf_range(0.6, 1.0), 1.0), 8)
 	root.set_meta("hide", hide)
+	root.set_meta("doors", doors)
 	root.set_meta("size", s)
+	root.set_meta("solids", _solids(root, s))
 	return root
+
+## Solid shape of a decoration as capsules [a, b, radius] in its local space, made from its meshes:
+## fish are pushed out of these so they swim around decorations instead of through them.
+## Thin panels (door openings, sails) and tiny details (teeth, coins) are skipped.
+static func _solids(root: Node3D, s: float) -> Array:
+	var out := []
+	var stack := [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var it: Array = stack.pop_back()
+		var node: Node = it[0]
+		var xf: Transform3D = it[1]
+		for c in node.get_children():
+			if not (c is Node3D):
+				continue
+			var cx: Transform3D = xf * c.transform
+			stack.append([c, cx])
+			if not (c is MeshInstance3D) or c.mesh == null:
+				continue
+			var bb: AABB = c.mesh.get_aabb()
+			var ext := [bb.size.x * cx.basis.x.length(), bb.size.y * cx.basis.y.length(), bb.size.z * cx.basis.z.length()]
+			var mx: float = ext.max()
+			var mn: float = ext.min()
+			if mx < s * 0.2 or mn < s * 0.06:
+				continue
+			var li := ext.find(mx)
+			var others := []
+			for i in range(3):
+				if i != li:
+					others.append(ext[i])
+			var r: float = (others[0] + others[1]) * 0.25
+			var axis: Vector3 = [cx.basis.x, cx.basis.y, cx.basis.z][li].normalized()
+			var center: Vector3 = cx * bb.get_center()
+			var half := maxf(0.0, mx * 0.5 - r)
+			out.append([center - axis * half, center + axis * half, r])
+	return out
 
 ## Builds a live plant. Its height is in meta "h", its material in meta "mat".
 static func plant(id: String, growth: float, bleach := 0.0) -> Node3D:
