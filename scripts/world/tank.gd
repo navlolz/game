@@ -109,9 +109,11 @@ func random_point(zone: String, m: float) -> Vector3:
 	return clamp_point(push_out_of_decor(pt, m * 0.4), m)
 
 ## A hiding spot inside a decoration: {"pt", "door", "node"} in water space, or null.
-func get_hide_point(fish_len: float):
+func get_hide_point(fish_len: float, crawler := false):
 	var opts := []
 	for d in decor_nodes:
+		if crawler and d.has_meta("roam"):
+			continue  # bottom crawlers can't climb up into the skull
 		var s: float = d.get_meta("size", 0.1)
 		if fish_len > float(d.get_meta("max_fish", s * 0.9)):
 			continue  # too big to fit inside

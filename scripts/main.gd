@@ -908,9 +908,8 @@ func _view_watchdog() -> void:
 	if not is_finite(player.pitch):
 		player.pitch = 0.0
 		player.cam.rotation = Vector3.ZERO
-	var reg_busy: bool = register != null and register.player_busy
-	if not reg_busy and not player.cam.current:
-		player.cam.make_current()
+	if get_viewport().get_camera_3d() == null:
+		player.cam.make_current()   # no camera in use at all: fall back to the player's
 
 func _process(delta: float) -> void:
 	if not world_ready:

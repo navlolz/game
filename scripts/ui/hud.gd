@@ -340,7 +340,8 @@ func _start(load_save: bool) -> void:
 	# the first frames of the store are the slow ones (the graphics get prepared): keep the loading
 	# screen up until the game is actually drawing smoothly, then fade it out
 	var calm := 0
-	for i in range(240):
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 6000:   # never longer than 6 s, even on a slow computer
 		await get_tree().process_frame
 		calm = calm + 1 if get_process_delta_time() < 0.1 else 0
 		if calm >= 5:

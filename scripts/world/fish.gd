@@ -350,7 +350,7 @@ func _pick_action() -> void:
 	if Game.is_fry(data) and not crawler:
 		# babies stay low and tucked into plants and caves
 		var r0 := randf()
-		var hp0 = tank.get_hide_point(L) if r0 < 0.3 else null
+		var hp0 = tank.get_hide_point(L, crawler) if r0 < 0.3 else null
 		if hp0 != null:
 			_start_hide(hp0, 8.0)
 			return
@@ -377,7 +377,7 @@ func _pick_action() -> void:
 	var shy: float = sp.shy
 	var play: float = sp.playful
 	if r < shy * 0.35:
-		var hp = tank.get_hide_point(L)
+		var hp = tank.get_hide_point(L, crawler)
 		if hp != null:
 			_start_hide(hp, 10.0)
 			return
@@ -511,8 +511,12 @@ func _process(delta: float) -> void:
 				_pick_action()
 		"leave_hide":
 			spd *= 0.7
+			var out_of_it: bool = hide_node == null or not is_instance_valid(hide_node) \
+				or tank._push_once(position, L * 0.3, null).distance_squared_to(position) < 0.0000001
 			if hide_node == null or not is_instance_valid(hide_node) or position.distance_to(hide_door) < maxf(L * 0.6, 0.02) \
-					or timer <= 0.0:
+					or (timer <= 0.0 and out_of_it) or timer <= -4.0:
+				if timer <= -4.0:
+					position = hide_door   # stuck inside: hop out of the doorway rather than through the wall
 				state = "wander"
 				hide_node = null
 				_pick_action()
@@ -618,11 +622,13 @@ func _process(delta: float) -> void:
 		position = tank.clamp_point(position, L * 0.5)
 	# swim around decorations, not through them (except into the one we're hiding in, via its door)
 	var inside_ok = hide_node if state in ["go_hide", "hiding", "leave_hide"] else null
+	if crawler:
+		position.y = tank.floor_y() + L * 0.02   # stay on the gravel (before the push, so it can't undo it)
 	position = tank.push_out_of_decor(position, L * 0.3, inside_ok)
 	if inside_ok == null:
 		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5), L * 0.3)
 	if crawler:
-		position.y = tank.floor_y() + L * 0.02
+		position.y = maxf(position.y, tank.floor_y() + L * 0.02)
 	update_look(delta)
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
 	if tail_pivot:

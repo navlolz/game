@@ -40,21 +40,13 @@ static func decor(id: String, water_h: float) -> Node3D:
 	var doors := []
 	match d.kind:
 		"skull":
-			# hollow cranium with real openings: you can watch small fish swimming around inside
+			# hollow skull: a shaped cranium with round eye sockets and a nose hole, and a lower jaw
+			# hanging open. Small fish swim in through the open mouth and you can watch them inside.
 			_skull_shell(root, s, c)
-			# lower jaw, under the open mouth
-			Mk.box(root, Vector3(s * 0.46, s * 0.1, s * 0.4), c.darkened(0.08), Vector3(0, s * 0.07, s * 0.12))
-			Mk.prism(root, Vector3(s * 0.09, s * 0.1, s * 0.04), dark, Vector3(0, s * 0.45, s * 0.53)).rotation.x = PI
-			# square-ish teeth along the top and bottom of the mouth slot
-			for i in range(6):
-				Mk.box(root, Vector3(s * 0.055, s * 0.06, s * 0.035), Color(0.95, 0.93, 0.85),
-					Vector3(-s * 0.15 + i * s * 0.06, s * 0.375, s * 0.475))
-			for i in range(5):
-				Mk.box(root, Vector3(s * 0.055, s * 0.05, s * 0.035), Color(0.92, 0.9, 0.82),
-					Vector3(-s * 0.12 + i * s * 0.06, s * 0.235, s * 0.41))
-			hide.append(Vector3(0, s * 0.48, -s * 0.05))
-			doors.append(Vector3(0, s * 0.3, s * 0.75))
-			root.set_meta("roam", Vector3(s * 0.2, s * 0.12, s * 0.22))   # room to swim around inside
+			_skull_jaw(root, s, c)
+			hide.append(Vector3(0, s * 0.36, -s * 0.05))
+			doors.append(Vector3(0, s * 0.17, s * 0.78))   # level with the open mouth
+			root.set_meta("roam", Vector3(s * 0.19, s * 0.12, s * 0.2))   # room to swim around inside
 			root.set_meta("max_fish", s * 0.45)                          # longest fish that fits in
 		"castle":
 			Mk.box(root, Vector3(s, s * 0.7, s * 0.7), c, Vector3(0, s * 0.35, 0))
@@ -144,58 +136,128 @@ static func decor(id: String, water_h: float) -> Node3D:
 	root.set_meta("solids", _solids(root, s))
 	return root
 
-## The skull's cranium as a thin, two-sided shell with holes: round eye sockets, a wide mouth slot
-## and a broken-away temple on one side.
+const SKULL_CTR := Vector3(0, 0.55, -0.05)     # x skull size
+const SKULL_RAD := Vector3(0.5, 0.47, 0.56)
+
+## Skull surface point for a unit direction `d` from its centre (in units of the skull's size):
+## narrower toward the jaw, a flatter face, cheekbones and a brow ridge.
+static func skull_point(d: Vector3) -> Vector3:
+	var r := SKULL_RAD
+	var x := d.x * r.x * (1.0 + 0.28 * minf(d.y, 0.0))
+	var z := d.z * r.z * (1.0 - 0.14 * maxf(0.0, d.z - 0.3))
+	var y := d.y * r.y
+	var f := 1.0
+	for sx in [-1.0, 1.0]:
+		f += 0.07 * exp(-(d - Vector3(sx * 0.62, -0.2, 0.72)).length_squared() / 0.025)
+	f += 0.045 * exp(-pow(d.y - 0.34, 2.0) / 0.006) * clampf((d.z - 0.55) * 4.0, 0.0, 1.0)
+	return SKULL_CTR + Vector3(x, y, z) * f
+
+## Moves a direction that lies inside a round opening onto its rim, so the holes have smooth edges.
+static func _skull_snap(u: Vector3) -> Vector3:
+	if u.z < 0.4:
+		return u
+	for h in _skull_round_holes():
+		var c: Vector2 = h[0]
+		var rr: Vector2 = h[1]
+		var q := Vector2((u.x - c.x) / rr.x, (u.y - c.y) / rr.y)
+		if q.length() < 1.0 and q.length() > 0.0001:
+			q = q.normalized()
+			var xy := Vector2(c.x + q.x * rr.x, c.y + q.y * rr.y)
+			return Vector3(xy.x, xy.y, sqrt(maxf(0.0, 1.0 - xy.length_squared())))
+	return u
+
+static func _skull_round_holes() -> Array:
+	# [centre, radii] in the face's (x, y) direction space: two eye sockets and the nose
+	return [[Vector2(-0.3, 0.13), Vector2(0.15, 0.14)], [Vector2(0.3, 0.13), Vector2(0.15, 0.14)],
+		[Vector2(0, -0.14), Vector2(0.055, 0.085)]]
+
+## The cranium and upper jaw as a thin shell with a darker inside wall.
 static func _skull_shell(root: Node3D, s: float, c: Color) -> void:
-	var ctr := Vector3(0, s * 0.5, -s * 0.05)
-	var rad := Vector3(0.5, 0.45, 0.55) * s
-	var rings := 22
-	var segs := 32
+	var rings := 56
+	var segs := 96
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var dirs := []
+	for r in range(rings + 1):
+		for k in range(segs + 1):
+			var th := PI * float(r) / rings          # 0 = top
+			var ph := TAU * float(k) / segs
+			var u := Vector3(sin(th) * sin(ph), cos(th), sin(th) * cos(ph))
+			dirs.append(u)
+			st.set_uv(Vector2(float(k) / segs, float(r) / rings))
+			st.add_vertex(skull_point(_skull_snap(u)) * s)
 	for r in range(rings):
 		for k in range(segs):
-			var cells := []
-			for q in [[r, k], [r, k + 1], [r + 1, k + 1], [r + 1, k]]:
-				var th := PI * float(q[0]) / rings          # 0 = top
-				var ph := TAU * float(q[1]) / segs
-				cells.append(Vector3(sin(th) * sin(ph), cos(th), sin(th) * cos(ph)))
-			var d: Vector3 = (cells[0] + cells[1] + cells[2] + cells[3]).normalized()
+			var i0 := r * (segs + 1) + k
+			var i1 := i0 + segs + 1
+			var d: Vector3 = (dirs[i0] + dirs[i0 + 1] + dirs[i1] + dirs[i1 + 1]).normalized()
 			if _skull_hole(d):
 				continue
-			var v := []
-			for u in cells:
-				v.append(ctr + u * rad)
-			for tri in [[0, 1, 2], [0, 2, 3]]:
-				var a: Vector3 = v[tri[0]]
-				var b: Vector3 = v[tri[1]]
-				var cc: Vector3 = v[tri[2]]
-				if (b - a).cross(cc - a).length_squared() < 1e-14:
-					continue
-				for i in tri:
-					st.set_normal(Vector3(cells[i].x / rad.x, cells[i].y / rad.y, cells[i].z / rad.z).normalized())
-					st.add_vertex(v[i])
+			st.add_index(i0); st.add_index(i0 + 1); st.add_index(i1)
+			st.add_index(i0 + 1); st.add_index(i1 + 1); st.add_index(i1)
+	st.generate_normals()
+	var mesh := st.commit()
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
-	m.roughness = 0.85
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED   # the inside shows through the holes
+	m.roughness = 0.8
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+	mi.mesh = mesh
 	mi.material_override = m
 	root.add_child(mi)
+	# the inside wall: same shell, a touch smaller and darker, only its inner face drawn
+	var mi2 := MeshInstance3D.new()
+	mi2.mesh = mesh
+	var m2 := StandardMaterial3D.new()
+	m2.albedo_color = c.darkened(0.72)
+	m2.roughness = 0.95
+	m2.cull_mode = BaseMaterial3D.CULL_FRONT
+	mi2.material_override = m2
+	mi2.position = SKULL_CTR * s * 0.06
+	mi2.scale = Vector3.ONE * 0.94
+	mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi2)
+	# upper teeth along the front edge of the upper jaw
+	for i in range(7):
+		var dx := -0.3 + i * 0.1
+		var dz := sqrt(maxf(0.0, 1.0 - dx * dx - 0.25))
+		var p := skull_point(Vector3(dx, -0.5, dz)) * s
+		var t := Mk.box(root, Vector3(s * 0.032, s * 0.065, s * 0.035), Color(0.96, 0.94, 0.86),
+			p + Vector3(dx * s * 0.02, -s * 0.035, s * 0.012))
+		t.rotation.y = atan2(dx, dz)
+
+## Lower jaw lying open under the skull: a U-shaped bone with a chin and lower teeth.
+static func _skull_jaw(root: Node3D, s: float, c: Color) -> void:
+	var jc := c.darkened(0.06)
+	var n := 19
+	for i in range(n):
+		var a := lerpf(-1.3, 1.3, float(i) / (n - 1))
+		var p := Vector3(sin(a) * s * 0.29, s * 0.045, -s * 0.05 + cos(a) * s * 0.35)
+		var seg := Mk.cyl(root, s * 0.04, s * 0.045, s * 0.08, jc, p, 8)
+		seg.rotation.y = a
+		if absf(a) < 0.7 and i % 2 == 0:
+			var tp := Vector3(sin(a) * s * 0.28, s * 0.1, -s * 0.05 + cos(a) * s * 0.335)
+			var t := Mk.box(root, Vector3(s * 0.035, s * 0.05, s * 0.03), Color(0.93, 0.91, 0.83), tp)
+			t.rotation.y = a
+	Mk.sphere(root, s * 0.05, jc, Vector3(0, s * 0.03, s * 0.31), Vector3(1.4, 0.7, 0.7), 12)   # chin
+	for sx in [-1.0, 1.0]:
+		# the back of the jaw: a slanted bone rising from the jaw's end to the skull's cheek
+		var ramus := Mk.box(root, Vector3(s * 0.035, s * 0.2, s * 0.07), jc, Vector3(sx * s * 0.3, s * 0.14, -s * 0.02))
+		ramus.rotation = Vector3(-0.45, 0, sx * 0.12)
 
 ## Which directions (from the skull's centre) are open.
 static func _skull_hole(d: Vector3) -> bool:
-	# eye sockets: two round holes high on the face
-	for sx in [-1.0, 1.0]:
-		if Vector2(d.x - sx * 0.33, d.y - 0.2).length() < 0.17 and d.z > 0.5:
-			return true
-	# mouth: a wide, low slot
-	if d.z > 0.5 and d.y > -0.62 and d.y < -0.25 and absf(d.x) < 0.44:
+	if d.z > 0.4:
+		for h in _skull_round_holes():
+			var c: Vector2 = h[0]
+			var rr: Vector2 = h[1]
+			if Vector2((d.x - c.x) / rr.x, (d.y - c.y) / rr.y).length() < 1.0:
+				return true
+	# the mouth: the upper jaw ends here, the lower jaw hangs open below
+	if d.y < -0.5 and d.z > 0.15:
 		return true
 	# broken temple on the left side, with a jagged edge
-	var edge := -0.5 + 0.08 * sin(atan2(d.y, d.z) * 7.0)
-	if d.x < edge and d.y > -0.25 and d.y < 0.7:
+	var j := 0.07 * sin(atan2(d.y, d.z) * 9.0)
+	if d.x < -0.62 + j and d.y > -0.15 and d.y < 0.55 and d.z > -0.35 and d.z < 0.55:
 		return true
 	return false
 

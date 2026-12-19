@@ -68,7 +68,7 @@ func _physics_process(_d: float) -> void:
 			# going in or out of a skull: the fish must cross the skull's surface through the open mouth
 			var sz: float = fn.hide_node.get_meta("size", 0.1)
 			var lp: Vector3 = fn.hide_node.transform.affine_inverse() * fn.position / sz
-			var e := Vector3(lp.x / 0.5, (lp.y - 0.5) / 0.45, (lp.z + 0.05) / 0.55)
+			var e := (lp - AquaBuild.SKULL_CTR) / AquaBuild.SKULL_RAD
 			var inside := e.length() < 1.0
 			if skull_in.has(fn) and skull_in[fn] != inside:
 				skull_cross += 1
@@ -97,7 +97,10 @@ func _physics_process(_d: float) -> void:
 		var pen: float = t.push_out_of_decor(p, fn.L * 0.15).distance_to(p)
 		if pen > worst:
 			worst = pen
-			worst_who = "%s in state %s" % [fn.data.sp, fn.state]
+			worst_who = "%s in state %s at %s" % [fn.data.sp, fn.state, p]
+			for d in t.decor_nodes:
+				if t._push_once(p, fn.L * 0.15, d).distance_to(p) < pen * 0.5:
+					worst_who += " (inside %s at %s)" % [d.name, d.position]
 	if f == 60 * 60:
 		print("worst penetration into decorations: %.4f m (%s); fish that hid inside: %d" % [worst, worst_who, hid])
 		print("skull entries/exits: %d, through the skull wall instead of the mouth: %d" % [skull_cross, skull_bad])
