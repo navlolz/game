@@ -1,0 +1,82 @@
+name: Build itch.io release
+
+# Builds Web, Windows, Linux and macOS zips.
+# - Every push that touches the game: zips are attached to the run as "itch-builds" (Actions tab).
+# - Pushing a tag like v1.0.0: also creates a GitHub Release with the zips.
+# - Optional: add a BUTLER_API_KEY secret and an ITCH_GAME variable (e.g. "yourname/aquarium-shop-simulator")
+#   and every tagged build is uploaded straight to itch.io.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: ["**"]
+    paths:
+      - "scripts/**"
+      - "scenes/**"
+      - "shaders/**"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "icon.svg"
+      - "tools/build_release.sh"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.3"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-stable
+
+      - name: Download Godot and export templates
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSLo godot.zip $base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q godot.zip && rm godot.zip
+          curl -sSLo tpl.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q tpl.tpz && rm tpl.tpz
+
+      - name: Install export templates
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates
+          ln -sfn ~/godot/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+
+      - name: Build
+        run: GODOT=~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 tools/build_release.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: itch-builds
+          path: export/itch/*.zip
+          retention-days: 30
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" export/itch/*.zip --title "Aquarium Shop Simulator $GITHUB_REF_NAME" --generate-notes
+
+      - name: Upload to itch.io
+        if: startsWith(github.ref, 'refs/tags/v') && vars.ITCH_GAME != ''
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          curl -sSLo butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip && chmod +x butler
+          v="${GITHUB_REF_NAME#v}"
+          for ch in web windows linux macos; do
+            ./butler push "export/itch/aquarium-shop-simulator-$ch.zip" "${{ vars.ITCH_GAME }}:$ch" --userversion "$v"
+          done

@@ -12,6 +12,12 @@ external art assets.
 2. Open Godot, click **Import**, choose this folder's `project.godot`.
 3. Press **F5** (Run Project).
 
+## Releasing on itch.io
+
+`tools/build_release.sh` builds Web, Windows, Linux and macOS zips into `export/itch/`, and GitHub Actions
+runs it on every push (download **itch-builds** from the Actions tab). The cover, screenshots, store page
+text and a step-by-step upload guide are in [`itch/`](itch/UPLOAD_GUIDE.md).
+
 ## Controls
 
 | Key | Action |
