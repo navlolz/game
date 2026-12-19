@@ -114,9 +114,12 @@ func play_3d(snd: String, pos: Vector3, vol_db := 0.0, pitch := 1.0) -> void:
 	p.play()
 
 ## Water sound for a tank (trickle + randomly timed bubbles). Add it as a child of the tank.
-func bubble_player(strength: float) -> Node3D:
+## kind: "trickle" (hang-on-back), "soft" (canister - quieter bed) or "bubbles" (sponge filter / air pump).
+func bubble_player(strength: float, kind := "trickle") -> Node3D:
 	var e := BubbleEmitter.new()
 	e.strength = clampf(strength, 0.0, 1.0)
+	e.trickle = kind != "bubbles"
+	e.bed_db = -7.0 if kind == "soft" else 0.0
 	return e
 
 func set_volumes(music: float, sfx: float) -> void:
@@ -283,27 +286,26 @@ func _build_sounds() -> void:
 ## Water for tanks: a long, seamless filter-trickle bed (no audible repeat) plus a set of
 ## single bubble pops that each tank plays at random moments (see BubbleEmitter).
 func _build_water_sounds() -> void:
+	# Trickle bed: built from hundreds of tiny water droplets (short rising tones) over a deep,
+	# heavily smoothed body - no broadband noise, so there's no hiss/static.
 	var sec := 9.0
 	var fade := 1.5
 	var n := int(sec * RATE)
 	var nf := int(fade * RATE)
 	var raw := PackedFloat32Array()
 	raw.resize(n + nf)
-	var lp1 := 0.0
+	var t := 0.0
+	var total := float(n + nf) / RATE
+	while t < total:
+		var f := randf_range(320.0, 1100.0)
+		_tone(raw, t, 0.07, f, f * randf_range(1.15, 1.6), randf_range(0.05, 0.16), randf_range(45.0, 80.0))
+		t += randf_range(0.004, 0.045)
+	var lp := 0.0
 	var lp2 := 0.0
-	var lo := 0.0
-	var env := 0.5
-	var env_t := 0.5
 	for i in range(raw.size()):
-		var w := randf_range(-1.0, 1.0)
-		lp1 = lerpf(lp1, w, 0.35)
-		lp2 = lerpf(lp2, lp1, 0.35)
-		lo = lerpf(lo, lp2, 0.04)
-		var band := lp2 - lo                      # soft band-passed "splash"
-		if i % 300 == 0:
-			env_t = randf_range(0.55, 1.0)        # random, non-periodic surging
-		env = lerpf(env, env_t, 0.0015)
-		raw[i] = (band * 0.55 + lo * 0.5) * env
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.02)
+		lp2 = lerpf(lp2, lp, 0.05)
+		raw[i] += lp2 * 0.9
 	var bed := PackedFloat32Array()
 	bed.resize(n)
 	for i in range(n):
@@ -315,34 +317,32 @@ func _build_water_sounds() -> void:
 	for v in bed:
 		peak = maxf(peak, absf(v))
 	for i in range(n):
-		bed[i] = bed[i] / peak * 0.5
+		bed[i] = bed[i] / peak * 0.55
 	_bubble_stream = _wav(bed, RATE, true)
+	# single bubble pops: a soft attack, a rising "bloop" and a quick fade
 	bubble_pops.clear()
 	for k in range(12):
-		var bb := _buf(0.09)
-		var f := randf_range(450.0, 1500.0)
-		_tone(bb, 0, 0.09, f, f * randf_range(1.3, 1.9), 0.5, randf_range(38.0, 60.0))
+		var bb := _buf(0.12)
+		var f := randf_range(380.0, 1100.0)
+		_tone(bb, 0, 0.12, f, f * randf_range(1.4, 2.0), 0.5, randf_range(30.0, 50.0))
+		for i in range(80):
+			bb[i] *= float(i) / 80.0
 		bubble_pops.append(_wav(bb))
 
 ## One tank's water sound: the trickle bed plus bubbles popping at random times,
 ## each with its own pitch and loudness, so nothing sounds like a loop.
 class BubbleEmitter extends Node3D:
 	var strength := 0.5
+	var trickle := true     # hang-on-back / canister: water bed; sponge / air pump: bubbles only
+	var bed_db := 0.0
 	var bed: AudioStreamPlayer3D
 	var pool: Array = []
 	var wait := 0.3
 	var next := 0
 
 	func _ready() -> void:
-		bed = AudioStreamPlayer3D.new()
-		bed.bus = "SFX"
-		bed.stream = Sfx._bubble_stream
-		bed.volume_db = lerpf(-30.0, -19.0, strength)
-		bed.unit_size = 0.9
-		bed.max_distance = 7.0
-		bed.pitch_scale = randf_range(0.92, 1.08)
-		add_child(bed)
-		bed.play(randf() * 8.0)               # every tank starts somewhere else in the bed
+		if trickle:
+			_make_bed()
 		for i in range(3):
 			var p := AudioStreamPlayer3D.new()
 			p.bus = "SFX"
@@ -351,6 +351,17 @@ class BubbleEmitter extends Node3D:
 			add_child(p)
 			pool.append(p)
 		wait = randf_range(0.1, 1.0)
+
+	func _make_bed() -> void:
+		bed = AudioStreamPlayer3D.new()
+		bed.bus = "SFX"
+		bed.stream = Sfx._bubble_stream
+		bed.volume_db = lerpf(-30.0, -20.0, strength) + bed_db
+		bed.unit_size = 0.9
+		bed.max_distance = 7.0
+		bed.pitch_scale = randf_range(0.92, 1.08)
+		add_child(bed)
+		bed.play(randf() * 8.0)               # every tank starts somewhere else in the bed
 
 	func _process(delta: float) -> void:
 		wait -= delta
@@ -364,10 +375,12 @@ class BubbleEmitter extends Node3D:
 		p.position = Vector3(randf_range(-0.04, 0.04), randf_range(-0.03, 0.0), randf_range(-0.04, 0.04))
 		p.play()
 		# mostly scattered pops, now and then a quick little cluster
-		if randf() < 0.2:
-			wait = randf_range(0.04, 0.12)
+		if randf() < 0.25:
+			wait = randf_range(0.05, 0.15)
+		elif trickle:
+			wait = randf_range(0.4, 2.5)       # the trickle carries the sound; bubbles are just accents
 		else:
-			wait = randf_range(0.2, 1.6) * lerpf(1.6, 0.6, strength)
+			wait = randf_range(0.15, 1.1) * lerpf(1.4, 0.7, strength)
 
 # ------------------------------------------------------------------ music
 # A mellow 8-bar loop: soft pad chords, walking bass and a pentatonic pluck melody.

@@ -781,6 +781,12 @@ func refresh_visuals() -> void:
 const FLOW_SHADER := preload("res://shaders/water_flow.gdshader")
 const SURFACE_SHADER := preload("res://shaders/water_surface.gdshader")
 var _powered := true
+var heater_heating := true
+var _heater_timer := randf_range(8.0, 30.0)
+var _heater_glass: MeshInstance3D
+var _heater_elem: MeshInstance3D
+var _heater_led: MeshInstance3D
+var _heater_glow: OmniLight3D
 # filter current, in water-local space (same space as the fish)
 var flow_src := Vector3.ZERO
 var flow_dir := Vector3.FORWARD
@@ -796,23 +802,19 @@ func refresh_equipment() -> void:
 		# glass heater tube with a black cap, a glowing element inside and a red LED that's lit while powered
 		var hp: Vector3 = water_root.position + Vector3(-W * 0.5 + 0.03, H * 0.45, -D * 0.5 + 0.03)
 		var hl := H * 0.6
-		# while the LED is on the whole heater lights up: bright element, warm-tinted glass and a glow on the water
-		Mk.cyl(equip_root, 0.011, 0.011, hl, Mk.mat(Color(1.0, 0.55, 0.3, 0.45), 0.2, 0.0, 0.9) if _powered
-			else Color(0.85, 0.92, 0.95, 0.35), hp, 10)
-		Mk.cyl(equip_root, 0.006, 0.006, hl * 0.8, Mk.mat(Color(1.0, 0.42, 0.12), 0.5, 0.0, 5.0) if _powered
-			else Mk.mat(Color(0.35, 0.2, 0.15), 0.7), hp - Vector3(0, hl * 0.05, 0), 8)
+		# the thermostat clicks the heater on and off; while on, the LED, element, glass and a warm glow light up
+		_heater_glass = Mk.cyl(equip_root, 0.011, 0.011, hl, Color(0.85, 0.92, 0.95, 0.35), hp, 10)
+		_heater_elem = Mk.cyl(equip_root, 0.006, 0.006, hl * 0.8, Color(0.35, 0.2, 0.15), hp - Vector3(0, hl * 0.05, 0), 8)
 		Mk.cyl(equip_root, 0.013, 0.013, 0.035, Color(0.08, 0.08, 0.09), hp + Vector3(0, hl * 0.5, 0), 10)
-		Mk.sphere(equip_root, 0.006, Mk.mat(Color(1.0, 0.08, 0.05), 0.3, 0.0, 8.0) if _powered
-			else Mk.mat(Color(0.25, 0.05, 0.05), 0.5), hp + Vector3(0, hl * 0.5, 0.013), Vector3.ONE, 8)
-		if _powered:
-			var hglow := OmniLight3D.new()
-			hglow.name = "HeaterGlow"
-			hglow.light_color = Color(1.0, 0.5, 0.2)
-			hglow.light_energy = 0.9
-			hglow.omni_range = 0.3
-			hglow.shadow_enabled = false
-			hglow.position = hp + Vector3(0.03, 0, 0.03)
-			equip_root.add_child(hglow)
+		_heater_led = Mk.sphere(equip_root, 0.006, Color(0.25, 0.05, 0.05), hp + Vector3(0, hl * 0.5, 0.013), Vector3.ONE, 8)
+		_heater_glow = OmniLight3D.new()
+		_heater_glow.light_color = Color(1.0, 0.5, 0.2)
+		_heater_glow.light_energy = 0.9
+		_heater_glow.omni_range = 0.3
+		_heater_glow.shadow_enabled = false
+		_heater_glow.position = hp + Vector3(0.03, 0, 0.03)
+		equip_root.add_child(_heater_glow)
+		_apply_heater_lit()
 	if td.air and _powered:
 		AquaBuild.bubbles(equip_root, water_root.position + Vector3(-W * 0.3, floor_y() + 0.01, -D * 0.3), water_h - 0.06, 24, 0.012)
 	if td.co2:
@@ -860,7 +862,8 @@ func refresh_equipment() -> void:
 		strength = maxf(strength, 0.8)
 	# bubbling / trickling sound near the tank while the filter or air pump runs
 	if _powered and (int(td.filter) > 0 or td.air):
-		var bp := Sfx.bubble_player(strength if strength > 0.0 else 0.4)
+		var kind: String = ["bubbles", "bubbles", "trickle", "soft"][clampi(int(td.filter), 0, 3)]
+		var bp := Sfx.bubble_player(strength if strength > 0.0 else 0.4, kind)
 		bp.position = water_root.position + Vector3(src.x, water_h, src.y)
 		equip_root.add_child(bp)
 	# animated water surface (ripples from the outflow + waves carried by the current)
@@ -1286,7 +1289,27 @@ func _update_labels() -> void:
 	warn_label.visible = not nd.is_empty()
 
 var _vis_timer := 0.0
+## Shows the heater as heating (LED + glow) or resting, and dark during a power cut.
+func _apply_heater_lit() -> void:
+	if _heater_elem == null or not is_instance_valid(_heater_elem):
+		return
+	var on := _powered and heater_heating
+	_heater_glass.material_override = Mk.mat(Color(1.0, 0.55, 0.3, 0.45), 0.2, 0.0, 0.9) if on \
+		else Mk.mat(Color(0.85, 0.92, 0.95, 0.35), 0.8)
+	_heater_elem.material_override = Mk.mat(Color(1.0, 0.42, 0.12), 0.5, 0.0, 5.0) if on \
+		else Mk.mat(Color(0.35, 0.2, 0.15), 0.7)
+	_heater_led.material_override = Mk.mat(Color(1.0, 0.08, 0.05), 0.3, 0.0, 8.0) if on \
+		else Mk.mat(Color(0.25, 0.05, 0.05), 0.5)
+	_heater_glow.visible = on
+
 func _process(delta: float) -> void:
+	if td.get("heater", false):
+		_heater_timer -= delta
+		if _heater_timer <= 0.0:
+			heater_heating = not heater_heating
+			# heats for a while, then rests until the water cools a little
+			_heater_timer = randf_range(20.0, 45.0) if heater_heating else randf_range(15.0, 40.0)
+			_apply_heater_lit()
 	_vis_timer -= delta
 	if _vis_timer <= 0.0:
 		_vis_timer = 0.5
