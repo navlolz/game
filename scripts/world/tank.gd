@@ -113,7 +113,7 @@ func get_hide_point(fish_len: float):
 	var opts := []
 	for d in decor_nodes:
 		var s: float = d.get_meta("size", 0.1)
-		if fish_len > s * 0.9:
+		if fish_len > float(d.get_meta("max_fish", s * 0.9)):
 			continue  # too big to fit inside
 		var hs: Array = d.get_meta("hide", [])
 		var ds: Array = d.get_meta("doors", [])
@@ -764,7 +764,15 @@ func refresh_equipment() -> void:
 	_powered = not Game.power_out
 	var top := STAND_H + H
 	if td.heater:
-		Mk.cyl(equip_root, 0.008, 0.008, H * 0.6, Color(0.6, 0.2, 0.15, 0.8), water_root.position + Vector3(-W * 0.5 + 0.03, H * 0.45, -D * 0.5 + 0.03), 6)
+		# glass heater tube with a black cap, a glowing element inside and a red LED that's lit while powered
+		var hp: Vector3 = water_root.position + Vector3(-W * 0.5 + 0.03, H * 0.45, -D * 0.5 + 0.03)
+		var hl := H * 0.6
+		Mk.cyl(equip_root, 0.011, 0.011, hl, Color(0.85, 0.92, 0.95, 0.35), hp, 10)
+		Mk.cyl(equip_root, 0.004, 0.004, hl * 0.8, Mk.mat(Color(1.0, 0.35, 0.1), 0.6, 0.0, 1.6) if _powered
+			else Mk.mat(Color(0.35, 0.2, 0.15), 0.7), hp - Vector3(0, hl * 0.05, 0), 6)
+		Mk.cyl(equip_root, 0.013, 0.013, 0.035, Color(0.08, 0.08, 0.09), hp + Vector3(0, hl * 0.5, 0), 10)
+		Mk.sphere(equip_root, 0.0045, Mk.mat(Color(1.0, 0.1, 0.08), 0.4, 0.0, 4.0) if _powered
+			else Mk.mat(Color(0.25, 0.05, 0.05), 0.5), hp + Vector3(0, hl * 0.5, 0.013), Vector3.ONE, 8)
 	if td.air and _powered:
 		AquaBuild.bubbles(equip_root, water_root.position + Vector3(-W * 0.3, floor_y() + 0.01, -D * 0.3), water_h - 0.06, 24, 0.012)
 	if td.co2:

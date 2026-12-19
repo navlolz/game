@@ -524,8 +524,16 @@ func _process(delta: float) -> void:
 			elif timer <= 0.0:
 				_pick_action()
 		"hiding":
-			target = hide_point + Vector3(sin(t * 0.7) * L * 0.2, 0, 0)
-			spd *= 0.2
+			if hide_node != null and is_instance_valid(hide_node) and hide_node.has_meta("roam"):
+				# a roomy hide-out (the hollow skull): swim slow laps around the inside
+				if position.distance_to(target) < L * 0.3 or target.distance_to(hide_point) > L * 4.0 + 0.5:
+					var ro: Vector3 = hide_node.get_meta("roam")
+					var off := Vector3(randf_range(-1, 1) * ro.x, randf_range(-1, 1) * ro.y, randf_range(-1, 1) * ro.z)
+					target = hide_point + hide_node.basis * off
+				spd *= 0.35
+			else:
+				target = hide_point + Vector3(sin(t * 0.7) * L * 0.2, 0, 0)
+				spd *= 0.2
 			if timer <= 0.0:
 				_pick_action()
 		"go_plant":

@@ -94,6 +94,11 @@ func setup(p_main) -> void:
 	add_child(items_root)
 	Mk.label(self, "CHECKOUT", 48, Vector3(0.03, 2.6, 0), Color(1, 0.95, 0.6)).rotation.y = PI * 0.5
 	Mk.box(self, Vector3(0.05, 0.25, 1.0), Color(0.1, 0.25, 0.4), Vector3(0, 2.6, 0))
+	# hang the sign from the ceiling on two thin rods
+	var top := 2.6 + 0.125
+	for z in [-0.4, 0.4]:
+		Mk.cyl(self, 0.008, 0.008, 3.4 - top, Color(0.55, 0.56, 0.58), Vector3(0, top + (3.4 - top) * 0.5, z), 6)
+		Mk.cyl(self, 0.03, 0.03, 0.015, Color(0.55, 0.56, 0.58), Vector3(0, 3.34, z), 10)
 	if Game.upgrade_level("comfy_queue") > 0:
 		add_lounge()
 	var body := Mk.collider(self, Vector3(0.8, 1.1, 2.4), Vector3(0, 0.55, 0))

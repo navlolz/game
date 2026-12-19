@@ -11,6 +11,9 @@ var seen_hiding := {}
 var skull_in := {}
 var skull_cross := 0
 var skull_bad := 0
+var skull_last := {}
+var skull_swim := 0.0
+var skull_who := {}
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
@@ -47,6 +50,16 @@ func _physics_process(_d: float) -> void:
 	if t == null:
 		return
 	f += 1
+	if f % 900 == 120:
+		# send a small fish into a skull, so the test always sees one swimming around inside
+		for fn in t.fish_nodes:
+			if is_instance_valid(fn) and fn.data.sp == "neon_tetra" and fn.state not in ["go_door", "go_hide", "hiding", "leave_hide"]:
+				for k in range(40):
+					var hp = t.get_hide_point(fn.L)
+					if hp != null and String(hp.node.name).begins_with("Decor_skull"):
+						fn._start_hide(hp, 12.0)
+						break
+				break
 	for fn in t.fish_nodes:
 		if not is_instance_valid(fn) or fn.data.dead:
 			continue
@@ -59,11 +72,21 @@ func _physics_process(_d: float) -> void:
 			var inside := e.length() < 1.0
 			if skull_in.has(fn) and skull_in[fn] != inside:
 				skull_cross += 1
-				var m := Vector3(lp.x / 0.22, (lp.y - 0.25) / 0.136, (lp.z - 0.36) / 0.099)
-				if absf(m.x) > 1.2 or absf(m.y) > 1.3:
+				# allowed only through an opening (eye sockets, mouth slot, broken temple), give or take an edge
+				var dn := e.normalized()
+				var through := false
+				for o in [Vector3.ZERO, Vector3(0.09, 0, 0), Vector3(-0.09, 0, 0), Vector3(0, 0.09, 0), Vector3(0, -0.09, 0)]:
+					if AquaBuild._skull_hole((dn + o).normalized()):
+						through = true
+				if not through:
 					skull_bad += 1
-					print("crossed the skull outside the mouth at ", lp)
+					print("crossed the skull wall at ", lp, " dir ", dn)
 			skull_in[fn] = inside
+			if fn.state == "hiding":
+				if skull_last.has(fn):
+					skull_swim += fn.position.distance_to(skull_last[fn])
+				skull_last[fn] = fn.position
+				skull_who[fn.data.sp + " (%.0f cm, skull %.0f cm)" % [fn.L * 100, sz * 100]] = true
 		if fn.state in ["go_hide", "hiding", "leave_hide"]:
 			if fn.state == "hiding" and not seen_hiding.has(fn):
 				seen_hiding[fn] = true
@@ -78,6 +101,7 @@ func _physics_process(_d: float) -> void:
 	if f == 60 * 60:
 		print("worst penetration into decorations: %.4f m (%s); fish that hid inside: %d" % [worst, worst_who, hid])
 		print("skull entries/exits: %d, through the skull wall instead of the mouth: %d" % [skull_cross, skull_bad])
-		var ok := worst < 0.003 and hid > 0 and skull_bad == 0
+		print("swam %.2f m inside skulls; fish inside: %s" % [skull_swim, skull_who.keys()])
+		var ok := worst < 0.003 and hid > 0 and skull_bad == 0 and skull_swim > 0.05
 		print("SKULL OK" if ok else "SKULL FAIL")
 		get_tree().quit(0 if ok else 1)

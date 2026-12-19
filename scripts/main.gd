@@ -238,7 +238,9 @@ func _build_shell() -> void:
 	_wall(shell, Vector3(7.0, h, 0.2), Vector3(-4.5, h * 0.5, -6.1), wall_col)
 	_wall(shell, Vector3(rx - 1.0, h, 0.2), Vector3((rx + 1.0) * 0.5, h * 0.5, -6.1), wall_col)
 	Mk.box(shell, Vector3(2.0, h - 2.4, 0.2), wall_col, Vector3(0, 2.4 + (h - 2.4) * 0.5, -6.1))
-	Mk.box(shell, Vector3(width, 0.3, 0.05), accent, Vector3(cx, 0.15, -5.98))
+	# floor trim on both sides of the doorway (not across it)
+	Mk.box(shell, Vector3(-1.0 - lx, 0.3, 0.05), accent, Vector3((lx - 1.0) * 0.5, 0.15, -5.98))
+	Mk.box(shell, Vector3(rx - 1.0, 0.3, 0.05), accent, Vector3((rx + 1.0) * 0.5, 0.15, -5.98))
 	var stripe := Mk.box(shell, Vector3(width, 0.5, 0.03), accent, Vector3(cx, 3.0, -5.99))
 	stripe.name = "Stripe"
 	Mk.label(shell, "STAFF ONLY", 40, Vector3(0, 2.6, -5.98), Color(1, 1, 1))

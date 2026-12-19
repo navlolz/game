@@ -40,23 +40,22 @@ static func decor(id: String, water_h: float) -> Node3D:
 	var doors := []
 	match d.kind:
 		"skull":
-			Mk.sphere(root, s * 0.5, c, Vector3(0, s * 0.5, -s * 0.05), Vector3(1.0, 0.9, 1.1))
-			# lower jaw, hanging open
-			Mk.box(root, Vector3(s * 0.5, s * 0.12, s * 0.42), c.darkened(0.08), Vector3(0, s * 0.06, s * 0.13))
-			for sx in [-1, 1]:
-				Mk.sphere(root, s * 0.13, dark, Vector3(sx * s * 0.17, s * 0.58, s * 0.38), Vector3(1, 1.1, 0.6))
-			Mk.prism(root, Vector3(s * 0.1, s * 0.12, s * 0.05), dark, Vector3(0, s * 0.43, s * 0.45)).rotation.x = PI
-			# the open mouth: a dark hole the fish swim into
-			Mk.sphere(root, s * 0.22, dark, Vector3(0, s * 0.25, s * 0.36), Vector3(1.0, 0.62, 0.45))
+			# hollow cranium with real openings: you can watch small fish swimming around inside
+			_skull_shell(root, s, c)
+			# lower jaw, under the open mouth
+			Mk.box(root, Vector3(s * 0.46, s * 0.1, s * 0.4), c.darkened(0.08), Vector3(0, s * 0.07, s * 0.12))
+			Mk.prism(root, Vector3(s * 0.09, s * 0.1, s * 0.04), dark, Vector3(0, s * 0.45, s * 0.53)).rotation.x = PI
+			# square-ish teeth along the top and bottom of the mouth slot
+			for i in range(6):
+				Mk.box(root, Vector3(s * 0.055, s * 0.06, s * 0.035), Color(0.95, 0.93, 0.85),
+					Vector3(-s * 0.15 + i * s * 0.06, s * 0.375, s * 0.475))
 			for i in range(5):
-				# upper teeth hang over the mouth, lower teeth stand on the jaw
-				Mk.box(root, Vector3(s * 0.06, s * 0.07, s * 0.03), Color(0.95, 0.93, 0.85),
-					Vector3(-s * 0.16 + i * s * 0.08, s * 0.355, s * 0.43))
-			for i in range(4):
-				Mk.box(root, Vector3(s * 0.06, s * 0.06, s * 0.03), Color(0.92, 0.9, 0.82),
-					Vector3(-s * 0.12 + i * s * 0.08, s * 0.15, s * 0.33))
-			hide.append(Vector3(0, s * 0.3, -s * 0.05))
-			doors.append(Vector3(0, s * 0.25, s * 0.65))
+				Mk.box(root, Vector3(s * 0.055, s * 0.05, s * 0.035), Color(0.92, 0.9, 0.82),
+					Vector3(-s * 0.12 + i * s * 0.06, s * 0.235, s * 0.41))
+			hide.append(Vector3(0, s * 0.48, -s * 0.05))
+			doors.append(Vector3(0, s * 0.3, s * 0.75))
+			root.set_meta("roam", Vector3(s * 0.2, s * 0.12, s * 0.22))   # room to swim around inside
+			root.set_meta("max_fish", s * 0.45)                          # longest fish that fits in
 		"castle":
 			Mk.box(root, Vector3(s, s * 0.7, s * 0.7), c, Vector3(0, s * 0.35, 0))
 			for x in [-1, 1]:
@@ -144,6 +143,61 @@ static func decor(id: String, water_h: float) -> Node3D:
 	root.set_meta("size", s)
 	root.set_meta("solids", _solids(root, s))
 	return root
+
+## The skull's cranium as a thin, two-sided shell with holes: round eye sockets, a wide mouth slot
+## and a broken-away temple on one side.
+static func _skull_shell(root: Node3D, s: float, c: Color) -> void:
+	var ctr := Vector3(0, s * 0.5, -s * 0.05)
+	var rad := Vector3(0.5, 0.45, 0.55) * s
+	var rings := 22
+	var segs := 32
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in range(rings):
+		for k in range(segs):
+			var cells := []
+			for q in [[r, k], [r, k + 1], [r + 1, k + 1], [r + 1, k]]:
+				var th := PI * float(q[0]) / rings          # 0 = top
+				var ph := TAU * float(q[1]) / segs
+				cells.append(Vector3(sin(th) * sin(ph), cos(th), sin(th) * cos(ph)))
+			var d: Vector3 = (cells[0] + cells[1] + cells[2] + cells[3]).normalized()
+			if _skull_hole(d):
+				continue
+			var v := []
+			for u in cells:
+				v.append(ctr + u * rad)
+			for tri in [[0, 1, 2], [0, 2, 3]]:
+				var a: Vector3 = v[tri[0]]
+				var b: Vector3 = v[tri[1]]
+				var cc: Vector3 = v[tri[2]]
+				if (b - a).cross(cc - a).length_squared() < 1e-14:
+					continue
+				for i in tri:
+					st.set_normal(Vector3(cells[i].x / rad.x, cells[i].y / rad.y, cells[i].z / rad.z).normalized())
+					st.add_vertex(v[i])
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.85
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED   # the inside shows through the holes
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	root.add_child(mi)
+
+## Which directions (from the skull's centre) are open.
+static func _skull_hole(d: Vector3) -> bool:
+	# eye sockets: two round holes high on the face
+	for sx in [-1.0, 1.0]:
+		if Vector2(d.x - sx * 0.33, d.y - 0.2).length() < 0.17 and d.z > 0.5:
+			return true
+	# mouth: a wide, low slot
+	if d.z > 0.5 and d.y > -0.62 and d.y < -0.25 and absf(d.x) < 0.44:
+		return true
+	# broken temple on the left side, with a jagged edge
+	var edge := -0.5 + 0.08 * sin(atan2(d.y, d.z) * 7.0)
+	if d.x < edge and d.y > -0.25 and d.y < 0.7:
+		return true
+	return false
 
 ## Solid shape of a decoration as capsules [a, b, radius] in its local space, made from its meshes:
 ## fish are pushed out of these so they swim around decorations instead of through them.
