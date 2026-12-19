@@ -159,7 +159,43 @@ func _c_help(_a: Array) -> void:
   info           what's in the tank
 [b]Other[/b]
   customer [N]   spawn customers right now
+  tp X Z [TURN]  teleport, e.g. tp 0 15 180   (tp alone tells you where you are)
+  fps            show / hide frame rate and draw calls in the corner
   clear          clear this log""")
+
+func _c_tp(a: Array) -> void:
+	var pl = main.player
+	if pl == null:
+		return
+	if a.size() < 2:
+		_out("You're at x %.1f, z %.1f, facing %d" % [pl.position.x, pl.position.z, int(rad_to_deg(pl.rotation.y))])
+		return
+	pl.position = Vector3(_num(a, 0, 0.0), 0.1, _num(a, 1, 0.0))
+	if a.size() > 2:
+		pl.rotation.y = deg_to_rad(_num(a, 2, 0.0))
+	_out("Teleported.")
+
+var _fps_lbl: Label
+func _c_fps(_a: Array) -> void:
+	if _fps_lbl:
+		_fps_lbl.queue_free()
+		_fps_lbl = null
+		_out("FPS counter off.")
+		return
+	_fps_lbl = Label.new()
+	_fps_lbl.position = Vector2(12, 90)
+	_fps_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	_fps_lbl.add_theme_constant_override("outline_size", 4)
+	main.hud.add_child(_fps_lbl)
+	var upd := func():
+		while is_instance_valid(_fps_lbl):
+			_fps_lbl.text = "%d fps   %d draw calls   %d objects" % [Engine.get_frames_per_second(),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)]
+			print(_fps_lbl.text)
+			await get_tree().create_timer(1.0, true, false, true).timeout
+	upd.call()
+	_out("FPS counter on (type fps again to hide it).")
 
 func _c_clear(_a: Array) -> void:
 	log_lbl.clear()

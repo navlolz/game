@@ -106,6 +106,10 @@ func _build_environment() -> void:
 	sun.shadow_bias = 0.08
 	sun.shadow_normal_bias = 2.5
 	sun.directional_shadow_max_distance = 60.0
+	if Sfx.is_web():
+		# one shadow map instead of four cascades: each cascade redraws the whole town
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 32.0
 	add_child(sun)
 	_update_daylight()
 	Sfx.graphics_changed.connect(_apply_graphics)
@@ -148,6 +152,10 @@ func _build_world() -> void:
 	add_child(marker_root)
 	_build_shell()
 	_build_backroom()
+	if Sfx.is_web():
+		# the roof already keeps the sun out: in the browser, stop everything inside (tanks, shelves,
+		# boxes) from being redrawn into the sun's shadow map every frame
+		get_tree().node_added.connect(_web_no_sun_shadow)
 	social = Node.new()
 	social.set_script(SocialScript)
 	add_child(social)
@@ -250,6 +258,11 @@ func _build_outdoors() -> void:
 	_build_trees(g)
 	_build_street_lights(g)
 	_build_grass_blades(g)
+	# thousands of little static pieces -> a few dozen big meshes (the browser draws each piece separately)
+	var lenses := []
+	for sl in street_lights:
+		lenses.append(sl[1])
+	StaticBatch.merge(g, 24.0, lenses)
 
 const LEAF_SHADER := preload("res://shaders/leaves.gdshader")
 var _leaf_meshes := []
@@ -494,11 +507,12 @@ func _build_cars(g: Node3D) -> void:
 	var colors := [Color(0.75, 0.05, 0.05), Color(0.08, 0.1, 0.13), Color(0.85, 0.86, 0.88), Color(0.12, 0.22, 0.45),
 		Color(0.5, 0.52, 0.55), Color(0.95, 0.95, 0.95), Color(0.15, 0.3, 0.2), Color(0.55, 0.42, 0.25)]
 	var kinds := ["sedan", "hatch", "suv", "sedan"]
-	var bays := [-27.0, -15.0, -3.0 - 6.0, 21.0, 33.0, 39.0, 51.0]
+	# bay lines are at x = 6k + 3, so bay centres are at multiples of 6 (and none on the crosswalk, x -11..-4.5)
+	var bays := [-30.0, -18.0, 6.0, 18.0, 30.0, 36.0, 48.0]
 	for x in bays:
 		CarBuild.build(g, Vector3(x, -0.12, 12.25), PI * 0.5 if rng.randf() < 0.7 else -PI * 0.5,
 			colors[rng.randi() % colors.size()], kinds[rng.randi() % kinds.size()])
-	for x in [-33.0, -21.0, 3.0, 15.0, 45.0]:
+	for x in [-36.0, -24.0, 0.0, 12.0, 42.0]:
 		CarBuild.build(g, Vector3(x, -0.12, 18.75), -PI * 0.5, colors[rng.randi() % colors.size()], kinds[rng.randi() % kinds.size()])
 
 ## Real 3D grass: clumps of blades swaying in the wind on the lawns you can see from the store.
@@ -672,6 +686,11 @@ func _build_neon(lx: float, rx: float, h: float, accent: Color, sw: float, sy: f
 		shell.add_child(sl)
 		sign_lamps.append([sl, lens])
 
+func _web_no_sun_shadow(n: Node) -> void:
+	if n is GeometryInstance3D and (fixture_root.is_ancestor_of(n) or box_root.is_ancestor_of(n)
+			or (register != null and register.is_ancestor_of(n))):
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func right_x() -> float:
 	return 8.0 + 8.0 * Game.expansion
 
@@ -812,6 +831,12 @@ func _build_shell() -> void:
 	if Game.upgrade_level("comfy_queue") > 0 and register:
 		register.add_lounge()
 	_build_posters()
+	# walls, trim, facade, posters... -> a few merged meshes; the doors, sign lamps and sensor light stay
+	var keep: Array = door_panels.duplicate()
+	keep.append(door_sensor_led)
+	for sl in sign_lamps:
+		keep.append(sl[1])
+	StaticBatch.merge(shell, 30.0, keep)
 
 ## Wall spots for posters: [position, facing yaw]. Back wall either side of the staff door,
 ## and along both side walls (the right wall moves out with expansions).
@@ -1243,7 +1268,6 @@ func start_siphon(t) -> void:
 	if Game.water_off:
 		Game.emit_signal("notify", "Water is shut off! Pay the water bill.", Color(1, 0.4, 0.4))
 		return
-	hud.close_panel()
 	siphon_game = Node3D.new()
 	siphon_game.set_script(SiphonGame)
 	t.water_root.add_child(siphon_game)
@@ -1254,7 +1278,6 @@ var feed_game = null
 
 ## Hands-on feeding mini-game on tank `t`.
 func start_feeding(t) -> void:
-	hud.close_panel()
 	feed_game = Node3D.new()
 	feed_game.set_script(FeedGame)
 	t.water_root.add_child(feed_game)

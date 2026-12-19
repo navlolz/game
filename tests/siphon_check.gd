@@ -33,7 +33,10 @@ func _process(_d: float) -> void:
 	var x := -W * 0.45 + W * 0.9 * fmod(f / 240.0, 1.0)
 	sg.target = Vector3(x, sg.floor_top, -D * 0.35 + row * D * 0.23)
 	sg.pressing = true
+	if f == 150 and OS.get_environment("SHOTS_DIR") != "":
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("siphon_stir.png"))
 	if f == 120:
+		assert(sg.rim_stones[0][0].visible, "no gravel stirred around the nozzle")
 		var mx := 0.0
 		for v in sg.hist:
 			mx = maxf(mx, v)

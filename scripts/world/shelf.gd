@@ -33,7 +33,7 @@ func _build() -> void:
 	# gondola shelving: pegboard back, slotted steel uprights, shelves with a lip, kick plate
 	var pb := ShaderMaterial.new()
 	pb.shader = PEG
-	Mk.box(self, Vector3(W, top, 0.02), pb, Vector3(0, top * 0.5, -DEPTH * 0.5 + 0.012))
+	Mk.box(self, Vector3(W - 0.032, top, 0.02), pb, Vector3(0, top * 0.5, -DEPTH * 0.5 + 0.012))   # fits between the side panels
 	var slot_mat := Mk.mat(Color(0.12, 0.12, 0.13), 0.8)
 	for sx in [-1, 1]:
 		var x: float = sx * (W * 0.5 - 0.02)

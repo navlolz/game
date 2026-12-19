@@ -21,6 +21,8 @@ var spill: OmniLight3D          # soft glow the lit tank throws on the room arou
 var rays: Array = []            # light shafts in the water
 const RAYS_SHADER := preload("res://shaders/light_rays.gdshader")
 var light_strip: MeshInstance3D
+var hood_pivot: Node3D           # hinge at the back of the lid
+var _hood_tw: Tween
 var info_label: Label3D
 var warn_label: Label3D
 var equip_root: Node3D
@@ -80,8 +82,21 @@ func _build() -> void:
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	substrate = Mk.box(water_root, Vector3(W - 0.014, 0.05, D - 0.014), Color.WHITE, Vector3(0, 0.025, 0))
 	# hood + light
+	var before := get_child_count()
 	_build_hood()
 	light_strip = Mk.box(self, Vector3(W * 0.86, 0.004, D * 0.5), Color.WHITE, Vector3(0, STAND_H + H + 0.009, 0.0))
+	# the lid and its light panel hang on a hinge along the back edge so it can flip open for feeding
+	hood_pivot = Node3D.new()
+	hood_pivot.position = Vector3(0, STAND_H + H + 0.04, -D * 0.5 - 0.012)
+	var parts := []
+	for i in range(before, get_child_count()):
+		parts.append(get_child(i))
+	add_child(hood_pivot)
+	for c in parts:
+		if c is Node3D and c.get_meta("hood_part", true):
+			remove_child(c)
+			hood_pivot.add_child(c)
+			c.position -= hood_pivot.position
 	light = SpotLight3D.new()
 	light.position = Vector3(0, STAND_H + H - 0.01, 0.0)
 	light.rotation.x = -PI * 0.5
@@ -153,6 +168,18 @@ func _build_hood() -> void:
 	var cord_x := W * 0.5 - 0.1
 	var cord := Mk.cyl(self, 0.003, 0.003, H * 0.9, Color(0.05, 0.05, 0.05), Vector3(cord_x, y0 - H * 0.45, -D * 0.5 - 0.02), 6)
 	cord.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cord.set_meta("hood_part", false)     # the cord stays put when the lid opens
+
+## Flips the lid up on its back hinge (feeding) or lowers it again.
+func set_hood_open(open: bool) -> void:
+	if hood_pivot == null:
+		return
+	if _hood_tw:
+		_hood_tw.kill()
+	_hood_tw = create_tween()
+	_hood_tw.tween_property(hood_pivot, "rotation:x", -1.35 if open else 0.0, 0.45 if open else 0.35) \
+		.set_trans(Tween.TRANS_BACK if not open else Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	Sfx.play_3d("drop", global_position + Vector3(0, STAND_H + H, 0), -22.0, 1.6 if open else 1.3)
 
 func floor_y() -> float:
 	return 0.05

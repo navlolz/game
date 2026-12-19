@@ -90,7 +90,8 @@ external art assets.
   - **Messages:** texts from your aquarist (or the tank monitor) when a tank needs care, daily supplier deals, and more.
   - **Weather:** today plus a 3-day forecast. Six kinds of day: sunny, partly cloudy, cloudy, foggy, rain and thunderstorms. Sunny days bring more shoppers; rain and storms keep some at home.
 - **Real weather outside:** rain comes and goes in waves, with wind-blown streaks, splashes on the ground, streets that turn dark and glossy, puddles with raindrop ripples that mirror the sky, and drops beading and running down the store windows. The street dries slowly after the rain stops. Foggy mornings hide the far end of the street. Thunderstorms bring lightning bolts, flashing clouds and thunder (a sharp crack when it's close). Rain sounds clear outside and becomes a muffled drumming on the roof indoors. Shoppers walk under umbrellas and fold them at the door.
-- **Dev console:** `weather sunny|partly|cloudy|foggy|rainy|storm` and `lightning`.
+- **Dev console:** `weather sunny|partly|cloudy|foggy|rainy|storm` and `lightning`, `tp X Z [TURN]` to jump anywhere, and `fps` for a frame-rate / draw-call counter.
+- **Browser version:** the town is merged into a few big meshes, sounds are built in the background so the menu opens right away, and the browser starts with lighter lighting (one sun-shadow layer, fewer lamps). Turn "All ceiling lights" back on in Graphics Settings on a strong computer.
   - **Tank Monitor:** every tank's water quality, algae, hunger and sick fish at a glance.
   - **Bank:** balance, today's sales and spending, and paying bills from anywhere.
   - **Orders:** order fish and supplies on the go (10% mobile fee; the store computer has none). Supplier deals discount both.

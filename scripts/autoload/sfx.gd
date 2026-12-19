@@ -153,8 +153,16 @@ func _save_settings() -> void:
 		cf.set_value("graphics", k, gfx[k])
 	cf.save(SETTINGS_PATH)
 
+## True in the browser build (or when a test sets FAKE_WEB=1 to measure the browser settings).
+func is_web() -> bool:
+	return OS.has_feature("web") or OS.get_environment("FAKE_WEB") == "1"
+
 func _load_settings() -> void:
 	var cf := ConfigFile.new()
+	if is_web():
+		# browsers draw every lamp as an extra pass over each object: start lighter there
+		gfx.lights = false
+		gfx.effects = 0.6
 	if cf.load(SETTINGS_PATH) == OK:
 		music_volume = float(cf.get_value("audio", "music", music_volume))
 		sfx_volume = float(cf.get_value("audio", "sfx", sfx_volume))
@@ -219,41 +227,52 @@ func _noise(b: PackedFloat32Array, start: float, dur: float, amp: float, decay: 
 		last = lerpf(last, randf_range(-1.0, 1.0), 1.0 - smooth)   # one-pole low-pass
 		b[s0 + i] += last * amp * exp(-float(i) / RATE * decay) * minf(1.0, float(i) / (attack * RATE))
 
+## Built a slice per frame (see _breathe) so the menu appears straight away instead of after all of it.
 func _build_sounds() -> void:
+	_slice_t = Time.get_ticks_usec()
 	var b := _buf(0.05)
 	_tone(b, 0, 0.05, 1400, 1100, 0.35, 60.0, 0.0, 0.6)
 	sounds.click = _wav(b)
+	await _breathe()
 	b = _buf(0.12)
 	_tone(b, 0, 0.12, 320, 640, 0.4, 18.0)
 	sounds.pickup = _wav(b)
+	await _breathe()
 	b = _buf(0.2)
 	_noise(b, 0, 0.2, 0.45, 22.0, 0.93, 0.012)
 	_tone(b, 0, 0.15, 120, 70, 0.5, 25.0)
 	sounds.drop = _wav(b)
+	await _breathe()
 	b = _buf(1.4)
 	_tone(b, 0.0, 1.0, 988, 988, 0.3, 4.0, 0.25)
 	_tone(b, 0.45, 0.95, 784, 784, 0.3, 4.0, 0.25)
 	sounds.chime = _wav(b)
+	await _breathe()
 	b = _buf(0.8)
 	_noise(b, 0, 0.06, 0.5, 40.0, 0.3)
 	_tone(b, 0.05, 0.75, 1568, 1568, 0.25, 6.0, 0.3)
 	_tone(b, 0.05, 0.75, 2093, 2093, 0.2, 6.0, 0.3)
 	sounds.kaching = _wav(b)
+	await _breathe()
 	b = _buf(0.25)
 	_tone(b, 0, 0.25, 2600, 2600, 0.22, 18.0, 0.4)
 	_tone(b, 0, 0.25, 3700, 3700, 0.12, 22.0)
 	sounds.coin = _wav(b)
+	await _breathe()
 	b = _buf(0.14)
 	_noise(b, 0, 0.14, 0.35, 18.0, 0.2)
 	sounds.bill = _wav(b)
+	await _breathe()
 	b = _buf(0.18)
 	_tone(b, 0, 0.18, 880, 990, 0.3, 14.0)
 	sounds.notify = _wav(b)
+	await _breathe()
 	b = _buf(1.2)
 	var notes := [523.25, 659.25, 783.99, 1046.5]
 	for k in range(notes.size()):
 		_tone(b, k * 0.09, 1.1 - k * 0.09, notes[k], notes[k], 0.22, 3.5 if k == 3 else 9.0, 0.2)
 	sounds.achievement = _wav(b)
+	await _breathe()
 	# soft "plop": a falling water tone, a gentle fade-in swish and a few bubbles (no sharp attack)
 	b = _buf(0.6)
 	_tone(b, 0.0, 0.25, 520, 220, 0.18, 9.0)
@@ -262,6 +281,7 @@ func _build_sounds() -> void:
 		var bf := randf_range(700.0, 1200.0)
 		_tone(b, 0.08 + k * randf_range(0.04, 0.08), 0.06, bf, bf * 1.5, 0.06, 40.0)
 	sounds.splash = _wav(b)
+	await _breathe()
 	# water change / gravel vacuum: soft gurgles and trickling droplets (no noise, so no "breath")
 	b = _buf(1.8)
 	var tt := 0.05
@@ -278,22 +298,27 @@ func _build_sounds() -> void:
 		var t := float(i) / RATE
 		b[i] *= minf(1.0, t / 0.2) * minf(1.0, (1.8 - t) / 0.3)
 	sounds.siphon = _wav(b)
+	await _breathe()
 	b = _buf(0.7)
 	_tone(b, 0, 0.32, 330, 330, 0.25, 1.0, 0.0, 0.7)
 	_tone(b, 0, 0.32, 415, 415, 0.2, 1.0, 0.0, 0.7)
 	_tone(b, 0.38, 0.32, 330, 330, 0.25, 1.0, 0.0, 0.7)
 	_tone(b, 0.38, 0.32, 415, 415, 0.2, 1.0, 0.0, 0.7)
 	sounds.horn = _wav(b)
+	await _breathe()
 	b = _buf(0.12)
 	_tone(b, 0, 0.12, 600, 1250, 0.35, 16.0)
 	sounds.like = _wav(b)
+	await _breathe()
 	b = _buf(0.4)
 	_noise(b, 0, 0.18, 0.2, 12.0, 0.8, 0.03)
 	_tone(b, 0.12, 0.28, 1175, 1175, 0.25, 10.0, 0.2)
 	sounds.post = _wav(b)
+	await _breathe()
 	b = _buf(0.25)
 	_tone(b, 0, 0.25, 150, 140, 0.3, 6.0, 0.0, 0.8)
 	sounds.error = _wav(b)
+	await _breathe()
 	# scrub: a sponge squeaking on wet glass - three strokes of soft squeaks, no rumble
 	b = _buf(1.1)
 	for k in range(3):
@@ -311,11 +336,13 @@ func _build_sounds() -> void:
 			if idx < b.size():
 				b[idx] += v * env * 0.22
 	sounds.scrub = _wav(b)
+	await _breathe()
 	b = _buf(0.3)
 	_tone(b, 0, 0.3, 700, 300, 0.2, 9.0)
 	for k in range(6):
 		_tone(b, randf_range(0.0, 0.2), 0.05, 1200, 1800, 0.08, 40.0)
 	sounds.feed = _wav(b)
+	await _breathe()
 	# receipt printer: a buzzy thermal-printer whirr in little steps, then the paper tear
 	b = _buf(1.1)
 	for k in range(16):
@@ -323,10 +350,18 @@ func _build_sounds() -> void:
 		_noise(b, k * 0.055, 0.045, 0.06, 40.0, 0.4)
 	_noise(b, 0.95, 0.12, 0.22, 25.0, 0.2)
 	sounds.printer = _wav(b)
+	await _breathe()
 	_build_water_sounds()
 
 ## Water for tanks: a long, seamless filter-trickle bed (no audible repeat) plus a set of
 ## single bubble pops that each tank plays at random moments (see BubbleEmitter).
+var _slice_t := 0
+## Lets a frame go by once this slice of sound-building has used ~6 ms.
+func _breathe() -> void:
+	if Time.get_ticks_usec() - _slice_t > 6000:
+		await get_tree().process_frame
+		_slice_t = Time.get_ticks_usec()
+
 func _build_water_sounds() -> void:
 	# Trickle bed: built from hundreds of tiny water droplets (short rising tones) over a deep,
 	# heavily smoothed body - no broadband noise, so there's no hiss/static.
@@ -406,9 +441,14 @@ class BubbleEmitter extends Node3D:
 		bed.play(randf() * 8.0)               # every tank starts somewhere else in the bed
 
 	func _process(delta: float) -> void:
+		if bed != null and bed.stream == null and Sfx._bubble_stream != null:
+			bed.stream = Sfx._bubble_stream      # the bed sound finished building after this tank appeared
+			bed.play(randf() * 8.0)
 		wait -= delta
 		if wait > 0.0:
 			return
+		if Sfx.bubble_pops.is_empty():
+			return                            # still being built in the background
 		var p: AudioStreamPlayer3D = pool[next]
 		next = (next + 1) % pool.size()
 		p.stream = Sfx.bubble_pops[randi() % Sfx.bubble_pops.size()]

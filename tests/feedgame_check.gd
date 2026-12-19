@@ -29,6 +29,9 @@ func _process(_d: float) -> void:
 		fg.target = Vector3(-0.1 + f * 0.002, t.water_h, 0.0)
 		fg.pouring = true
 	elif f == 90:
+		assert(t.hood_pivot.rotation.x < -1.0, "hood lid didn't open for feeding")
+		if OS.get_environment("SHOTS_DIR") != "":
+			get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("feed_pour.png"))
 		fg.pouring = false
 		print("dropped ", fg.dropped)
 		assert(fg.dropped > 5, "no flakes poured")
@@ -36,6 +39,8 @@ func _process(_d: float) -> void:
 		var h1: float = fg._avg_hunger()
 		print("hunger %.1f -> %.1f" % [h0, h1])
 		main.hud.close_panel()
+		await get_tree().create_timer(0.6).timeout
+		assert(absf(t.hood_pivot.rotation.x) < 0.05, "hood lid didn't close after feeding")
 		if h1 < h0 - 5.0 and get_viewport().get_camera_3d() == main.player.cam:
 			print("FEEDGAME OK")
 		else:

@@ -27,6 +27,7 @@ func setup(t, m) -> void:
 		if not f.dead and Data.FISH[f.sp].get("shark", false):
 			chunky = true
 	start_hunger = _avg_hunger()
+	tank.set_hood_open(true)
 	_build_tub()
 	_build_overlay()
 	main.hud._open(overlay)
@@ -143,12 +144,31 @@ func _aim(mp: Vector2) -> void:
 	lp.y = tank.water_h
 	target = lp
 
+var _airborne := []     # [node, velocity] flakes falling from the shaker to the water
+
+## Shakes n flakes out of the lid holes; they tumble through the air and land on the water.
 func _sprinkle(n: int) -> void:
+	var up: Vector3 = tub.global_basis.y.normalized()
 	for i in range(n):
-		var at := target + Vector3(randf_range(-0.02, 0.02), -0.004, randf_range(-0.02, 0.02))
-		at.x = clampf(at.x, -tank.W * 0.45, tank.W * 0.45)
-		at.z = clampf(at.z, -tank.D * 0.4, tank.D * 0.4)
-		tank.drop_flake(at, chunky, true)
+		var a := randf() * TAU
+		var hole := Vector3(cos(a) * 0.016, 0.056, sin(a) * 0.016) if randf() < 0.85 else Vector3(0, 0.056, 0)
+		var b := MeshInstance3D.new()
+		if chunky:
+			b.mesh = SphereMesh.new()
+			b.mesh.radius = 0.008
+			b.mesh.height = 0.009
+			b.mesh.radial_segments = 6
+			b.mesh.rings = 3
+			b.material_override = Mk.mat(Color(0.85, 0.6, 0.6), 0.6)
+		else:
+			b.mesh = tank._flake_meshes()[randi() % tank.FLAKE_VARIANTS]
+			b.material_override = tank._flake_mats()[randi() % tank.FLAKE_COLORS.size()]
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(b)
+		b.global_position = tub.to_global(hole)
+		b.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		var v := up * randf_range(0.12, 0.3) + Vector3(randf_range(-0.05, 0.05), 0, randf_range(-0.05, 0.05))
+		_airborne.append([b, v, Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))])
 		dropped += 1
 	if Time.get_ticks_msec() - _alerted_ms > 1500:
 		_alerted_ms = Time.get_ticks_msec()
@@ -167,6 +187,7 @@ func _process(delta: float) -> void:
 	# tip the tub towards the water and give it a little shake while pouring
 	tub.rotation = Vector3(0, 0, -tilt * 2.1 + (sin(Time.get_ticks_msec() * 0.04) * 0.12 * tilt))
 	tub.position = p + Vector3(0.04 * tilt, 0, 0)
+	_fly(delta)
 	if pouring and tilt > 0.7:
 		pour_acc += delta * (8.0 if chunky else 14.0)
 		var n := int(pour_acc)
@@ -175,10 +196,42 @@ func _process(delta: float) -> void:
 			_sprinkle(n)
 	_update_overlay()
 
+## Flakes are light: they flutter down with lots of air drag, chunks drop faster.
+func _fly(delta: float) -> void:
+	var surf: float = tank.water_root.global_position.y + tank.water_h
+	for i in range(_airborne.size() - 1, -1, -1):
+		var e: Array = _airborne[i]
+		var b: MeshInstance3D = e[0]
+		var v: Vector3 = e[1]
+		v.y -= 9.8 * delta
+		var drag := 2.5 if chunky else 7.0
+		v *= exp(-drag * delta)
+		v.x += sin(Time.get_ticks_msec() * 0.01 + i) * delta * (0.0 if chunky else 0.15)   # flutter
+		e[1] = v
+		b.global_position += v * delta
+		b.rotation += e[2] * delta
+		if b.global_position.y <= surf:
+			var at: Vector3 = tank.water_root.to_local(b.global_position)
+			at.x = clampf(at.x, -tank.W * 0.45, tank.W * 0.45)
+			at.z = clampf(at.z, -tank.D * 0.4, tank.D * 0.4)
+			at.y = tank.water_h - 0.004
+			tank.drop_flake(at, chunky, true)
+			b.queue_free()
+			_airborne.remove_at(i)
+
 func finish() -> void:
 	if finished:
 		return
 	finished = true
+	for e in _airborne:          # anything still in the air lands now
+		if is_instance_valid(e[0]):
+			var at: Vector3 = tank.water_root.to_local(e[0].global_position)
+			at.x = clampf(at.x, -tank.W * 0.45, tank.W * 0.45)
+			at.z = clampf(at.z, -tank.D * 0.4, tank.D * 0.4)
+			at.y = tank.water_h - 0.004
+			tank.drop_flake(at, chunky, true)
+	_airborne.clear()
+	tank.set_hood_open(false)
 	if dropped > 0:
 		tank.td.fed += 1.0
 		tank.refresh_visuals()

@@ -147,21 +147,23 @@ func _scroll(min_h := 300.0) -> Array:
 	return [sc, v]
 
 func _open(panel: Control) -> void:
-	close_panel()
+	close_panel(false)   # switching straight to another panel: don't grab the mouse in between
 	current_panel = panel
 	root.add_child(panel)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if main.player:
 		main.player.enabled = false
 
-func close_panel() -> void:
+## recapture: lock the mouse back for walking. Off when another panel opens right away; in a browser a
+## lock-then-unlock in one frame lands late and leaves the cursor stuck until Esc.
+func close_panel(recapture := true) -> void:
 	if current_panel != null:
 		if current_panel.has_meta("on_close"):
 			current_panel.get_meta("on_close").call()
 		current_panel.queue_free()
 		current_panel = null
 	tank_ref = null
-	if game_ui.visible and not report_open:
+	if recapture and game_ui.visible and not report_open:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		if main.player:
 			main.player.enabled = true
