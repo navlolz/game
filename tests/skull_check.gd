@@ -69,13 +69,16 @@ func _physics_process(_d: float) -> void:
 			var sz: float = fn.hide_node.get_meta("size", 0.1)
 			var lp: Vector3 = fn.hide_node.transform.affine_inverse() * fn.position / sz
 			var e := (lp - AquaBuild.SKULL_CTR) / AquaBuild.SKULL_RAD
-			var inside := e.length() < 1.0
+			# inside the real (bumpy) shell, not just the egg shape it's built from
+			var shell_r: float = (AquaBuild.skull_point(e.normalized()) - AquaBuild.SKULL_CTR).length()
+			var inside := (lp - AquaBuild.SKULL_CTR).length() < shell_r
 			if skull_in.has(fn) and skull_in[fn] != inside:
 				skull_cross += 1
 				# allowed only through an opening (eye sockets, mouth slot, broken temple), give or take an edge
 				var dn := e.normalized()
 				var through := false
-				for o in [Vector3.ZERO, Vector3(0.09, 0, 0), Vector3(-0.09, 0, 0), Vector3(0, 0.09, 0), Vector3(0, -0.09, 0)]:
+				for o in [Vector3.ZERO, Vector3(0.09, 0, 0), Vector3(-0.09, 0, 0), Vector3(0, 0.09, 0), Vector3(0, -0.09, 0),
+						Vector3(0.06, 0.06, 0), Vector3(-0.06, 0.06, 0), Vector3(0.06, -0.06, 0), Vector3(-0.06, -0.06, 0)]:
 					if AquaBuild._skull_hole((dn + o).normalized()):
 						through = true
 				if not through:

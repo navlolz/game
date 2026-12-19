@@ -112,8 +112,8 @@ func random_point(zone: String, m: float) -> Vector3:
 func get_hide_point(fish_len: float, crawler := false):
 	var opts := []
 	for d in decor_nodes:
-		if crawler and d.has_meta("roam"):
-			continue  # bottom crawlers can't climb up into the skull
+		if crawler:
+			continue  # bottom crawlers graze the gravel instead of squeezing into decorations
 		var s: float = d.get_meta("size", 0.1)
 		if fish_len > float(d.get_meta("max_fish", s * 0.9)):
 			continue  # too big to fit inside
@@ -121,6 +121,8 @@ func get_hide_point(fish_len: float, crawler := false):
 		var ds: Array = d.get_meta("doors", [])
 		for i in range(hs.size()):
 			var door: Vector3 = d.transform * (ds[i] if i < ds.size() else hs[i] + Vector3(0, 0, s))
+			if crawler and door.y - floor_y() > fish_len * 0.6:
+				continue  # bottom crawlers stay on the gravel: only doorways they can reach
 			opts.append({"pt": d.transform * hs[i], "door": clamp_point(door, fish_len * 0.5), "node": d})
 	if opts.is_empty():
 		return null
@@ -128,16 +130,29 @@ func get_hide_point(fish_len: float, crawler := false):
 
 ## Pushes a point (fish centre, radius r) out of every decoration's solid shape, except `skip`
 ## (the decoration a fish is hiding in). Returns the corrected point.
-func push_out_of_decor(p: Vector3, r: float, skip = null) -> Vector3:
+func push_out_of_decor(p: Vector3, r: float, skip = null, flat := false) -> Vector3:
 	# a few passes: being pushed out of one decoration can land the fish inside a neighbouring one
-	for pass_i in range(4):
-		var q := _push_once(p, r, skip)
+	for pass_i in range(6):
+		var q := _push_once(p, r, skip, flat)
 		if q.distance_squared_to(p) < 0.0000001:
 			return q
 		p = q
+	# still wedged between overlapping rocks: slide straight away from that decoration's middle
+	for d in decor_nodes:
+		if d == skip or not is_instance_valid(d):
+			continue
+		var away := Vector2(p.x - d.position.x, p.z - d.position.z)
+		if away.length() < 0.0001:
+			away = Vector2(1, 0)
+		for step in range(30):
+			if _push_once(p, r, skip, flat).distance_squared_to(p) < 0.0000001:
+				break
+			var a2 := away.normalized() * 0.003
+			p += Vector3(a2.x, 0, a2.y)
 	return p
 
-func _push_once(p: Vector3, r: float, skip) -> Vector3:
+## `flat`: for fish crawling on the gravel, push sideways only (never down into the floor).
+func _push_once(p: Vector3, r: float, skip, flat := false) -> Vector3:
 	for d in decor_nodes:
 		if d == skip or not is_instance_valid(d):
 			continue
@@ -156,8 +171,20 @@ func _push_once(p: Vector3, r: float, skip) -> Vector3:
 			var need: float = cap[2] + r
 			var dist := off.length()
 			if dist < need:
-				var n := off / dist if dist > 0.0001 else Vector3.UP
-				p = q + n * need
+				if flat:
+					var h := Vector2(off.x, off.z)
+					if h.length() < 0.0001:
+						h = Vector2(p.x - d.position.x, p.z - d.position.z)
+					if h.length() < 0.0001:
+						h = Vector2(1, 0)
+					# slide out sideways until clear of the capsule at this height
+					var dy := off.y
+					var need_h := sqrt(maxf(0.0, need * need - dy * dy))
+					var hq := Vector2(q.x, q.z) + h.normalized() * need_h
+					p = Vector3(hq.x, p.y, hq.y)
+				else:
+					var n := off / dist if dist > 0.0001 else Vector3.UP
+					p = q + n * need
 	return p
 
 ## True if a point is inside any decoration's solid shape.

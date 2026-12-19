@@ -25,8 +25,8 @@ func _ready() -> void:
 			d.visible = false
 	skull.position.x = 0.0
 	skull.position.z = 0.0
-	skull.rotation.y = -0.55   # face the camera, broken temple on the near side
-	for i in range(3):
+	skull.rotation.y = -0.3
+	for i in range(1):
 		t.add_fish("neon_tetra")
 	cam = Camera3D.new()
 	main.add_child(cam)
@@ -45,8 +45,11 @@ func _process(_d: float) -> void:
 					if hp != null and hp.node == skull:
 						fn._start_hide(hp, 12.0)
 						break
-	var sp: Vector3 = skull.global_position + Vector3(0, 0.08, 0)
-	cam.global_position = sp + Vector3(-0.2, 0.05, 0.4)
+	var sp: Vector3 = skull.global_position + Vector3(0, 0.07, 0)
+	if f < 240:
+		cam.global_position = sp + skull.global_basis * Vector3(-0.08, 0.03, 0.42)
+	else:
+		cam.global_position = sp + skull.global_basis * Vector3(0.1, 0.28, -0.3)   # from behind and above
 	cam.look_at(sp)
 	if f % 60 == 0:
 		print("frame ", f)
@@ -61,4 +64,7 @@ func _process(_d: float) -> void:
 				inside += 1
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("skull.png"))
 		print("saved skull, fish inside ", inside)
+	if f == 250:
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("skull_back.png"))
+		print("saved back")
 		get_tree().quit()

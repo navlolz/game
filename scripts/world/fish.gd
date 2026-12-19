@@ -624,11 +624,9 @@ func _process(delta: float) -> void:
 	var inside_ok = hide_node if state in ["go_hide", "hiding", "leave_hide"] else null
 	if crawler:
 		position.y = tank.floor_y() + L * 0.02   # stay on the gravel (before the push, so it can't undo it)
-	position = tank.push_out_of_decor(position, L * 0.3, inside_ok)
+	position = tank.push_out_of_decor(position, L * 0.3, inside_ok, crawler)
 	if inside_ok == null:
-		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5), L * 0.3)
-	if crawler:
-		position.y = maxf(position.y, tank.floor_y() + L * 0.02)
+		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5), L * 0.3, null, crawler)
 	update_look(delta)
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
 	if tail_pivot:

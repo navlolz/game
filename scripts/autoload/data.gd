@@ -249,7 +249,7 @@ func _build_products() -> void:
 
 	var decor := [
 		# id, name, kind, hide, color, size, cost, price, lic
-		["skull", "Giant Skull", "skull", true, "ece3cf", 0.16, 8.0, 19.99, ""],
+		["skull", "Giant Skull", "skull", true, "f2efe8", 0.16, 8.0, 19.99, ""],
 		["castle", "Medieval Castle", "castle", true, "9e9e9e", 0.2, 10.0, 24.99, ""],
 		["shipwreck", "Sunken Shipwreck", "ship", true, "6d4c41", 0.22, 12.0, 27.99, ""],
 		["chest", "Treasure Chest", "chest", false, "8d6e63", 0.1, 5.0, 12.99, ""],
