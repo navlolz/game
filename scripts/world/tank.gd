@@ -14,7 +14,7 @@ var H := 0.5
 var water_h := 0.45
 var water_root: Node3D
 var water_mat: StandardMaterial3D
-var glass_mat: StandardMaterial3D
+var glass_mat: ShaderMaterial
 var substrate: MeshInstance3D
 var light: OmniLight3D
 var light_strip: MeshInstance3D
@@ -49,8 +49,11 @@ func _build() -> void:
 	Mk.box(self, Vector3(W + 0.08, STAND_H, D + 0.08), wood, Vector3(0, STAND_H * 0.5, 0))
 	Mk.box(self, Vector3(W + 0.02, 0.02, 0.01), Color(0.7, 0.6, 0.3), Vector3(0, STAND_H - 0.08, D * 0.5 + 0.041))
 	# glass
-	glass_mat = Mk.clear_mat(Color(0.75, 0.9, 0.95, 0.12))
 	var gy := STAND_H + H * 0.5 + 0.01
+	glass_mat = ShaderMaterial.new()
+	glass_mat.shader = GLASS_SHADER
+	glass_mat.set_shader_parameter("half_size", Vector3(W * 0.5, H * 0.5, D * 0.5))
+	glass_mat.set_shader_parameter("center_y", gy)
 	Mk.box(self, Vector3(W, H, 0.008), glass_mat, Vector3(0, gy, D * 0.5))
 	Mk.box(self, Vector3(W, H, 0.008), glass_mat, Vector3(0, gy, -D * 0.5))
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(W * 0.5, gy, 0))
@@ -278,10 +281,35 @@ func _free_spot(radius: float, prefer_back: bool) -> Vector2:
 			md = minf(md, Vector2(x, z).distance_to(Vector2(d.x, d.z)) - Data.DECOR[d.id].size * 0.6)
 		for p in td.plants:
 			md = minf(md, Vector2(x, z).distance_to(Vector2(p.x, p.z)) - 0.04)
+		for zn in equipment_zones():
+			md = minf(md, Vector2(x, z).distance_to(zn[0]) - float(zn[1]) - radius)
 		if md > best_d:
 			best_d = md
 			best = Vector2(x, z)
 	return best
+
+## Floor areas taken by equipment (sponge filter, heater) that plants and decor must stay out of.
+func equipment_zones() -> Array:
+	var z := []
+	if int(td.filter) == 1:
+		z.append([Vector2(W * 0.5 - 0.07, -D * 0.5 + 0.065), 0.05])
+	if td.get("heater", false):
+		z.append([Vector2(-W * 0.5 + 0.03, -D * 0.5 + 0.03), 0.025])
+	return z
+
+## Moves any plant that sits inside a piece of equipment to a free spot.
+func _clear_equipment_zones() -> void:
+	var zones := equipment_zones()
+	for i in range(td.plants.size()):
+		var p: Dictionary = td.plants[i]
+		for zn in zones:
+			if Vector2(p.x, p.z).distance_to(zn[0]) < float(zn[1]) + 0.035:
+				var sp := _free_spot(0.04, true)
+				p.x = sp.x
+				p.z = sp.y
+				if i < plant_nodes.size() and is_instance_valid(plant_nodes[i]):
+					plant_nodes[i].position = Vector3(p.x, floor_y(), p.z)
+				break
 
 ## How many plants / corals and how many decorations fit (counted separately).
 func max_items() -> int:
@@ -510,12 +538,20 @@ func feed(pid := "") -> void:
 	var cx := randf_range(-W * 0.2, W * 0.2)
 	var cz := randf_range(-D * 0.15, D * 0.15)
 	for i in range(clampi(living_fish().size() * 4, 8, 40)):
-		var bs := Vector3(0.02, 0.008, 0.016) if chunky else Vector3(0.009, 0.002, 0.009)
-		var bc := Color(0.85, 0.6, 0.6).lerp(Color(0.95, 0.85, 0.8), randf() * 0.5) if chunky else \
-			Color(0.9, 0.55, 0.2).lerp(Color(0.95, 0.8, 0.3), randf() * 0.5)
-		var b := Mk.box(water_root, bs, bc,
-			Vector3(clampf(cx + randf_range(-0.08, 0.08), -W * 0.45, W * 0.45), water_h - 0.004,
-				clampf(cz + randf_range(-0.06, 0.06), -D * 0.4, D * 0.4)))
+		var at := Vector3(clampf(cx + randf_range(-0.08, 0.08), -W * 0.45, W * 0.45), water_h - 0.004,
+				clampf(cz + randf_range(-0.06, 0.06), -D * 0.4, D * 0.4))
+		var b: MeshInstance3D
+		if chunky:
+			# chunks of fish / shrimp meat: soft, irregular and pinkish
+			b = Mk.sphere(water_root, 0.008, Color(0.85, 0.6, 0.6).lerp(Color(0.95, 0.85, 0.8), randf() * 0.5), at,
+				Vector3(randf_range(0.9, 1.4), randf_range(0.45, 0.7), randf_range(0.8, 1.2)), 6)
+		else:
+			b = MeshInstance3D.new()
+			b.mesh = _flake_meshes()[randi() % FLAKE_VARIANTS]
+			b.material_override = _flake_mats()[randi() % FLAKE_COLORS.size()]
+			b.position = at
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			water_root.add_child(b)
 		b.rotation = Vector3(randf() * 0.6, randf() * TAU, randf() * 0.6)
 		b.set_meta("life", randf_range(55.0, 70.0))
 		b.set_meta("float", randf_range(0.3, 3.5))     # flakes sit on the surface a moment before sinking
@@ -527,6 +563,47 @@ func feed(pid := "") -> void:
 			fn.on_food()
 	refresh_visuals()
 
+# fish flakes: thin, irregular, slightly curled and see-through, in the usual mix of colours
+const FLAKE_VARIANTS := 10
+const FLAKE_COLORS := [Color(0.85, 0.3, 0.15), Color(0.93, 0.55, 0.18), Color(0.85, 0.7, 0.35),
+	Color(0.45, 0.6, 0.22), Color(0.72, 0.45, 0.28), Color(0.95, 0.78, 0.3)]
+static var _flake_mesh_cache := []
+static var _flake_mat_cache := []
+
+static func _flake_meshes() -> Array:
+	if _flake_mesh_cache.is_empty():
+		for k in range(FLAKE_VARIANTS):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var n := randi_range(6, 9)
+			var size := randf_range(0.004, 0.007)
+			var curl := randf_range(-60.0, 60.0)
+			var ring := []
+			for i in range(n):
+				var a := TAU * i / n + randf_range(-0.25, 0.25)
+				var r := size * randf_range(0.55, 1.15)
+				var x := cos(a) * r
+				var z := sin(a) * r * randf_range(0.7, 1.0)
+				ring.append(Vector3(x, curl * x * x + randf_range(-0.0003, 0.0003), z))
+			for i in range(n):
+				st.add_vertex(Vector3.ZERO)
+				st.add_vertex(ring[i])
+				st.add_vertex(ring[(i + 1) % n])
+			st.generate_normals()
+			_flake_mesh_cache.append(st.commit())
+	return _flake_mesh_cache
+
+static func _flake_mats() -> Array:
+	if _flake_mat_cache.is_empty():
+		for c in FLAKE_COLORS:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(c.r, c.g, c.b, 0.85)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.roughness = 0.6
+			_flake_mat_cache.append(m)
+	return _flake_mat_cache
+
 func eat_food(bit, fish) -> void:
 	if is_instance_valid(bit):
 		food_bits.erase(bit)
@@ -537,7 +614,7 @@ func eat_food(bit, fish) -> void:
 func scrub() -> void:
 	td.algae = td.algae * 0.1
 	Game.track("cleanings")
-	_sfx("scrub", -6.0)
+	_sfx("scrub", -10.0)
 	refresh_visuals()
 
 func water_change() -> bool:
@@ -548,7 +625,7 @@ func water_change() -> bool:
 	td.algae = td.algae * 0.85
 	Game.today.water_changes += 1
 	Game.track("cleanings")
-	_sfx("splash", -9.0, 0.8)
+	_sfx("siphon", -12.0)
 	refresh_visuals()
 	return true
 
@@ -572,6 +649,10 @@ func install(pid: String) -> String:
 			if td.heater:
 				return "This tank already has a heater."
 			td.heater = true
+		"thermo":
+			if td.get("thermo", false):
+				return "This tank already has a thermometer."
+			td.thermo = true
 		"air":
 			if td.air:
 				return "This tank already has an air pump."
@@ -634,11 +715,11 @@ func sim(hours: float, night := false) -> void:
 		filt_mult *= 0.75
 	if Game.power_out:
 		filt_mult *= 2.0
-	var dirt_rate := (0.6 + 4.0 * bio + 3.0 * dead_count()) * filt_mult
+	var dirt_rate := (0.4 + 2.6 * bio + 3.0 * dead_count()) * filt_mult
 	if td.get("skimmer", false) and not Game.power_out:
 		dirt_rate *= 0.6
 	if night:
-		dirt_rate *= 0.6
+		dirt_rate *= 0.4
 	td.dirt = clampf(td.dirt + dirt_rate * hours, 0.0, 100.0)
 	var light_g: float = Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)].growth
 	if night or Game.power_out:
@@ -674,7 +755,11 @@ func sim(hours: float, night := false) -> void:
 		elif f.health < 100.0:
 			f.health = minf(100.0, f.health + 4.0 * hours)
 		if not f.sick:
-			var p := maxf(0.0, 60.0 - q) / 400.0 + sick_n * 0.02
+			# dirty water (below 50% quality) causes disease; a sick tankmate can pass it on,
+			# but medicine stops it spreading
+			var p := maxf(0.0, 50.0 - q) / 500.0
+			if td.medicated <= 0.0:
+				p += sick_n * 0.006
 			p *= (1.3 - fsp.hardy)
 			if Game.upgrade_level("uv_sterilizers") > 0:
 				p *= 0.5
@@ -767,9 +852,11 @@ func refresh_visuals() -> void:
 	var clean := Color(0.45, 0.75, 0.95, 0.10) if not is_salt() else Color(0.35, 0.65, 1.0, 0.12)
 	var murky := Color(0.35, 0.42, 0.18, 0.62)
 	water_mat.albedo_color = clean.lerp(murky, clampf(dirt * 0.9 + alg * 0.3, 0.0, 1.0))
-	glass_mat.albedo_color = Color(0.75, 0.9, 0.95, 0.10).lerp(Color(0.2, 0.55, 0.12, 0.85), alg * 0.9)
-	substrate.material_override = Mk.mat(Data.SUBSTRATE_COLORS.get(td.substrate, Color(0.6, 0.5, 0.4)).lerp(
-		Color(0.25, 0.3, 0.1), dirt * 0.5), 0.95)
+	glass_mat.set_shader_parameter("algae", alg)
+	glass_mat.set_shader_parameter("inv_tank", Projection(global_transform.affine_inverse()) if is_inside_tree() else Projection.IDENTITY)
+	glass_mat.set_shader_parameter("water_top", water_root.position.y + water_h)
+	_update_substrate(dirt)
+	_update_sponge()
 	var lt: Dictionary = Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)]
 	var on: bool = not Game.power_out and main != null and main.lights_on and int(td.light) > 0
 	light.visible = on
@@ -778,11 +865,82 @@ func refresh_visuals() -> void:
 	light_strip.material_override = Mk.mat(lt.color, 0.5, 0.0, 2.0 if on else 0.0)
 	_update_labels()
 
+const GLASS_SHADER := preload("res://shaders/glass_algae.gdshader")
+const SUBSTRATE_SHADER := preload("res://shaders/substrate.gdshader")
+var _sub_mat: ShaderMaterial
+var _pebbles: MultiMeshInstance3D
+var _pebble_sub := "?"
+
+## Gravel / sand look: textured stones on the floor plus a scatter of loose 3D pebbles on top.
+func _update_substrate(dirt: float) -> void:
+	var sub := String(td.substrate)
+	var col: Color = Data.SUBSTRATE_COLORS.get(sub, Color(0.6, 0.5, 0.4))
+	if _sub_mat == null:
+		_sub_mat = ShaderMaterial.new()
+		_sub_mat.shader = SUBSTRATE_SHADER
+		substrate.material_override = _sub_mat
+	_sub_mat.set_shader_parameter("dirt", dirt)
+	if sub == _pebble_sub:
+		return
+	_pebble_sub = sub
+	var sandy := 1.0 if sub in ["live_sand", "aragonite"] else 0.0
+	var grain := 0.008
+	var mixed := 0.55
+	match sub:
+		"aqua_soil":
+			grain = 0.0045
+			mixed = 0.3
+		"crushed_coral":
+			grain = 0.006
+			mixed = 0.35
+		"gravel_black", "gravel_white", "gravel_pink", "gravel_blue":
+			mixed = 0.3
+	_sub_mat.set_shader_parameter("color", col)
+	_sub_mat.set_shader_parameter("grain", grain)
+	_sub_mat.set_shader_parameter("sandy", sandy)
+	_sub_mat.set_shader_parameter("mixed", mixed)
+	if _pebbles:
+		_pebbles.queue_free()
+		_pebbles = null
+	if sandy > 0.5 or sub == "aqua_soil":
+		return
+	var n := Sfx.fx(int(clampf(W * D * 500.0, 40.0, 220.0)))
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 7
+	sm.rings = 4
+	var pm := StandardMaterial3D.new()
+	pm.vertex_color_use_as_albedo = true
+	pm.roughness = 0.5
+	sm.material = pm
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = sm
+	mm.instance_count = n
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(sub) + int(W * 1000.0)
+	var top := substrate.position.y + 0.025
+	for i in range(n):
+		var r := grain * rng.randf_range(0.5, 1.1)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(r, r * rng.randf_range(0.5, 0.75), r * rng.randf_range(0.7, 1.0)))
+		var pos := Vector3(rng.randf_range(-W * 0.47, W * 0.47), top + r * 0.15, rng.randf_range(-D * 0.45, D * 0.45))
+		mm.set_instance_transform(i, Transform3D(b, pos))
+		var c := col * rng.randf_range(0.6, 1.25)
+		if rng.randf() < 0.25:
+			c = c * Color(1.1, 0.95, 0.82)
+		c.a = 1.0
+		mm.set_instance_color(i, c)
+	_pebbles = MultiMeshInstance3D.new()
+	_pebbles.multimesh = mm
+	_pebbles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water_root.add_child(_pebbles)
+
 const FLOW_SHADER := preload("res://shaders/water_flow.gdshader")
 const SURFACE_SHADER := preload("res://shaders/water_surface.gdshader")
 var _powered := true
 var heater_heating := true
-var _heater_timer := randf_range(8.0, 30.0)
 var _heater_glass: MeshInstance3D
 var _heater_elem: MeshInstance3D
 var _heater_led: MeshInstance3D
@@ -796,6 +954,7 @@ var flow_halfw := 0.0       # half-length of a spray bar (line-shaped outflow)
 func refresh_equipment() -> void:
 	for c in equip_root.get_children():
 		c.queue_free()
+	_clear_equipment_zones()
 	_powered = not Game.power_out
 	var top := STAND_H + H
 	if td.heater:
@@ -815,6 +974,8 @@ func refresh_equipment() -> void:
 		_heater_glow.position = hp + Vector3(0.03, 0, 0.03)
 		equip_root.add_child(_heater_glow)
 		_apply_heater_lit()
+	if td.get("thermo", false):
+		_build_thermometer()
 	if td.air and _powered:
 		AquaBuild.bubbles(equip_root, water_root.position + Vector3(-W * 0.3, floor_y() + 0.01, -D * 0.3), water_h - 0.06, 24, 0.012)
 	if td.co2:
@@ -888,12 +1049,23 @@ func _clear_tube_mat() -> StandardMaterial3D:
 	return Mk.clear_mat(Color(0.85, 0.95, 1.0, 0.35))
 
 ## Sponge filter: air lifts water up the tube, bubbles stream out at the surface.
+var _sponge: MeshInstance3D
+
+## The sponge clogs up with gunk as the tank gets dirty and is rinsed clean by a water change.
+func _update_sponge() -> void:
+	if _sponge == null or not is_instance_valid(_sponge):
+		return
+	var g := clampf(float(td.dirt) / 80.0, 0.0, 1.0)
+	var c := Color(0.28, 0.3, 0.33).lerp(Color(0.33, 0.29, 0.14), g)
+	_sponge.material_override = Mk.mat(c.lerp(Color(0.2, 0.26, 0.1), g * g * 0.5), 0.95)
+
 func _build_sponge_filter() -> Vector2:
 	var x := W * 0.5 - 0.07
 	var z := -D * 0.5 + 0.065
 	var base_y := water_root.position.y + floor_y()
 	Mk.cyl(equip_root, 0.045, 0.045, 0.012, Color(0.1, 0.1, 0.1), Vector3(x, base_y + 0.006, z), 12)
-	Mk.cyl(equip_root, 0.04, 0.04, 0.09, Color(0.28, 0.3, 0.33), Vector3(x, base_y + 0.057, z), 12)
+	_sponge = Mk.cyl(equip_root, 0.04, 0.04, 0.09, Color(0.28, 0.3, 0.33), Vector3(x, base_y + 0.057, z), 12)
+	_update_sponge()
 	for k in range(3):
 		Mk.cyl(equip_root, 0.041, 0.041, 0.004, Color(0.2, 0.22, 0.25), Vector3(x, base_y + 0.03 + k * 0.03, z), 12)
 	var tube_bot := base_y + 0.1
@@ -1108,29 +1280,36 @@ func _sim_breeding(hours: float, q: float, bio: float) -> void:
 			var fnode = _node_for(f)
 			var at: Vector3 = fnode.position if fnode != null else random_point("bottom", 0.03)
 			births[f.sp] = births.get(f.sp, 0) + _add_fry(f.sp, n, at)
-	# new pregnancies / egg clutches
+	# new pregnancies / egg clutches: a ready pair courts for a few hours, then spawns on its own
+	if not td.has("court"):
+		td.court = {}
 	for sp in species_counts(true):
 		var b: Dictionary = Data.BREED.get(sp, {})
-		if b.is_empty() or breed_block(sp) != "" or Game.power_out:
+		if b.is_empty():
 			continue
-		var p: float = float(b.rate) * hours * (1.5 if q > 85.0 else 1.0)
+		if breed_block(sp) != "" or Game.power_out or _breeding_busy(sp):
+			td.court.erase(sp)
+			continue
+		var need := court_hours(sp, q)
+		td.court[sp] = float(td.court.get(sp, 0.0)) + hours
+		if float(td.court[sp]) < need:
+			continue
+		td.court.erase(sp)
 		if b.kind == "live":
 			for f in td.fish:
 				if f.sp == sp and not f.dead and not f.sick and not Game.is_fry(f) and Game.fish_sex(f) == "f" \
-						and not f.has("gravid") and randf() < p:
+						and not f.has("gravid"):
 					f.gravid = float(b.gest)
 					f.gest_total = float(b.gest)
+					Game.emit_signal("notify", "A %s is pregnant! Fry are on the way." % Data.FISH[sp].name,
+						Color(1, 0.85, 0.6))
+					break
 		else:
-			var has_clutch := false
-			for e in td.eggs:
-				if e.sp == sp:
-					has_clutch = true
-			if not has_clutch and randf() < p * 2.0:
-				var pos := _egg_spot(String(b.get("spot", "floor")))
-				td.eggs.append({"sp": sp, "n": randi_range(int(b.brood[0]), int(b.brood[1])), "t": float(b.gest),
-					"x": pos.x, "y": pos.y, "z": pos.z})
-				Game.emit_signal("notify", "%s laid eggs in a tank! Keep the water clean." % Data.FISH[sp].name,
-					Color(1, 0.85, 0.6))
+			var pos := _egg_spot(String(b.get("spot", "floor")))
+			td.eggs.append({"sp": sp, "n": randi_range(int(b.brood[0]), int(b.brood[1])), "t": float(b.gest),
+				"x": pos.x, "y": pos.y, "z": pos.z})
+			Game.emit_signal("notify", "%s laid eggs in a tank! Keep the water clean." % Data.FISH[sp].name,
+				Color(1, 0.85, 0.6))
 	# egg clutches: dirty water makes eggs go bad, otherwise they hatch
 	for e in td.eggs.duplicate():
 		e.t = float(e.t) - hours
@@ -1209,6 +1388,25 @@ func _refresh_eggs() -> void:
 		egg_nodes.append(root)
 
 ## Line for the tank panel: breeding status of one species.
+## Game hours a ready pair courts before spawning (faster in excellent water).
+func court_hours(sp: String, q := -1.0) -> float:
+	var b: Dictionary = Data.BREED.get(sp, {})
+	if b.is_empty():
+		return 0.0
+	if q < 0.0:
+		q = quality()
+	return clampf(0.12 / float(b.rate), 4.0, 14.0) * (0.7 if q > 85.0 else 1.0)
+
+## True while a pregnancy or a clutch of this species is already under way (one at a time).
+func _breeding_busy(sp: String) -> bool:
+	for f in td.fish:
+		if f.sp == sp and not f.dead and f.has("gravid"):
+			return true
+	for e in td.get("eggs", []):
+		if e.sp == sp:
+			return true
+	return false
+
 func breeding_text(sp: String) -> String:
 	if not Data.BREED.has(sp):
 		return ""
@@ -1230,7 +1428,11 @@ func breeding_text(sp: String) -> String:
 		parts.append("%d fry growing" % fry)
 	var block := breed_block(sp)
 	if parts.is_empty():
-		parts.append("ready to breed" if block == "" else "won't breed: " + block)
+		if block == "":
+			var pr := clampf(float(td.get("court", {}).get(sp, 0.0)) / maxf(court_hours(sp), 0.1), 0.0, 0.99)
+			parts.append("pairing up (%d%%) - they'll spawn on their own" % int(pr * 100.0))
+		else:
+			parts.append("won't breed: " + block)
 	return ", ".join(parts)
 
 ## Tiny suspended particles that drift along with the current, making the flow visible.
@@ -1289,6 +1491,64 @@ func _update_labels() -> void:
 	warn_label.visible = not nd.is_empty()
 
 var _vis_timer := 0.0
+var water_temp := randf_range(24.9, 26.1)
+var _thermo_col: MeshInstance3D
+var _thermo_len := 0.1
+var _thermo_base := Vector3.ZERO
+
+## Glass thermometer stuck inside the front glass with a suction cup: a red liquid line on a scale.
+func _build_thermometer() -> void:
+	_thermo_len = minf(H * 0.4, 0.16)
+	var pos: Vector3 = water_root.position + Vector3(W * 0.5 - 0.05, water_h * 0.55, D * 0.5 - 0.012)
+	var tube := Mk.cyl(equip_root, 0.0055, 0.0055, _thermo_len, Color(0.9, 0.96, 1.0, 0.35), pos, 8)
+	tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Mk.sphere(equip_root, 0.0075, Mk.mat(Color(0.85, 0.08, 0.06), 0.2, 0.0, 0.3), pos - Vector3(0, _thermo_len * 0.5, 0), Vector3.ONE, 8)
+	# scale card behind the tube with tick marks and a green "safe" band
+	Mk.box(equip_root, Vector3(0.016, _thermo_len * 0.95, 0.001), Color(0.97, 0.97, 0.94), pos - Vector3(0, 0, 0.004))
+	for k in range(8):
+		var ty := -_thermo_len * 0.4 + k * _thermo_len * 0.8 / 7.0
+		Mk.box(equip_root, Vector3(0.006 if k % 2 == 0 else 0.004, 0.0008, 0.001), Color(0.1, 0.1, 0.1),
+			pos + Vector3(-0.005, ty, -0.0032))
+	var band_lo := _temp_y(24.0)
+	var band_hi := _temp_y(28.0)
+	Mk.box(equip_root, Vector3(0.003, band_hi - band_lo, 0.001), Color(0.2, 0.7, 0.3), pos + Vector3(0.006, (band_lo + band_hi) * 0.5, -0.0032))
+	# suction cup holding it to the glass
+	var cup := Mk.sphere(equip_root, 0.008, Color(0.85, 0.92, 0.95, 0.5), pos + Vector3(0, _thermo_len * 0.3, 0.006), Vector3(1, 1, 0.35), 8)
+	cup.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_thermo_base = pos - Vector3(0, _thermo_len * 0.45, 0)
+	_thermo_col = Mk.box(equip_root, Vector3(0.0028, 1.0, 0.0028), Mk.mat(Color(0.85, 0.08, 0.06), 0.2, 0.0, 0.3), _thermo_base)
+	_update_thermo()
+
+## Height (relative to the tube centre) of a temperature on the scale, 16..32 °C.
+func _temp_y(c: float) -> float:
+	return -_thermo_len * 0.4 + clampf((c - 16.0) / 16.0, 0.0, 1.0) * _thermo_len * 0.8
+
+func _update_thermo() -> void:
+	if _thermo_col == null or not is_instance_valid(_thermo_col):
+		return
+	var top := _temp_y(water_temp) + _thermo_len * 0.5
+	var hgt := maxf(0.002, top - _thermo_len * 0.05)
+	_thermo_col.scale = Vector3(1, hgt, 1)
+	_thermo_col.position = _thermo_base + Vector3(0, hgt * 0.5, 0)
+
+## Water temperature: the heater warms it while its LED is on, it cools towards room temperature otherwise.
+func _sim_temp(delta: float) -> void:
+	var room := 21.5
+	var target := room
+	if td.get("heater", false) and _powered:
+		target = 28.0 if heater_heating else room
+	var rate := 0.02 if target > water_temp else 0.012
+	water_temp = clampf(water_temp + (target - water_temp) * rate * delta, 16.0, 32.0)
+	if td.get("heater", false) and _powered:
+		# the thermostat keeps it around 25-26 °C
+		if heater_heating and water_temp >= 26.2:
+			heater_heating = false
+			_apply_heater_lit()
+		elif not heater_heating and water_temp <= 24.8:
+			heater_heating = true
+			_apply_heater_lit()
+	_update_thermo()
+
 ## Shows the heater as heating (LED + glow) or resting, and dark during a power cut.
 func _apply_heater_lit() -> void:
 	if _heater_elem == null or not is_instance_valid(_heater_elem):
@@ -1303,13 +1563,7 @@ func _apply_heater_lit() -> void:
 	_heater_glow.visible = on
 
 func _process(delta: float) -> void:
-	if td.get("heater", false):
-		_heater_timer -= delta
-		if _heater_timer <= 0.0:
-			heater_heating = not heater_heating
-			# heats for a while, then rests until the water cools a little
-			_heater_timer = randf_range(20.0, 45.0) if heater_heating else randf_range(15.0, 40.0)
-			_apply_heater_lit()
+	_sim_temp(delta)
 	_vis_timer -= delta
 	if _vis_timer <= 0.0:
 		_vis_timer = 0.5
@@ -1333,6 +1587,7 @@ func _process(delta: float) -> void:
 			b.position.x += (sin(life * 2.3 + b.position.z * 50.0) * 0.01 + cur.x) * delta
 			b.position.z += (cos(life * 1.7 + b.position.x * 40.0) * 0.004 + cur.z) * delta
 			b.rotate_object_local(Vector3.RIGHT, delta * 1.5 * sin(life * 1.3))
+			b.rotate_object_local(Vector3.FORWARD, delta * 1.1 * cos(life * 0.9 + b.position.x * 30.0))
 			var c := clamp_point(b.position, 0.0)
 			b.position.x = c.x
 			b.position.z = c.z

@@ -152,6 +152,7 @@ func _build_products() -> void:
 	_p("heater_50", "50W Aquarium Heater", "Heaters", 9.0, 19.99, 8, "s", "box", "c0392b", {"install": "heater"})
 	_p("heater_150", "150W Aquarium Heater", "Heaters", 16.0, 32.99, 6, "m", "box", "922b21", {"install": "heater"})
 	_p("thermometer", "Digital Thermometer", "Heaters", 3.0, 7.99, 12, "s", "box", "7fb3d5")
+	_p("thermometer_glass", "Glass Suction-Cup Thermometer", "Heaters", 2.0, 4.99, 12, "s", "box", "d6eaf8", {"install": "thermo"})
 	# Lighting
 	_p("led_basic", "Basic LED Light", "Lighting", 15.0, 29.99, 6, "m", "box", "f5f5f5", {"install": "light", "tier": 1})
 	_p("led_full", "Full Spectrum LED", "Lighting", 40.0, 79.99, 4, "l", "box", "f7dc6f",

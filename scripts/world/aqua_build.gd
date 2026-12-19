@@ -342,7 +342,7 @@ static func plant(id: String, growth: float, bleach := 0.0) -> Node3D:
 					for side in [0.0, PI]:
 						var a: float = j * 1.3 + side
 						var dir := Vector3(cos(a), 0.35, sin(a)).normalized()
-						_leaf(st, bx + Vector3(0, y, 0), dir, 0.03 if id != "hornwort" else 0.02, 0.008, a)
+						_leaf(st, bx + Vector3(0, y, 0), dir, 0.036 if id != "hornwort" else 0.022, 0.011, a)
 		"sword", "fern":
 			var n := 9 if p.kind == "sword" else 7
 			for i in range(n):
@@ -538,26 +538,34 @@ static func _branch(root: Node3D, from: Vector3, dir: Vector3, length: float, r:
 		_branch(root, to, nd, length * 0.72, r * 0.75, depth - 1, body, tip, rng)
 
 static func _leaf(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, width: float, twist: float) -> void:
+	# a real leaf: narrow stalk, widest past the middle, pointed tip, folded along the midrib,
+	# arching outward and drooping under its own weight; every leaf a slightly different green
 	var side := Vector3(cos(twist), 0, sin(twist)) * width
-	var segs := 4
-	for i in range(segs):
-		var t0 := float(i) / segs
-		var t1 := float(i + 1) / segs
-		var w0 := sin(PI * (0.15 + 0.85 * t0)) * 0.5 + 0.5 * (1.0 - t0)
-		var w1 := sin(PI * (0.15 + 0.85 * t1)) * 0.5 + 0.5 * (1.0 - t1)
-		if i == segs - 1:
-			w1 = 0.05
-		var bend0 := Vector3(0, -0.15, 0) * t0 * t0 * length
-		var bend1 := Vector3(0, -0.15, 0) * t1 * t1 * length
-		var p0 := base + dir * length * t0 + bend0
-		var p1 := base + dir * length * t1 + bend1
-		var a := p0 - side * w0
-		var b := p0 + side * w0
-		var c := p1 + side * w1
-		var d := p1 - side * w1
-		st.set_uv(Vector2(0, t0)); st.add_vertex(a)
-		st.set_uv(Vector2(1, t0)); st.add_vertex(b)
-		st.set_uv(Vector2(1, t1)); st.add_vertex(c)
-		st.set_uv(Vector2(0, t0)); st.add_vertex(a)
-		st.set_uv(Vector2(1, t1)); st.add_vertex(c)
-		st.set_uv(Vector2(0, t1)); st.add_vertex(d)
+	var out := Vector3(dir.x, 0, dir.z)
+	out = out.normalized() if out.length() > 0.01 else side.normalized()
+	var fold := side.cross(dir).normalized() * width * 0.3
+	var shade := 0.82 + 0.3 * fmod(absf(sin(twist * 12.9898 + length * 78.233)) * 437.0, 1.0)
+	var tint := Color(shade * (0.95 + 0.1 * sin(twist * 3.0)), shade, shade * (0.9 + 0.12 * cos(twist * 5.0)))
+	var segs := 7
+	var prev := []
+	var uvs := [0.0, 0.5, 1.0]
+	for i in range(segs + 1):
+		var t := float(i) / segs
+		var wv := pow(sin(PI * clampf(t * 0.92 + 0.04, 0.0, 1.0)), 0.75) * (1.0 - 0.25 * t)
+		if t < 0.08:
+			wv *= 0.35
+		if i == segs:
+			wv = 0.0
+		var droop := (out * 0.35 + Vector3(0, -0.4, 0)) * t * t * length * clampf(length * 4.0, 0.15, 1.0)
+		var c := base + dir * length * t + droop
+		var row := [c - side * wv, c + fold * wv, c + side * wv]
+		if i > 0:
+			var t0 := float(i - 1) / segs
+			for k in range(2):
+				var quad := [[prev[k], uvs[k], t0], [prev[k + 1], uvs[k + 1], t0], [row[k + 1], uvs[k + 1], t],
+					[prev[k], uvs[k], t0], [row[k + 1], uvs[k + 1], t], [row[k], uvs[k], t]]
+				for q in quad:
+					st.set_color(tint)
+					st.set_uv(Vector2(q[1], q[2]))
+					st.add_vertex(q[0])
+		prev = row

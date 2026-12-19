@@ -8,6 +8,8 @@ func _ready() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	main.hud._start(false)
+	while not main.world_ready:
+		await get_tree().process_frame
 	var t = main.tanks[0]
 	t.td.fish.clear()
 	t.td.dirt = 0.0

@@ -250,6 +250,23 @@ func _build_sounds() -> void:
 		var bf := randf_range(700.0, 1200.0)
 		_tone(b, 0.08 + k * randf_range(0.04, 0.08), 0.06, bf, bf * 1.5, 0.06, 40.0)
 	sounds.splash = _wav(b)
+	# water change / gravel vacuum: a soft siphon gurgle with water pouring, fading in and out
+	b = _buf(1.8)
+	var gl := 0.0
+	var gl2 := 0.0
+	for i in range(b.size()):
+		var t := float(i) / RATE
+		gl = lerpf(gl, randf_range(-1.0, 1.0), 0.05)
+		gl2 = lerpf(gl2, gl, 0.2)
+		var surge := 0.7 + 0.3 * sin(t * 9.0 + sin(t * 3.1) * 2.0)
+		var fade := minf(1.0, t / 0.3) * minf(1.0, (1.8 - t) / 0.4)
+		b[i] = gl2 * 0.8 * surge * fade
+	var tt := 0.15
+	while tt < 1.6:
+		var f := randf_range(300.0, 800.0)
+		_tone(b, tt, 0.08, f, f * 1.4, 0.05, 45.0)
+		tt += randf_range(0.03, 0.12)
+	sounds.siphon = _wav(b)
 	b = _buf(0.7)
 	_tone(b, 0, 0.32, 330, 330, 0.25, 1.0, 0.0, 0.7)
 	_tone(b, 0, 0.32, 415, 415, 0.2, 1.0, 0.0, 0.7)
@@ -266,8 +283,17 @@ func _build_sounds() -> void:
 	b = _buf(0.25)
 	_tone(b, 0, 0.25, 150, 140, 0.3, 6.0, 0.0, 0.8)
 	sounds.error = _wav(b)
-	b = _buf(0.35)
-	_noise(b, 0, 0.35, 0.25, 9.0, 0.88, 0.04)
+	# scrub: a soft sponge rubbing the glass - three gentle back-and-forth strokes, each fading in and out
+	b = _buf(1.1)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in range(b.size()):
+		var t := float(i) / RATE
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.08)
+		lp2 = lerpf(lp2, lp, 0.25)
+		var stroke := pow(sin(PI * fmod(t / 0.36, 1.0)), 2.0)
+		var fade := minf(1.0, t / 0.08) * minf(1.0, (1.1 - t) / 0.15)
+		b[i] = lp2 * 0.9 * stroke * fade
 	sounds.scrub = _wav(b)
 	b = _buf(0.3)
 	_tone(b, 0, 0.3, 700, 300, 0.2, 9.0)

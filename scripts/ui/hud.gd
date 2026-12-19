@@ -1385,6 +1385,8 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 	s += "[b]Waste/dirt[/b]     %s\n" % _bar(td.dirt, false)
 	s += "[b]Avg hunger[/b]     %s\n" % _bar(t.avg_hunger(), false)
 	s += "Stocking: %.1f / %d   Water: %s\n" % [t.bioload(), t.spec.cap, "Saltwater" if t.is_salt() else "Freshwater"]
+	if td.get("thermo", false):
+		s += "Water temperature: %.1f °C%s\n" % [t.water_temp, "  (heating)" if td.heater and t.heater_heating and not Game.power_out else ""]
 	s += "Filter tier %d  |  Light: %s  |  Heater: %s  |  Air pump: %s  |  CO2: %s\n" % [td.filter,
 		Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)].name, "yes" if td.heater else "NO", "yes" if td.air else "no", "yes" if td.co2 else "no"]
 	s += "Substrate: %s%s%s\n\n" % [Data.item_name(td.substrate),

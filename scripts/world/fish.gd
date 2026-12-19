@@ -61,7 +61,7 @@ func _build() -> void:
 	body_mat.set_shader_parameter("pattern", sp.pattern)
 	body_mat.set_shader_parameter("seed", randf() * 10.0)
 	var fin_col: Color = sp.c1.lerp(sp.c2, 0.4)
-	fin_col.a = 0.85
+	fin_col.a = 0.72
 	match sp.shape:
 		"ray":
 			_build_ray()
@@ -76,75 +76,260 @@ func _build() -> void:
 			_build_snail()
 			return
 	var dims := {
-		"slim": Vector2(0.32, 0.18), "round": Vector2(0.5, 0.22), "guppy": Vector2(0.3, 0.16),
-		"sword": Vector2(0.3, 0.17), "betta": Vector2(0.36, 0.2), "cory": Vector2(0.4, 0.26),
-		"pleco": Vector2(0.24, 0.36), "angel": Vector2(0.72, 0.12), "disc": Vector2(0.95, 0.16),
-		"gourami": Vector2(0.52, 0.18), "loach": Vector2(0.3, 0.2), "eel": Vector2(0.15, 0.12),
-		"fancy": Vector2(0.72, 0.55), "oscar": Vector2(0.55, 0.26), "tang": Vector2(0.8, 0.13),
-		"shark": Vector2(0.16, 0.19),
+		"slim": Vector2(0.32, 0.17), "round": Vector2(0.48, 0.21), "guppy": Vector2(0.3, 0.16),
+		"sword": Vector2(0.3, 0.17), "betta": Vector2(0.34, 0.19), "cory": Vector2(0.4, 0.27),
+		"pleco": Vector2(0.24, 0.34), "angel": Vector2(0.72, 0.12), "disc": Vector2(0.95, 0.15),
+		"gourami": Vector2(0.52, 0.17), "loach": Vector2(0.27, 0.19), "eel": Vector2(0.15, 0.12),
+		"fancy": Vector2(0.66, 0.5), "oscar": Vector2(0.52, 0.25), "tang": Vector2(0.8, 0.13),
+		"shark": Vector2(0.17, 0.19),
 	}
 	var dm: Vector2 = dims.get(sp.shape, Vector2(0.35, 0.2))
 	var h := dm.x * L
 	var w := dm.y * L
-	var body := Mk.sphere(body_root, 0.5, body_mat, Vector3.ZERO, Vector3(w, h, L), 14)
+	_bh = h
+	_bw = w
+	_pp = PROFILES.get(sp.shape, PROFILES["slim"])
+	var body := MeshInstance3D.new()
+	body.mesh = _body_mesh(sp.shape)
+	body.material_override = body_mat
+	body.scale = Vector3(w, h, L)
 	body.name = "Body"
-	# eyes
-	var er := maxf(L * 0.055, 0.0035)
-	for s in [-1, 1]:
-		Mk.sphere(body_root, er, Color(0.02, 0.02, 0.02), Vector3(s * w * 0.42, h * 0.12, -L * 0.33), Vector3.ONE, 6)
+	body_root.add_child(body)
+	_build_face(h, w)
 	if sp.shape == "shark":
 		_build_shark(h, w, fin_col)
 		return
-	# tail
+	# tail: forked on fast swimmers, rounded on chunky ones, long and flowing on fancy fish
 	tail_pivot = Node3D.new()
-	tail_pivot.position = Vector3(0, 0, L * 0.45)
+	tail_pivot.position = Vector3(0, _mid_y(0.47) * h, L * 0.47)
 	body_root.add_child(tail_pivot)
-	var ts := L * 0.32
+	var ped := _top_y(0.47) * h          # half-height of the tail stalk
+	var ts := L * 0.3
 	var tail_col: Color = fin_col
+	var style := "fork"
 	match sp.shape:
 		"guppy":
 			ts = L * 0.55
 			tail_col = sp.c3
 			tail_col.a = 0.9
+			style = "fan"
 		"betta":
 			ts = L * 0.7
 			tail_col = sp.c2.lerp(sp.c1, 0.3)
 			tail_col.a = 0.85
+			style = "flow"
 		"fancy":
 			ts = L * 0.6
 			tail_col = Color(sp.c1.r, sp.c1.g, sp.c1.b, 0.7)
+			style = "flow"
 		"eel", "loach":
 			ts = L * 0.18
-		"pleco", "cory":
-			ts = L * 0.25
-	Mk.fan(tail_pivot, [Vector3.ZERO, Vector3(0, ts * 0.9, ts * 1.1), Vector3(0, ts * 0.15, ts * 0.75),
-		Vector3(0, -ts * 0.15, ts * 0.75), Vector3(0, -ts * 0.9, ts * 1.1)], tail_col)
+			style = "round"
+		"pleco", "cory", "oscar", "gourami":
+			ts = L * 0.26
+			style = "round"
+		"angel", "disc":
+			ts = L * 0.28
+			style = "fan"
+	_fin(tail_pivot, _tail_outline(style, ts, ped), tail_col)
 	if sp.shape == "sword":
-		Mk.fan(tail_pivot, [Vector3(0, -ts * 0.5, ts * 0.5), Vector3(0, -ts * 0.9, ts * 1.1),
-			Vector3(0, -ts * 0.75, ts * 2.4)], Color(0.1, 0.1, 0.1))
-	# dorsal fin
+		_fin(tail_pivot, [Vector3(0, -ts * 0.45, ts * 0.5), Vector3(0, -ts * 0.85, ts * 1.0),
+			Vector3(0, -ts * 0.8, ts * 2.3), Vector3(0, -ts * 0.6, ts * 1.2)], Color(0.1, 0.1, 0.1))
+	# dorsal fin, rooted on the back
 	var dh := h * 0.35
+	var d0 := -0.12
+	var d1 := 0.3
 	if sp.shape in ["angel", "betta"]:
 		dh = h * 0.9
-	elif sp.shape == "tang":
+		d0 = -0.08
+	elif sp.shape in ["tang", "disc"]:
+		dh = h * 0.18
+		d0 = -0.3
+		d1 = 0.4
+	elif sp.shape in ["loach", "eel"]:
 		dh = h * 0.25
-	Mk.fan(body_root, [Vector3(0, h * 0.4, -L * 0.15), Vector3(0, h * 0.45 + dh, L * 0.12),
-		Vector3(0, h * 0.35, L * 0.3)], fin_col)
-	# anal / bottom fin for tall shapes
-	if sp.shape in ["angel", "betta", "disc", "tang", "gourami"]:
-		var ah := h * (0.9 if sp.shape in ["angel", "betta"] else 0.3)
-		Mk.fan(body_root, [Vector3(0, -h * 0.35, -L * 0.05), Vector3(0, -h * 0.45 - ah, L * 0.2),
-			Vector3(0, -h * 0.3, L * 0.32)], fin_col)
+		d0 = 0.05
+	elif sp.shape == "fancy":
+		dh = h * 0.45
+	_fin(body_root, [Vector3(0, _top_y(d0) * h - h * 0.03, L * d0), Vector3(0, _top_y(d0 + 0.08) * h + dh * 0.85, L * (d0 + 0.1)),
+		Vector3(0, _top_y(d1) * h + dh, L * (d1 + 0.02)), Vector3(0, _top_y(d1) * h + dh * 0.35, L * (d1 + 0.12)),
+		Vector3(0, _top_y(d1) * h - h * 0.03, L * d1)], fin_col)
+	# anal fin under the rear of the belly (big on tall fish)
+	var ah := h * 0.16
+	if sp.shape in ["angel", "betta"]:
+		ah = h * 0.85
+	elif sp.shape in ["disc", "tang", "gourami"]:
+		ah = h * 0.18
+	var a0 := 0.05 if sp.shape not in ["disc", "tang"] else -0.05
+	_fin(body_root, [Vector3(0, _bot_y(a0) * h + h * 0.03, L * a0), Vector3(0, _bot_y(a0 + 0.1) * h - ah, L * (a0 + 0.14)),
+		Vector3(0, _bot_y(0.36) * h - ah * 0.5, L * 0.4), Vector3(0, _bot_y(0.36) * h + h * 0.03, L * 0.36)], fin_col)
 	if sp.shape == "gourami":  # feeler fins
-		for s in [-1, 1]:
-			Mk.fan(body_root, [Vector3(s * w * 0.3, -h * 0.3, -L * 0.2), Vector3(s * w * 0.35, -h * 0.9, L * 0.1),
-				Vector3(s * w * 0.3, -h * 0.85, L * 0.12)], sp.c2)
-	if sp.shape in ["pleco", "cory"]:  # whiskers / flat belly
-		Mk.box(body_root, Vector3(w * 0.8, h * 0.08, L * 0.6), sp.c2, Vector3(0, -h * 0.45, 0))
-	# pectoral fins
-	for s in [-1, 1]:
-		Mk.fan(body_root, [Vector3(s * w * 0.45, -h * 0.1, -L * 0.15), Vector3(s * w * 0.9, -h * 0.25, -L * 0.02),
-			Vector3(s * w * 0.6, -h * 0.3, L * 0.05)], fin_col)
+		for sd in [-1, 1]:
+			Mk.fan(body_root, [Vector3(sd * w * 0.2, _bot_y(-0.2) * h, -L * 0.2), Vector3(sd * w * 0.35, -h * 1.0, L * 0.1),
+				Vector3(sd * w * 0.3, -h * 0.95, L * 0.12)], sp.c2)
+	if sp.shape in ["pleco", "cory"]:  # barbels at the mouth
+		for sd in [-1, 1]:
+			Mk.cyl(body_root, 0.0015, 0.001, L * 0.1, sp.c2, Vector3(sd * w * 0.12, _bot_y(-0.44) * h, -L * 0.47), 4).rotation.x = 1.2
+	# pectoral fins behind the gills, angled out, and small pelvic fins under the belly
+	for sd in [-1, 1]:
+		var px: float = _half_w(-0.2) * w * sd
+		_fin(body_root, [Vector3(px * 0.92, -h * 0.08, -L * 0.2), Vector3(px * 1.35, -h * 0.14, -L * 0.07),
+			Vector3(px * 1.25, -h * 0.27, -L * 0.03), Vector3(px * 0.92, -h * 0.2, -L * 0.13)], fin_col)
+		var vy := _bot_y(-0.05) * h
+		_fin(body_root, [Vector3(sd * w * 0.12, vy + h * 0.03, -L * 0.08), Vector3(sd * w * 0.3, vy - h * 0.15, L * 0.02),
+			Vector3(sd * w * 0.2, vy - h * 0.1, L * 0.06), Vector3(sd * w * 0.1, vy + h * 0.02, L * 0.02)], fin_col)
+
+# ---------------------------------------------------------------- body shape
+## Side profile per body shape: m = where the body is deepest (0 nose .. 1 tail), ped = tail-stalk
+## thickness, arch = how much higher the back is than the belly, nose = how pointed, flat = flat belly.
+const PROFILES := {
+	"slim": {"m": 0.36, "ped": 0.26, "arch": 0.06, "nose": 0.75, "flat": 0.0},
+	"round": {"m": 0.4, "ped": 0.24, "arch": 0.04, "nose": 0.6, "flat": 0.0},
+	"guppy": {"m": 0.32, "ped": 0.38, "arch": 0.05, "nose": 0.7, "flat": 0.0},
+	"sword": {"m": 0.35, "ped": 0.32, "arch": 0.06, "nose": 0.75, "flat": 0.0},
+	"betta": {"m": 0.36, "ped": 0.42, "arch": 0.08, "nose": 0.6, "flat": 0.0},
+	"cory": {"m": 0.3, "ped": 0.3, "arch": 0.16, "nose": 0.5, "flat": 0.6},
+	"pleco": {"m": 0.25, "ped": 0.3, "arch": 0.2, "nose": 0.5, "flat": 0.85},
+	"angel": {"m": 0.4, "ped": 0.16, "arch": 0.0, "nose": 0.65, "flat": 0.0},
+	"disc": {"m": 0.5, "ped": 0.14, "arch": 0.0, "nose": 0.45, "flat": 0.0},
+	"gourami": {"m": 0.42, "ped": 0.24, "arch": 0.02, "nose": 0.7, "flat": 0.0},
+	"loach": {"m": 0.45, "ped": 0.5, "arch": 0.08, "nose": 0.6, "flat": 0.35},
+	"eel": {"m": 0.5, "ped": 0.6, "arch": 0.0, "nose": 0.7, "flat": 0.0},
+	"fancy": {"m": 0.45, "ped": 0.26, "arch": 0.06, "nose": 0.45, "flat": 0.0},
+	"oscar": {"m": 0.38, "ped": 0.3, "arch": 0.05, "nose": 0.55, "flat": 0.0},
+	"tang": {"m": 0.45, "ped": 0.2, "arch": 0.0, "nose": 0.7, "flat": 0.0},
+	"shark": {"m": 0.32, "ped": 0.24, "arch": 0.1, "nose": 0.9, "flat": 0.3},
+}
+static var _mesh_cache := {}
+var _pp: Dictionary = {}
+var eye_nodes := []    # fry have big eyes for their size
+var _bh := 0.0
+var _bw := 0.0
+
+## Depth of the body at u (0 nose .. 1 tail), 0..1.
+static func _depth(pp: Dictionary, u: float) -> float:
+	var m: float = pp.m
+	u = clampf(u, 0.0, 1.0)
+	if u < m:
+		var k := (m - u) / m
+		return pow(maxf(0.0, 1.0 - pow(k, 2.0)), 0.5 * float(pp.nose) + 0.25)
+	var q := (u - m) / (1.0 - m)
+	return float(pp.ped) + (1.0 - float(pp.ped)) * pow(cos(q * PI * 0.5), 1.3)
+
+## Unit-space outline at u: Vector3(half width, top y, bottom y).
+static func _section(pp: Dictionary, u: float) -> Vector3:
+	var d := _depth(pp, u)
+	var arch: float = pp.arch
+	var top := 0.5 * d * (1.0 + arch)
+	var bot := -0.5 * d * (1.0 - arch) * (1.0 - float(pp.flat) * 0.25)
+	var wd := d * (0.55 + 0.45 * clampf(1.0 - u, 0.0, 1.0))   # thinner towards the tail
+	if u > 0.85:
+		wd *= lerpf(1.0, 0.6, (u - 0.85) / 0.15)
+	return Vector3(0.5 * wd, top, bot)
+
+func _top_y(z: float) -> float:
+	return _section(_pp, z + 0.5).y
+func _bot_y(z: float) -> float:
+	return _section(_pp, z + 0.5).z
+func _half_w(z: float) -> float:
+	return _section(_pp, z + 0.5).x
+func _mid_y(z: float) -> float:
+	var sct := _section(_pp, z + 0.5)
+	return (sct.y + sct.z) * 0.5
+
+## Smooth lofted fish body in unit space (x, y about -0.5..0.5, z = -0.5 nose .. 0.5 tail).
+static func _body_mesh(shape: String) -> ArrayMesh:
+	if _mesh_cache.has(shape):
+		return _mesh_cache[shape]
+	var pp: Dictionary = PROFILES.get(shape, PROFILES["slim"])
+	var rings := 28
+	var seg := 18
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts := []
+	for i in range(rings + 1):
+		var u := float(i) / rings
+		u = u * u * (3.0 - 2.0 * u) * 0.5 + u * 0.5     # more rings at nose and tail
+		var sc := _section(pp, u)
+		var row := []
+		for j in range(seg):
+			var a := TAU * j / seg
+			var cy := cos(a)
+			var sy := sin(a)
+			var yy := (sc.y if cy > 0.0 else -sc.z) * cy
+			if cy < 0.0 and float(pp.flat) > 0.0:
+				yy = -absf(sc.z) * pow(absf(cy), 1.0 - float(pp.flat) * 0.7)
+			var xx := sc.x * signf(sy) * pow(absf(sy), 0.85)
+			row.append(Vector3(xx, yy + (sc.y + sc.z) * 0.0, u - 0.5))
+		pts.append(row)
+	var tip_n := Vector3(0, (_section(pp, 0.0).y + _section(pp, 0.0).z) * 0.5, -0.5)
+	var tip_t := Vector3(0, (_section(pp, 1.0).y + _section(pp, 1.0).z) * 0.5, 0.5)
+	for i in range(rings):
+		for j in range(seg):
+			var j2 := (j + 1) % seg
+			var p00: Vector3 = pts[i][j]
+			var p01: Vector3 = pts[i][j2]
+			var p10: Vector3 = pts[i + 1][j]
+			var p11: Vector3 = pts[i + 1][j2]
+			for v in [p00, p10, p11, p00, p11, p01]:
+				st.add_vertex(v)
+	for j in range(seg):
+		var j2 := (j + 1) % seg
+		for v in [tip_n, pts[0][j], pts[0][j2]]:
+			st.add_vertex(v)
+		for v in [tip_t, pts[rings][j2], pts[rings][j]]:
+			st.add_vertex(v)
+	st.index()
+	st.generate_normals()
+	var mesh := st.commit()
+	_mesh_cache[shape] = mesh
+	return mesh
+
+## Eyes (silver iris, black pupil) on the side of the head, and a mouth at the tip of the snout.
+func _build_face(h: float, w: float) -> void:
+	var ez := -0.33 if sp.shape not in ["pleco", "cory"] else -0.3
+	var ey := _top_y(ez) * 0.35 + _mid_y(ez) * 0.65
+	var er := clampf(L * (0.065 if sp.shape in ["slim", "guppy", "round", "angel"] else 0.05), 0.003, 0.03)
+	if sp.shape == "shark":
+		er = L * 0.022
+	for sd in [-1, 1]:
+		var ex: float = _half_w(ez) * w * 0.86 * sd
+		var iris := Mk.sphere(body_root, er, Mk.mat(Color(0.62, 0.52, 0.28), 0.25, 0.7), Vector3(ex, ey * h, L * ez), Vector3(0.3, 1, 1), 8)
+		iris.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var pupil := Mk.sphere(body_root, er * 0.76, Mk.mat(Color(0.01, 0.01, 0.015), 0.04, 0.2), Vector3(ex + sd * er * 0.14, ey * h, L * ez), Vector3(0.3, 1, 1), 8)
+		pupil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		eye_nodes.append(iris)
+		eye_nodes.append(pupil)
+	# mouth: a small dark lip line at the nose
+	var my := _mid_y(-0.49) * h - h * 0.04
+	Mk.sphere(body_root, L * 0.022, Color(0.1, 0.06, 0.06), Vector3(0, my, -L * 0.497), Vector3(1.4 * w / L * 3.0, 0.35, 0.4), 6)
+
+## A fin: a translucent membrane that's slightly see-through at the edges.
+func _fin(parent: Node, pts: Array, col: Color) -> MeshInstance3D:
+	var m := Mk.fan(parent, pts, col)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
+
+## Tail outlines. ped = half-height of the tail stalk where the fin joins.
+func _tail_outline(style: String, ts: float, ped: float) -> Array:
+	var r := ped * 0.9
+	match style:
+		"round":
+			var o := [Vector3(0, 0, 0), Vector3(0, r, 0)]
+			for k in range(7):
+				var a := lerpf(PI * 0.42, -PI * 0.42, k / 6.0)
+				o.append(Vector3(0, sin(a) * ts * 0.75, ts * 0.15 + cos(a) * ts * 0.85))
+			o.append(Vector3(0, -r, 0))
+			return o
+		"fan":
+			return [Vector3.ZERO, Vector3(0, r, 0), Vector3(0, ts * 0.9, ts * 1.0), Vector3(0, ts * 0.35, ts * 1.15),
+				Vector3(0, -ts * 0.35, ts * 1.15), Vector3(0, -ts * 0.9, ts * 1.0), Vector3(0, -r, 0)]
+		"flow":
+			return [Vector3.ZERO, Vector3(0, r, 0), Vector3(0, ts * 0.8, ts * 0.7), Vector3(0, ts * 0.5, ts * 1.2),
+				Vector3(0, 0, ts * 1.05), Vector3(0, -ts * 0.5, ts * 1.2), Vector3(0, -ts * 0.8, ts * 0.7), Vector3(0, -r, 0)]
+	# forked
+	return [Vector3.ZERO, Vector3(0, r, 0), Vector3(0, ts * 0.85, ts * 0.95), Vector3(0, ts * 0.7, ts * 1.1),
+		Vector3(0, 0, ts * 0.55), Vector3(0, -ts * 0.7, ts * 1.1), Vector3(0, -ts * 0.85, ts * 0.95), Vector3(0, -r, 0)]
 
 ## Shark: pointed snout, gill slits, tall first dorsal, small second dorsal, wide flat pectorals
 ## and a tail with a long upper lobe. Blacktips get black fin tips.
@@ -152,9 +337,6 @@ func _build_shark(h: float, w: float, fin_col: Color) -> void:
 	fin_col.a = 1.0
 	var fc: Color = sp.c1.darkened(0.1)
 	var tipc: Color = sp.c3 if data.sp == "blacktip_shark" else fc
-	# tapered tail stock and snout
-	Mk.sphere(body_root, 0.5, body_mat, Vector3(0, h * 0.02, L * 0.42), Vector3(w * 0.5, h * 0.5, L * 0.45), 10)
-	Mk.sphere(body_root, 0.5, body_mat, Vector3(0, -h * 0.05, -L * 0.42), Vector3(w * 0.7, h * 0.55, L * 0.25), 10)
 	for k in range(3):   # gill slits
 		for s in [-1, 1]:
 			Mk.box(body_root, Vector3(0.001, h * 0.4, L * 0.006), Color(0.15, 0.15, 0.15), Vector3(s * w * 0.49, 0, -L * 0.2 + k * L * 0.03))
@@ -185,6 +367,13 @@ func _build_shark(h: float, w: float, fin_col: Color) -> void:
 
 var wings := []      # stingray wing pivots (they ripple as it glides)
 var bell: Node3D     # jellyfish bell (it pulses)
+# jellyfish bioluminescence: glows in the dark (tank light off, night, power cut) and flashes when disturbed
+var jelly_mats: Array = []
+var glow_spots: Array = []      # [MeshInstance3D, material, angle]
+var glow_light: OmniLight3D
+var glow := 0.0
+var glow_flash := 0.0
+const BIOLUM := Color(0.35, 0.95, 1.0)
 var tentacles := []
 
 ## Stingray: a flat round disc with rippling wing edges, eyes on top and a long thin tail.
@@ -249,6 +438,24 @@ func _build_jelly() -> void:
 	var tm := gm.duplicate()
 	tm.albedo_color = Color(sp.c2.r, sp.c2.g, sp.c2.b, 0.55)
 	tm.emission = sp.c2
+	jelly_mats = [[gm, sp.c1, 0.6], [tm, sp.c2, 0.6]]
+	# a ring of light organs round the bell rim: dark by day, a rippling blue-green glow in the dark
+	for k in range(12):
+		var a := k * TAU / 12.0
+		var spm := StandardMaterial3D.new()
+		spm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		spm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		spm.albedo_color = Color(BIOLUM.r, BIOLUM.g, BIOLUM.b, 0.0)
+		var spot := Mk.sphere(bell, r * 0.06, spm, Vector3(cos(a) * r * 0.9, r * 0.04, sin(a) * r * 0.9), Vector3.ONE, 5)
+		spot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glow_spots.append([spot, spm, a])
+	glow_light = OmniLight3D.new()
+	glow_light.light_color = BIOLUM
+	glow_light.omni_range = L * 3.0
+	glow_light.light_energy = 0.0
+	glow_light.shadow_enabled = false
+	glow_light.visible = false
+	body_root.add_child(glow_light)
 	# frilly oral arms in the middle
 	for k in range(4):
 		var a := k * TAU / 4.0 + 0.4
@@ -273,6 +480,7 @@ func _process_jelly(delta: float) -> void:
 	var pulse := sin(t * 2.4 + phase)
 	if bell:
 		bell.scale = Vector3(1.0 + pulse * 0.08, 1.0 - pulse * 0.12, 1.0 + pulse * 0.08)
+	_jelly_glow(delta)
 	for i in range(tentacles.size()):
 		var tn: Node3D = tentacles[i]
 		tn.rotation.x = sin(t * 1.3 + i * 0.8 + phase) * 0.25
@@ -291,6 +499,27 @@ func _process_jelly(delta: float) -> void:
 	position.y = clampf(position.y, tank.floor_y() + L * 0.9, tank.water_h - L * 0.35)
 	rotation.z = lerpf(rotation.z, vel.x * -6.0, delta)
 	rotation.x = lerpf(rotation.x, vel.z * 6.0, delta)
+
+## Bioluminescence: fades in when the tank goes dark, ripples round the rim with each bell pulse,
+## and flashes briefly when the jelly is disturbed (fed) even with the lights on.
+func _jelly_glow(delta: float) -> void:
+	var dark: bool = tank.light == null or not tank.light.visible
+	glow = move_toward(glow, 1.0 if dark and not data.dead else 0.0, delta * 0.5)
+	glow_flash = maxf(0.0, glow_flash - delta * 0.8)
+	var g := maxf(glow, glow_flash)
+	for jm in jelly_mats:
+		var m: StandardMaterial3D = jm[0]
+		m.emission = (jm[1] as Color).lerp(BIOLUM, g * 0.85)
+		m.emission_energy_multiplier = jm[2] + g * (1.6 + 0.6 * sin(t * 2.4 + phase))
+	for sp_ in glow_spots:
+		var wave := 0.5 + 0.5 * sin(t * 3.0 + phase - float(sp_[2]) * 2.0)   # light travels round the rim
+		var a := g * (0.35 + 0.65 * wave)
+		var spm: StandardMaterial3D = sp_[1]
+		spm.albedo_color = Color(BIOLUM.r, BIOLUM.g, BIOLUM.b, a)
+		(sp_[0] as MeshInstance3D).visible = a > 0.02
+	if glow_light:
+		glow_light.visible = g > 0.03 and bool(Sfx.gfx.get("lights", true))
+		glow_light.light_energy = g * 0.5
 
 func _build_shrimp() -> void:
 	for i in range(5):
@@ -409,6 +638,8 @@ func _pick_action() -> void:
 ## Food just hit the water: dart over after a short reaction time.
 func on_food() -> void:
 	bites = 0
+	if sp.shape == "jelly":
+		glow_flash = 1.0       # disturbed jellies flash
 	if not data.dead:
 		food_alert = randf_range(0.15, 1.2) * (2.0 if data.sick else 1.0)
 
@@ -631,6 +862,11 @@ func _process(delta: float) -> void:
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
 	if tail_pivot:
 		tail_pivot.rotation.y = sin(t * (6.0 + swim * 9.0) + phase) * (0.25 + 0.25 * swim)
+		if _bw > 0.0 and sp.shape != "ray":
+			# the back half of the body sways with the tail instead of staying rigid
+			var bend := tail_pivot.rotation.y * 0.22 * L
+			body_mat.set_shader_parameter("bend", bend / _bw)
+			tail_pivot.position.x = bend * 0.85
 	for i in range(wings.size()):
 		# stingray wings ripple up and down as it glides
 		var side := -1.0 if i == 0 else 1.0
@@ -647,9 +883,19 @@ func _process(delta: float) -> void:
 func _update_growth() -> void:
 	if Game.is_fry(data):
 		var grow_h: float = Data.BREED.get(data.sp, {}).get("grow", 48.0)
-		scale = Vector3.ONE * lerpf(0.28, 0.85, clampf(float(data.age) / grow_h, 0.0, 1.0))
+		# newborns are tiny and pale, and stay small until they're nearly grown
+		var g := clampf(float(data.age) / grow_h, 0.0, 1.0)
+		scale = Vector3.ONE * lerpf(0.15, 0.72, pow(g, 1.6))
+		if body_mat:
+			body_mat.set_shader_parameter("fry", 1.0 - g * 0.7)
+		for e in eye_nodes:
+			e.scale = Vector3(0.3, 1, 1) * lerpf(1.7, 1.0, g)
 	elif scale.x < 0.999:
 		scale = Vector3.ONE
+		if body_mat:
+			body_mat.set_shader_parameter("fry", 0.0)
+		for e in eye_nodes:
+			e.scale = Vector3(0.3, 1, 1)
 	var belly := 1.0
 	if data.has("gravid"):
 		var tot: float = data.get("gest_total", 20.0)

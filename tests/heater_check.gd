@@ -11,7 +11,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var tank = null
 	for n in main.find_children("*", "Node3D", true, false):
-		if n.has_method("install") and "td" in n and n.get("_heater_timer") != null:
+		if n.has_method("install") and "td" in n and n.get("water_temp") != null:
 			tank = n
 			break
 	assert(tank != null, "no tank")
@@ -19,14 +19,24 @@ func _ready() -> void:
 	tank.refresh_equipment()
 	await get_tree().process_frame
 	var seen := {}
-	for i in range(4):
-		tank._heater_timer = 0.0
+	for temp in [27.0, 24.0, 27.0]:
+		tank.water_temp = temp
 		await get_tree().process_frame
 		await get_tree().process_frame
 		var on: bool = tank.heater_heating
 		seen[on] = true
+		assert(on == (temp < 25.0), "thermostat didn't switch at %.1f" % temp)
 		assert(tank._heater_glow.visible == on, "glow doesn't follow thermostat")
 	assert(seen.size() == 2, "heater never toggled")
+	# glass thermometer: the red line rises with the temperature
+	tank.td.thermo = true
+	tank.refresh_equipment()
+	tank.water_temp = 20.0
+	tank._update_thermo()
+	var lo: float = tank._thermo_col.scale.y
+	tank.water_temp = 27.0
+	tank._update_thermo()
+	assert(tank._thermo_col.scale.y > lo + 0.005, "thermometer line doesn't move")
 	tank.heater_heating = true
 	Game.power_out = true
 	tank.refresh_equipment()

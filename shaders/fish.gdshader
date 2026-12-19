@@ -8,11 +8,15 @@ uniform int pattern = 0;
 uniform float sick = 0.0;
 uniform float dead = 0.0;
 uniform float seed = 0.0;
+uniform float bend = 0.0;
+uniform float fry = 0.0;    // babies: pale, washed-out colours   // tail-driven sway of the back half (unit-space x)
 
 varying vec3 lp;
 
 void vertex() {
 	lp = VERTEX;
+	float k = clamp((VERTEX.z + 0.1) / 0.55, 0.0, 1.0);
+	VERTEX.x += bend * k * k * (1.0 - dead);
 }
 
 float hash3(vec3 p) {
@@ -47,8 +51,18 @@ void fragment() {
 		float n = sin(lp.x * 17.0 + seed) * sin(z * 13.0 + seed * 2.0) * sin(y * 11.0);
 		col = mix(c1.rgb, c2.rgb, smoothstep(-0.2, 0.3, n));
 	}
-	// belly highlight
-	col *= mix(1.0, 1.15, smoothstep(0.0, -0.4, y));
+	// countershading: darker back, paler belly, like real fish
+	col *= mix(1.12, 0.72, smoothstep(-0.35, 0.45, y));
+	// fine scale texture
+	float sc = sin(z * 90.0 + y * 40.0) * sin(z * 90.0 - y * 40.0);
+	col *= 1.0 - 0.06 * smoothstep(0.3, 1.0, sc) * step(-0.38, z);
+	// gill cover line behind the head
+	float gz = -0.27 + 0.5 * y * y;
+	if (abs(z - gz) < 0.008 && abs(y) < 0.28) col *= 0.72;
+	// silvery sheen at grazing angles
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	col = mix(col, vec3(0.9, 0.95, 1.0), fres * 0.25 * (1.0 - dead));
+	col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * 0.6 + vec3(0.42, 0.4, 0.34), fry * 0.6);
 	// sickness: pale and white spots
 	if (sick > 0.0) {
 		col = mix(col, vec3(0.85, 0.85, 0.8), 0.35 * sick);

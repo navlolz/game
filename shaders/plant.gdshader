@@ -16,6 +16,16 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = color.rgb * (0.65 + 0.35 * UV.y);
-	ROUGHNESS = 0.7;
+	// UV.x across the leaf (0.5 = midrib), UV.y along it (0 = stalk, 1 = tip)
+	float x = abs(UV.x - 0.5) * 2.0;
+	vec3 c = color.rgb * COLOR.rgb;
+	c *= mix(0.55, 1.08, smoothstep(0.0, 0.7, UV.y));                 // darker towards the stalk
+	c = mix(c, c * 1.3 + vec3(0.03, 0.05, 0.0), (1.0 - smoothstep(0.0, 0.07, x)) * 0.7);   // pale midrib
+	float v = abs(fract(UV.y * 9.0 - x * 2.2) - 0.5);                 // side veins angled to the tip
+	c *= 1.0 - 0.13 * (1.0 - smoothstep(0.0, 0.07, v)) * step(0.12, x) * step(x, 0.9);
+	c *= 1.0 - 0.18 * smoothstep(0.75, 1.0, x);                      // darker edges
+	ALBEDO = c;
+	ROUGHNESS = 0.5;
+	SPECULAR = 0.4;
+	BACKLIGHT = c * 0.35;                                              // light glows through the leaves
 }

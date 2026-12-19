@@ -156,6 +156,25 @@ func _ready() -> void:
 	print("jellies drifting: %d of %d, ray state %s" % [moved, jt.fish_nodes.size(), reef.fish_nodes[-1].state])
 	if moved < 3:
 		ok = false
+	# bioluminescence: dark with the lights on, glowing once the tank goes dark, flashing when fed
+	var jf = jt.fish_nodes[0]
+	if jf.glow > 0.05:
+		print("jelly glowing with the lights on"); ok = false
+	jf.on_food()
+	for i in range(3):
+		await get_tree().process_frame
+	if jf.glow_flash < 0.5 or not jf.glow_spots[0][0].visible:
+		print("jelly didn't flash when fed"); ok = false
+	main.lights_on = false
+	jt.refresh_visuals()
+	for i in range(200):
+		await get_tree().process_frame
+	jt.refresh_visuals()
+	print("jelly glow in the dark: %.2f" % jf.glow)
+	if jf.glow < 0.5:
+		ok = false
+	main.lights_on = true
+	jt.refresh_visuals()
 	# save / load keeps the new fields
 	reef.add_plant("coral_monti")
 	reef.td.plants[-1].bleach = 10.0
