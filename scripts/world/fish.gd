@@ -1090,6 +1090,12 @@ func update_look(delta := 1.0) -> void:
 	d.y *= 0.5
 	if crawler:
 		d.y = 0
+	# no swimming straight up or down: fish tip at most ~40 degrees, flat rays only ~15
+	var h := Vector2(d.x, d.z).length()
+	if h < 0.0005:
+		return
+	var slope := 0.27 if sp.shape == "ray" else 0.84
+	d.y = clampf(d.y, -h * slope, h * slope)
 	if d.length() < 0.001:
 		return
 	var b := Basis.looking_at(d.normalized(), Vector3.UP)

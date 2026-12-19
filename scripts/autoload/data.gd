@@ -102,7 +102,7 @@ var STAFF_NAMES := ["Maya", "Leo", "Priya", "Sam", "Ines", "Kai", "Noah", "Zoe",
 var SUBSTRATE_COLORS := {
 	"gravel_natural": Color("a88b62"), "gravel_black": Color("222222"), "gravel_white": Color("ece6d6"),
 	"gravel_pink": Color("e98bb5"), "gravel_blue": Color("3f74d8"), "aqua_soil": Color("3b2a1d"),
-	"aragonite": Color("f3ecdf"), "live_sand": Color("e6dcc4"), "crushed_coral": Color("efe2d0"),
+	"aragonite": Color("ddd4c2"), "live_sand": Color("d3c7ac"), "crushed_coral": Color("d9cbb6"),
 }
 
 var LIGHT_TIERS := [

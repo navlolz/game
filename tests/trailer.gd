@@ -12,22 +12,25 @@ var ready_ok := false
 var reef
 var planted
 var jelly
+var shark
 var dirty
 var shot := -1
 var sg = null
 
 # shot list: [start, end, name]
 const SHOTS := [
-	[0.0, 3.6, "reef"],
-	[3.6, 7.0, "planted"],
-	[7.0, 11.2, "siphon"],
-	[11.2, 14.2, "jelly"],
-	[14.2, 17.6, "store"],
-	[17.6, 21.4, "night"],
-	[21.4, 25.5, "card"],
+	[0.0, 3.4, "planted"],
+	[3.4, 7.6, "siphon"],
+	[7.6, 10.6, "reef"],
+	[10.6, 13.0, "jelly"],
+	[13.0, 15.8, "shark"],
+	[15.8, 19.0, "store"],
+	[19.0, 22.6, "night"],
+	[22.6, 26.4, "card"],
 ]
 
 func _ready() -> void:
+	process_priority = 100   # run after the game so our camera moves win
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
@@ -45,6 +48,11 @@ func _ready() -> void:
 		main._spawn_customer()
 	main.hud.visible = false
 	main.player.enabled = false
+	# 1:1 UI pixels at 1080 wide, so captions are sized for the phone screen
+	get_window().content_scale_size = Vector2i(1080, 1920)
+	for tk in main.tanks:
+		tk.warn_label.visible = false
+		tk.info_label.visible = false
 	cine = Camera3D.new()
 	cine.keep_aspect = Camera3D.KEEP_WIDTH
 	cine.fov = 52
@@ -77,11 +85,13 @@ func _setup_store() -> void:
 	reef = _add_tank("reef_90", "back_1_0")
 	jelly = _add_tank("jelly_30", "back_1_1")
 	planted = _add_tank("tank_75", "isl_0_1_f")
+	shark = _add_tank("shark_300", "isl_1_1_f")
 	_fill(reef, ["clownfish", "clownfish", "blue_tang", "yellow_tang", "royal_gramma", "firefish", "green_chromis", "green_chromis", "flame_angel"],
-		["coral_torch", "coral_hammer", "coral_brain", "coral_acro", "anemone_bta", "coral_zoa", "coral_monti", "coral_frogspawn"], ["rock_cave"])
+		["coral_torch", "coral_hammer", "coral_brain", "coral_acro", "anemone_bta", "coral_zoa", "coral_monti", "coral_frogspawn", "coral_rainbow_bta", "coral_leather"], [])
 	_fill(planted, ["neon_tetra", "neon_tetra", "neon_tetra", "neon_tetra", "neon_tetra", "neon_tetra", "neon_tetra", "neon_tetra",
 		"angelfish", "angelfish", "guppy", "guppy", "guppy", "cory", "cory", "ram"],
 		["amazon_sword", "vallisneria", "java_fern", "ludwigia", "rotala", "hairgrass", "anubias", "crypt", "water_wisteria"], ["skull", "driftwood"])
+	_fill(shark, ["blacktip_shark", "blacktip_shark", "bamboo_shark", "blue_spotted_ray", "yellow_tang", "blue_tang", "foxface"], [], [])
 	_fill(jelly, ["moon_jelly", "moon_jelly", "moon_jelly", "blue_blubber", "spotted_lagoon_jelly"], [], [])
 	_fill(dirty, ["guppy", "guppy", "platy", "zebra_danio", "zebra_danio"], ["java_fern", "anubias"], [])
 	dirty.td.dirt = 85.0
@@ -108,13 +118,13 @@ func _build_overlay() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cl.add_child(root)
-	cap = _lbl(64)
+	cap = _lbl(84)
 	cap.anchor_left = 0.04
 	cap.anchor_right = 0.96
 	cap.anchor_top = 0.13
 	cap.anchor_bottom = 0.27
 	root.add_child(cap)
-	sub = _lbl(40)
+	sub = _lbl(54)
 	sub.anchor_left = 0.06
 	sub.anchor_right = 0.94
 	sub.anchor_top = 0.27
@@ -128,9 +138,9 @@ func _build_overlay() -> void:
 	root.add_child(card)
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.0, 0.03, 0.08, 0.55)
+	dim.color = Color(0.0, 0.03, 0.08, 0.82)
 	card.add_child(dim)
-	var title := _lbl(92)
+	var title := _lbl(120)
 	title.text = "AQUARIUM SHOP\nSIMULATOR"
 	title.anchor_left = 0.03
 	title.anchor_right = 0.97
@@ -138,14 +148,14 @@ func _build_overlay() -> void:
 	title.anchor_bottom = 0.46
 	title.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
 	card.add_child(title)
-	var tag := _lbl(44)
+	var tag := _lbl(60)
 	tag.text = "Run your own fish store"
 	tag.anchor_left = 0.05
 	tag.anchor_right = 0.95
 	tag.anchor_top = 0.46
 	tag.anchor_bottom = 0.52
 	card.add_child(tag)
-	var cta := _lbl(50)
+	var cta := _lbl(72)
 	cta.text = "Play FREE on itch.io"
 	cta.anchor_left = 0.05
 	cta.anchor_right = 0.95
@@ -153,7 +163,7 @@ func _build_overlay() -> void:
 	cta.anchor_bottom = 0.62
 	cta.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 	card.add_child(cta)
-	var fol := _lbl(36)
+	var fol := _lbl(50)
 	fol.text = "Follow for dev updates!"
 	fol.anchor_left = 0.05
 	fol.anchor_right = 0.95
@@ -175,7 +185,7 @@ func _caption(text: String, subtitle := "") -> void:
 	tw.tween_property(sub, "modulate:a", 1.0, 0.3).set_delay(0.25)
 
 func _front(tk, dist: float, dy := 0.0, dx := 0.0) -> Transform3D:
-	var c: Vector3 = tk.water_root.global_position
+	var c: Vector3 = tk.water_root.global_position + Vector3(0, tk.H * 0.45, 0)
 	var fwd: Vector3 = tk.global_basis.z     # tanks face +z of their slot
 	var eye := c + fwd * dist + Vector3(dx, dy, 0)
 	return Transform3D(Basis.looking_at(c + Vector3(dx * 0.4, 0, 0) - eye, Vector3.UP), eye)
@@ -203,14 +213,22 @@ func _process(delta: float) -> void:
 	var s1: float = SHOTS[idx][1]
 	var u := (t - s0) / (s1 - s0)
 	var name: String = SHOTS[idx][2]
+	for tk in main.tanks:
+		tk.warn_label.visible = false
+		tk.info_label.visible = false
+	# nobody walks right into the lens
+	var cam_pos: Vector3 = get_viewport().get_camera_3d().global_position
+	for c in main.customers:
+		if is_instance_valid(c):
+			c.visible = c.global_position.distance_to(Vector3(cam_pos.x, c.global_position.y, cam_pos.z)) > 1.6
 	if idx != shot:
 		_enter(name)
 		shot = idx
 	match name:
 		"reef":
-			cine.global_transform = _front(reef, lerpf(1.35, 0.95, _ease(u)), lerpf(0.12, 0.02, u), lerpf(-0.35, 0.15, _ease(u)))
+			cine.global_transform = _front(reef, lerpf(0.8, 0.55, _ease(u)), lerpf(-0.12, -0.14, u), lerpf(-0.3, 0.2, _ease(u)))
 		"planted":
-			cine.global_transform = _front(planted, 1.05, 0.03, lerpf(0.45, -0.4, _ease(u)))
+			cine.global_transform = _front(planted, 0.68, 0.02, lerpf(0.42, -0.42, _ease(u)))
 		"siphon":
 			if sg:
 				var W: float = dirty.W
@@ -220,9 +238,16 @@ func _process(delta: float) -> void:
 				var x := -W * 0.42 + W * 0.84 * (fmod(k, 1.0) if row % 2 == 0 else 1.0 - fmod(k, 1.0))
 				sg.target = Vector3(x, sg.floor_top, -D * 0.25 + row * D * 0.2)
 				sg.pressing = u > 0.06
+				# close camera that follows the siphon along the glass
+				var wr: Vector3 = dirty.water_root.global_position
+				var fwd: Vector3 = dirty.global_basis.z
+				var aim := wr + Vector3(clampf(x * 0.8, -0.35, 0.35), 0.16, 0.0)
+				sg.cam.global_transform = _look(aim + fwd * 0.62 + Vector3(0, 0.08, 0), aim)
 		"jelly":
 			Game.minutes = 10 * 60
-			cine.global_transform = _front(jelly, lerpf(1.0, 0.75, _ease(u)), lerpf(-0.05, 0.08, u))
+			cine.global_transform = _front(jelly, lerpf(0.85, 0.6, _ease(u)), lerpf(-0.03, 0.05, u))
+		"shark":
+			cine.global_transform = _front(shark, lerpf(1.25, 0.95, _ease(u)), lerpf(0.05, -0.02, u), lerpf(-0.5, 0.5, _ease(u)))
 		"store":
 			var eye := Vector3(lerpf(6.6, 4.2, _ease(u)), 2.5, 4.6)
 			cine.global_transform = _look(eye, Vector3(-1.0, 0.9, -2.0))
@@ -234,30 +259,32 @@ func _process(delta: float) -> void:
 			cine.global_transform = _look(Vector3(0.0, 1.7, lerpf(13.0, 12.2, u)), Vector3(0.0, 2.6, 6.0))
 
 func _enter(name: String) -> void:
+	if sg and name != "siphon":
+		main.hud.close_panel()
+		sg = null
+		main.hud.visible = false
+		cine.make_current()
 	match name:
 		"reef":
-			_caption("I made a FISH STORE game", "reef tanks, corals, clownfish...")
+			_caption("Reef tanks", "corals, clownfish, tangs...")
 		"planted":
-			_caption("65+ fish species", "and they actually hide in the decor")
+			_caption("I made a fish store game", "65+ species to collect")
 		"siphon":
 			main.start_siphon(dirty)
 			sg = main.siphon_game
 			main.hud.visible = false
 			if sg and sg.cam:
 				sg.cam.keep_aspect = Camera3D.KEEP_WIDTH
-				sg.cam.fov = 62
+				sg.cam.fov = 52
 			_caption("Clean the gravel...", "the most satisfying part")
 		"jelly":
-			if sg:
-				main.hud.close_panel()
-				sg = null
-			main.hud.visible = false
-			cine.make_current()
-			_caption("Jellyfish. Sharks. Reefs.", "build any setup you want")
+			_caption("Glowing jellyfish", "build any setup you want")
+		"shark":
+			_caption("...and SHARKS", "the 300 gallon shark tank")
 		"store":
-			_caption("Customers shop for real", "stock shelves, ring up sales, hire staff")
+			_caption("Customers come in", "stock up, ring up sales")
 		"night":
-			_caption("Grow your store", "day & night cycle, upgrades, expansions")
+			_caption("Grow your store", "upgrades & expansions")
 		"card":
 			cap.text = ""
 			sub.text = ""

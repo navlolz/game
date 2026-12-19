@@ -96,6 +96,7 @@ func _build() -> void:
 	spill.omni_range = maxf(W, 0.8) * 1.4
 	spill.omni_attenuation = 1.6
 	spill.shadow_enabled = false
+	spill.light_specular = 0.0   # only a soft wash: no bright highlight dot on the front glass
 	add_child(spill)
 	# shafts of light hanging in the water
 	for k in range(3):
@@ -953,7 +954,10 @@ func refresh_visuals() -> void:
 		r.visible = ray_s > 0.0
 		r.material_override.set_shader_parameter("color", lt.color)
 		r.material_override.set_shader_parameter("strength", ray_s)
-	_sub_mat.set_shader_parameter("caustic", (lt.energy * 1.3 * clarity) if on else 0.0)
+	# pale reef sand already reflects most of the light: keep its ripples from blowing out to white
+	var sub_c: Color = Data.SUBSTRATE_COLORS.get(td.substrate, Color(0.6, 0.55, 0.45))
+	var pale := clampf((sub_c.get_luminance() - 0.55) / 0.4, 0.0, 1.0)
+	_sub_mat.set_shader_parameter("caustic", (lt.energy * 1.3 * clarity * (1.0 - 0.6 * pale)) if on else 0.0)
 	_sub_mat.set_shader_parameter("caustic_color", lt.color)
 	# frosted diffuser panel under the hood: milky when off, glowing in the light's colour when on
 	light_strip.material_override = Mk.mat(lt.color if on else Color(0.8, 0.82, 0.85), 0.5, 0.0, 2.0 if on else 0.0)
