@@ -13,6 +13,12 @@ var shots := [
 	{"pos": Vector3(0, 0, 12.0), "yaw": PI, "pitch": 0.1, "name": "s_across", "time": 11 * 60},
 	{"pos": Vector3(-2.5, 0, 14.0), "yaw": -0.15, "pitch": 0.12, "name": "s_night", "time": 21 * 60 + 30},
 	{"pos": Vector3(4, 0, 9.0), "yaw": -PI * 0.5 - 0.5, "pitch": 0.1, "name": "s_rain", "time": 13 * 60, "weather": "rainy"},
+	{"pos": Vector3(-2, 0, 10.5), "yaw": PI * 0.5 + 0.2, "pitch": -0.35, "name": "s_puddles", "time": 14 * 60, "weather": "storm"},
+	{"pos": Vector3(1.8, 0, 5.3), "yaw": PI - 0.35, "pitch": 0.0, "name": "s_window", "time": 12 * 60, "weather": "storm"},
+	{"pos": Vector3(-2.5, 0, 14.0), "yaw": -0.15, "pitch": 0.25, "name": "s_storm", "time": 21 * 60 + 30, "weather": "storm", "strike": true},
+	{"pos": Vector3(1.8, 0, 4.4), "yaw": PI - 0.2, "pitch": 0.0, "name": "s_window_dry", "time": 12 * 60},
+	{"pos": Vector3(0.5, 0, 13.0), "yaw": 0.1, "pitch": -0.05, "name": "s_umbrella", "time": 11 * 60, "weather": "rainy", "spawn": 4, "yaw2": 0.0},
+	{"pos": Vector3(0, 0, 13.0), "yaw": 0.0, "pitch": 0.05, "name": "s_fog", "time": 8 * 60, "weather": "foggy"},
 ]
 var i := 0
 var wait := 0
@@ -61,11 +67,24 @@ func _process(_d: float) -> void:
 		if s.has("time"):
 			Game.minutes = float(s.time)
 		Game.weather = s.get("weather", "sunny")
+		Game.rain_force = 1.0 if s.has("weather") else -1.0
 		main.player.global_position = s.pos
 		main.player.rotation.y = s.yaw
 		main.player.pitch = s.pitch
 		main.player.cam.rotation.x = s.pitch
+	if wait == 1 and s.has("spawn"):
+		for k in range(int(s.spawn)):
+			main._spawn_customer()
+			var c = main.customers[main.customers.size() - 1]
+			c.global_position = Vector3(-1.5 + k * 1.1, 0, 9.4 + (k % 2) * 0.9)
+			c.set_process(false)
+			c.rotation.y = randf() * TAU
+			c._umbrella_process(1.0)
 	wait += 1
+	if wait == 58 and s.get("strike", false):
+		main.weather_fx.strike()
+		main.weather_fx._flash_seq = [[0.0, 1.0]]
+		main.weather_fx._bolt_vis = 1.0
 	if wait == 60:
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join(s.name + ".png"))
 		print("saved ", s.name)

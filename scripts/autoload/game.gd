@@ -60,19 +60,61 @@ var messages := []            # newest first: {from, text, day, min, read, kind}
 var weather := "sunny"        # today's weather
 var forecast := []            # the next 3 days
 var deal := {}                # today's supplier deal: {cat, pct, day}  ("Fish" or a product category)
+## rain 0..1 = how hard it rains, fog 0..1 = haze, storm 0..1 = how dark and heavy the clouds look,
+## bolt = lightning and thunder.
 const WEATHER := {
-	"sunny": {"name": "Sunny", "temp": 27, "mult": 1.12, "cover": 0.18, "note": "Sunny days bring extra shoppers."},
-	"cloudy": {"name": "Cloudy", "temp": 22, "mult": 1.0, "cover": 0.72, "note": "A normal day."},
-	"rainy": {"name": "Rain", "temp": 18, "mult": 0.78, "cover": 0.97, "note": "Rain keeps some shoppers at home."},
+	"sunny": {"name": "Sunny", "temp": 27, "mult": 1.12, "cover": 0.18, "rain": 0.0, "fog": 0.0, "storm": 0.0,
+		"note": "Sunny days bring extra shoppers."},
+	"partly": {"name": "Partly Cloudy", "temp": 24, "mult": 1.06, "cover": 0.45, "rain": 0.0, "fog": 0.0, "storm": 0.0,
+		"note": "Nice weather. A good day for business."},
+	"cloudy": {"name": "Cloudy", "temp": 22, "mult": 1.0, "cover": 0.72, "rain": 0.0, "fog": 0.05, "storm": 0.25,
+		"note": "A normal day."},
+	"foggy": {"name": "Foggy", "temp": 16, "mult": 0.9, "cover": 0.85, "rain": 0.0, "fog": 1.0, "storm": 0.35,
+		"note": "Thick fog this morning. A little quieter than usual."},
+	"rainy": {"name": "Rain", "temp": 18, "mult": 0.78, "cover": 0.97, "rain": 0.65, "fog": 0.35, "storm": 0.8,
+		"note": "Rain keeps some shoppers at home."},
+	"storm": {"name": "Thunderstorm", "temp": 19, "mult": 0.6, "cover": 1.0, "rain": 1.0, "fog": 0.5, "storm": 1.0, "bolt": true,
+		"note": "Heavy rain, thunder and lightning. Only the bravest fish fans come out."},
 }
 const MOBILE_FEE := 0.10
 
 func _roll_weather() -> String:
 	var r := randf()
-	return "sunny" if r < 0.45 else ("cloudy" if r < 0.78 else "rainy")
+	if r < 0.3: return "sunny"
+	if r < 0.5: return "partly"
+	if r < 0.67: return "cloudy"
+	if r < 0.75: return "foggy"
+	if r < 0.92: return "rainy"
+	return "storm"
 
 func weather_mult() -> float:
 	return float(WEATHER.get(weather, WEATHER.sunny).mult)
+
+func wx() -> Dictionary:
+	return WEATHER.get(weather, WEATHER.sunny)
+
+## How hard it is raining right now (0..1). Rain comes and goes in waves through the day; on rainy
+## days there are dry spells, storms only ease off a little. Fog burns off towards midday.
+var rain_force := -1.0     # tests / screenshots: fixed rain strength
+
+func rain_now() -> float:
+	if rain_force >= 0.0:
+		return rain_force * float(wx().get("rain", 0.0))
+	var r := float(wx().get("rain", 0.0))
+	if r <= 0.0:
+		return 0.0
+	var t := minutes / 60.0 + day * 7.3
+	var wave := 0.5 + 0.3 * sin(t * 0.9) + 0.2 * sin(t * 2.3 + 1.7)
+	if weather == "storm":
+		return r * clampf(0.55 + 0.6 * wave, 0.4, 1.0)
+	return r * clampf(wave * 1.6 - 0.25, 0.0, 1.0)
+
+func fog_now() -> float:
+	var f := float(wx().get("fog", 0.0))
+	if weather == "foggy":
+		var h := minutes / 60.0
+		f *= clampf(1.15 - maxf(h - 9.0, 0.0) * 0.12, 0.35, 1.0)   # thick early, thinner later
+	return maxf(f, rain_now() * 0.45)
 
 ## Adds a text to the phone's Messages app (newest first, last 60 kept).
 func text_msg(from: String, text: String, kind := "") -> void:
@@ -112,8 +154,10 @@ func _phone_new_day() -> void:
 		deal = {"cat": c, "pct": pct, "day": day}
 		text_msg("AquaSupply Co.", "Today only: %d%% off all %s orders! Order from the store computer or the Orders app." % [
 			int(pct * 100), "live fish" if c == "Fish" else c.to_lower()], "deal")
-	if weather == "rainy":
-		text_msg("Weather", "Rain today. Expect fewer customers.", "weather")
+	match weather:
+		"rainy": text_msg("Weather", "Rain today. Expect fewer customers - a good day to clean tanks.", "weather")
+		"storm": text_msg("Weather", "Thunderstorm warning! Heavy rain and lightning all day.", "weather")
+		"foggy": text_msg("Weather", "Dense fog this morning. Drive safe!", "weather")
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE

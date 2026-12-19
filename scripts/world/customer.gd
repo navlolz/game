@@ -211,8 +211,78 @@ func _leave() -> void:
 	state = "leave"
 	go_to(main.exit_point)
 
+var umbrella: Node3D
+var _umb_open := 0.0
+const UMB_COLORS := [Color(0.08, 0.09, 0.12), Color(0.55, 0.08, 0.1), Color(0.1, 0.22, 0.5), Color(0.12, 0.35, 0.2),
+	Color(0.85, 0.65, 0.1), Color(0.45, 0.15, 0.45), Color(0.9, 0.9, 0.88)]
+
+## Out in the rain shoppers walk under an umbrella; they fold it away when they come inside.
+func _umbrella_process(delta: float) -> void:
+	var want := Game.rain_now() > 0.08 and global_position.z > 6.3
+	if umbrella == null:
+		if not want:
+			return
+		umbrella = _build_umbrella()
+	_umb_open = move_toward(_umb_open, 1.0 if want else 0.0, delta * 2.5)
+	umbrella.visible = _umb_open > 0.02
+	var canopy: Node3D = umbrella.get_node("Canopy")
+	canopy.scale = Vector3(lerpf(0.12, 1.0, _umb_open), lerpf(2.2, 1.0, _umb_open), lerpf(0.12, 1.0, _umb_open))
+	umbrella.position.y = lerpf(0.75, 0.98, _umb_open)
+
+func _build_umbrella() -> Node3D:
+	var u := Node3D.new()
+	u.position = Vector3(0.2, 0.98, 0.1)       # held by the right hand, over the head
+	u.rotation = Vector3(0.12, 0.0, 0.1)
+	body_root.add_child(u)
+	var col: Color = UMB_COLORS.pick_random()
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = col
+	cloth.roughness = 0.45
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var metal := Mk.mat(Color(0.2, 0.2, 0.22), 0.3, 0.8)
+	Mk.cyl(u, 0.007, 0.007, 1.12, metal, Vector3(0, 0.56, 0), 6)                     # shaft
+	Mk.cyl(u, 0.016, 0.014, 0.12, Mk.mat(Color(0.12, 0.08, 0.05), 0.6), Vector3(0, 0.02, 0), 8)   # handle
+	var canopy := Node3D.new()
+	canopy.name = "Canopy"
+	canopy.position = Vector3(0, 1.02, 0)
+	u.add_child(canopy)
+	# eight scalloped panels: a shallow dome with the cloth sagging between the ribs
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ribs := 8
+	var seg := 6
+	var R := 0.55
+	for r in range(ribs):
+		for k in range(seg * 2):
+			var a0 := (r + float(k) / (seg * 2)) * TAU / ribs
+			var a1 := (r + float(k + 1) / (seg * 2)) * TAU / ribs
+			for ring in range(4):
+				var t0 := float(ring) / 4.0
+				var t1 := float(ring + 1) / 4.0
+				var pts := []
+				for pair in [[a0, t0], [a1, t0], [a1, t1], [a0, t1]]:
+					var a: float = pair[0]
+					var t: float = pair[1]
+					var mid := absf(fmod(a / (TAU / ribs), 1.0) - 0.5) * 2.0     # 1 at a rib, 0 between
+					var sag := (1.0 - mid) * 0.035 * t
+					var rad := R * t * (1.0 - (1.0 - mid) * 0.06 * t)
+					pts.append(Vector3(cos(a) * rad, 0.08 - 0.22 * t * t - sag, sin(a) * rad))
+				for idx in [0, 1, 2, 0, 2, 3]:
+					st.add_vertex(pts[idx])
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = cloth
+	canopy.add_child(mi)
+	for r in range(ribs):
+		var a := r * TAU / ribs
+		Mk.sphere(canopy, 0.008, metal, Vector3(cos(a) * R * 0.99, 0.08 - 0.22, sin(a) * R * 0.99), Vector3.ONE, 4)
+	Mk.sphere(canopy, 0.012, metal, Vector3(0, 0.1, 0), Vector3.ONE, 6)
+	return u
+
 func _process(delta: float) -> void:
 	walk_process(delta)
+	_umbrella_process(delta)
 	match state:
 		"thinking":
 			wait_t -= delta

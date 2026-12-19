@@ -509,7 +509,7 @@ func _messages() -> void:
 		m.read = true
 
 func _weather_glyph(w: String) -> String:
-	return {"sunny": "Sunny", "cloudy": "Cloudy", "rainy": "Rain"}.get(w, w)
+	return String(Game.WEATHER.get(w, Game.WEATHER.sunny).name)
 
 func _weather() -> void:
 	var body := _app_frame("Weather")
@@ -537,6 +537,9 @@ func _weather() -> void:
 		row.add_child(n)
 		row.add_child(hud._lbl("%d°" % int(f.temp), 16, Color.WHITE))
 		body.add_child(card)
+	var rn := Game.rain_now()
+	if rn > 0.01:
+		body.add_child(_wrap("Raining now (%s)." % ("heavy" if rn > 0.7 else ("moderate" if rn > 0.35 else "light")), 14, Color(0.75, 0.85, 0.95)))
 	body.add_child(_wrap("Tip: stock up before sunny days, and use rainy days to clean tanks.", 14, Color(0.65, 0.75, 0.85)))
 
 func _bar(frac: float, col: Color) -> Control:

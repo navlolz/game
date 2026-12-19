@@ -146,6 +146,8 @@ func _c_help(_a: Array) -> void:
   deliver        all ordered deliveries arrive now
 [b]Time[/b]
   time H[:MM]    set the clock, e.g. time 17:30
+  weather W      sunny, partly, cloudy, foggy, rainy or storm
+  lightning      a lightning strike right now (in a storm)
   night          close the store and end the day
   speed N        game speed multiplier (1 = normal, up to 10)
 [b]Tanks[/b] (the one you're looking at, or the nearest)
@@ -184,6 +186,20 @@ func _c_deliver(_a: Array) -> void:
 		o.arrive_day = Game.day
 		o.arrive_min = Game.minutes
 	_out("%d order(s) on their way now." % Game.pending_orders.size())
+
+func _c_weather(a: Array) -> void:
+	if a.is_empty() or not Game.WEATHER.has(String(a[0])):
+		_out("Weather is %s. Try: %s" % [Game.weather, ", ".join(Game.WEATHER.keys())])
+		return
+	Game.weather = String(a[0])
+	Game.rain_force = -1.0
+	_out("Weather set to " + Game.wx().name)
+
+func _c_lightning(_a: Array) -> void:
+	var m = get_tree().current_scene
+	if m and m.get("weather_fx") != null:
+		m.weather_fx.strike()
+		_out("Flash!")
 
 func _c_time(a: Array) -> void:
 	if a.is_empty():

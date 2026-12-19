@@ -8,6 +8,9 @@ shader_type spatial;
 uniform int mode = 0;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float slab = 1.5;          // sidewalk slab size / brick scale
+uniform float wet = 0.0;           // 0 dry .. 1 soaked (darker, shinier, puddles in the low spots)
+uniform float rain = 0.0;          // 0..1: raindrop ripples in the puddles
+uniform vec3 sky_tint : source_color = vec3(0.5, 0.53, 0.57);   // what the puddles mirror
 
 varying vec3 wp;
 varying vec3 wn;
@@ -110,7 +113,48 @@ void fragment() {
 		col = mix(col, vec3(0.7, 0.68, 0.64), mortar);
 		rough = 0.88;
 	}
+	float spec = 0.3;
+	if (wet > 0.001) {
+		// soaked surfaces go darker and glossier; grass only a little
+		float soak = mode == 2 ? 0.35 : 1.0;
+		col *= 1.0 - 0.42 * wet * soak;
+		rough = mix(rough, mode == 2 ? 0.75 : 0.32, wet * soak);
+		if (abs(wn.y) > 0.5 && mode != 2 && mode != 3) {
+			// puddles collect in the low spots: more on the road than on the sidewalk
+			float low = fbm(uv * 0.42 + 31.0) + 0.12 * fbm(uv * 3.0);
+			float lvl = (mode == 0 ? 0.74 : 0.8) - 0.16 * wet;
+			float pud = smoothstep(lvl, lvl + 0.04, low) * smoothstep(0.15, 0.6, wet);
+			col = mix(col, col * 0.45 + vec3(0.01, 0.012, 0.016), pud);
+			rough = mix(rough, 0.02, pud);
+			spec = mix(spec, 0.5, pud);
+			// a mirror of the sky, strongest at grazing angles
+			float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+			EMISSION = sky_tint * pud * (0.08 + 0.7 * fres);
+			// raindrop rings spreading in the puddles
+			if (rain > 0.001 && pud > 0.01) {
+				vec2 rp = uv * 4.5;
+				vec2 ci = floor(rp);
+				vec2 grad = vec2(0.0);
+				for (int yy = -1; yy <= 1; yy++) {
+					for (int xx = -1; xx <= 1; xx++) {
+						vec2 g = ci + vec2(float(xx), float(yy));
+						vec2 hh = h2(g);
+						float t = fract(TIME * (0.9 + hh.y) + hh.x * 9.0);
+						if (h1(g + floor(TIME * (0.9 + hh.y) + hh.x * 9.0)) > rain) continue;
+						vec2 c = g + 0.15 + 0.7 * hh;
+						vec2 d = rp - c;
+						float r = length(d);
+						float ring = r - t * 0.7;
+						float env = (1.0 - t) * (1.0 - t) * smoothstep(0.12, 0.0, abs(ring));
+						grad += d / max(r, 0.001) * cos(ring * 70.0) * env;
+					}
+				}
+				NORMAL_MAP = vec3(grad * 0.5 * 0.5 + 0.5, 1.0);
+				NORMAL_MAP_DEPTH = pud * 0.9;
+			}
+		}
+	}
 	ALBEDO = col * tint.rgb;
 	ROUGHNESS = rough;
-	SPECULAR = 0.3;
+	SPECULAR = spec;
 }

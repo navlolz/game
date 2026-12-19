@@ -183,8 +183,29 @@ const OUTDOOR_SHADER := preload("res://shaders/outdoor.gdshader")
 const GRASS_BLADE_SHADER := preload("res://shaders/grass_blades.gdshader")
 var street_lights := []     # [SpotLight3D, lens MeshInstance3D]
 
+var outdoor_mats: Array = []      # every street/sidewalk/grass/brick material: the weather wets them
+var window_rain_mat: ShaderMaterial
+var weather_fx: Node
+const WeatherFxScript := preload("res://scripts/world/weather_fx.gd")
+const WINDOW_RAIN_SHADER := preload("res://shaders/window_rain.gdshader")
+
+## A raindrop layer on the outside of a pane of glass (size in metres, centred at pos).
+func _rain_pane(parent: Node3D, size: Vector2, pos: Vector3) -> void:
+	if window_rain_mat == null:
+		window_rain_mat = ShaderMaterial.new()
+		window_rain_mat.shader = WINDOW_RAIN_SHADER
+	var q := QuadMesh.new()
+	q.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = window_rain_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	parent.add_child(mi)
+
 func _omat(mode: int, tint := Color.WHITE, slab := 1.5) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
+	outdoor_mats.append(m)
 	m.shader = OUTDOOR_SHADER
 	m.set_shader_parameter("mode", mode)
 	m.set_shader_parameter("tint", tint)
@@ -696,6 +717,7 @@ func _build_shell() -> void:
 		Mk.box(shell, Vector3(w, 0.9, 0.2), wall_col, Vector3(mx, 0.45, 6.1))
 		Mk.box(shell, Vector3(w, h - 2.6, 0.2), accent, Vector3(mx, 2.6 + (h - 2.6) * 0.5, 6.1))
 		Mk.box(shell, Vector3(w, 1.7, 0.04), Mk.clear_mat(Color(0.7, 0.85, 0.95, 0.18)), Vector3(mx, 1.75, 6.1))
+		_rain_pane(shell, Vector2(w, 1.7), Vector3(mx, 1.75, 6.125))
 		Mk.collider(shell, Vector3(w, h, 0.2), Vector3(mx, h * 0.5, 6.1))
 		var mullions := int(w / 2.0)
 		for m in range(1, mullions + 1):
@@ -719,6 +741,7 @@ func _build_shell() -> void:
 		p.position = Vector3(s * 0.6, 0.0, 6.02)
 		shell.add_child(p)
 		Mk.box(p, Vector3(1.12, 2.44, 0.018), glass, Vector3(0, 1.3, 0))
+		_rain_pane(p, Vector2(1.12, 2.44), Vector3(0, 1.3, 0.012))
 		Mk.box(p, Vector3(1.2, 0.08, 0.05), alu, Vector3(0, 0.08, 0))                     # bottom rail
 		Mk.box(p, Vector3(1.2, 0.06, 0.05), alu, Vector3(0, 2.53, 0))                     # top rail
 		Mk.box(p, Vector3(0.045, 2.5, 0.05), alu, Vector3(-0.58, 1.3, 0))                 # stiles
@@ -1434,7 +1457,11 @@ func _process(delta: float) -> void:
 		hud.open_report()
 	_animate_doors(delta)
 	_update_daylight()
-	_update_rain()
+	if weather_fx == null:
+		weather_fx = WeatherFxScript.new()
+		weather_fx.main = self
+		add_child(weather_fx)
+	weather_fx.update(delta)
 	_tank_alerts()
 
 var _door_open := false
@@ -1459,43 +1486,6 @@ func _animate_doors(delta: float) -> void:
 		door_sensor_led.material_override = Mk.mat(Color(1.0, 0.3, 0.2) if near else Color(0.2, 0.9, 0.3), 0.3, 0.0, 3.0)
 
 # ------------------------------------------------------------------ weather and phone alerts
-var rain: CPUParticles3D
-## Rain falls outside only: the emitter follows the camera but never reaches past the store front.
-func _update_rain() -> void:
-	var wet: bool = Game.weather == "rainy" and bool(Sfx.gfx.get("effects", 1.0) > 0.0)
-	if not wet:
-		if rain:
-			rain.emitting = false
-			rain.visible = false
-		return
-	if rain == null:
-		rain = CPUParticles3D.new()
-		rain.amount = int(2500 * clampf(float(Sfx.gfx.get("effects", 1.0)), 0.3, 1.0))
-		rain.lifetime = 1.2
-		rain.local_coords = false
-		rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		rain.emission_box_extents = Vector3(14, 0.5, 12)
-		rain.direction = Vector3(0.05, -1, 0)
-		rain.spread = 2.0
-		rain.initial_velocity_min = 13.0
-		rain.initial_velocity_max = 16.0
-		rain.gravity = Vector3(0, -6, 0)
-		var dm := BoxMesh.new()
-		dm.size = Vector3(0.006, 0.5, 0.006)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.7, 0.76, 0.84, 0.22)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		dm.material = mat
-		rain.mesh = dm
-		add_child(rain)
-	rain.visible = true
-	rain.emitting = true
-	var cam := get_viewport().get_camera_3d()
-	if cam:
-		var c := cam.global_position
-		rain.global_position = Vector3(c.x, c.y + 9.0, maxf(c.z, 6.4 + 12.0))
-
 var _alerted := {}
 var _alert_hour := -1
 ## Once an hour while the store is open, staff (or the tank monitor) text you about tanks that need care.
@@ -1548,15 +1538,14 @@ func _update_daylight() -> void:
 	sky_mat.set_shader_parameter("dusk", clampf(1.0 - sun_e * 3.0, 0.0, 1.0))
 	var wx: Dictionary = Game.WEATHER.get(Game.weather, Game.WEATHER.sunny)
 	sky_mat.set_shader_parameter("cover", float(wx.cover))
-	sky_mat.set_shader_parameter("storm", 1.0 if Game.weather == "rainy" else 0.0)
-	if Game.weather == "rainy":
-		sun.light_energy *= 0.45
-	elif Game.weather == "cloudy":
-		sun.light_energy *= 0.8
+	var storm := float(wx.get("storm", 0.0))
+	sky_mat.set_shader_parameter("storm", storm)
+	sun.light_energy *= lerpf(1.0, 0.12, storm) * (1.0 - 0.5 * Game.fog_now())
+	sun.shadow_opacity = 1.0 - 0.85 * maxf(storm - 0.25, 0.0) / 0.75   # no hard shadows under heavy cloud
 	if elev <= 0.0:
 		env.ambient_light_energy = 0.15
 	else:
-		env.ambient_light_energy = 0.2 + 0.3 * elev
+		env.ambient_light_energy = 0.2 + 0.3 * elev + 0.25 * storm * elev   # overcast: soft light from the whole sky
 	var dark_out := night or elev < 0.18
 	if neon_mat:
 		neon_mat.emission_energy_multiplier = 4.5 if dark_out else 1.6

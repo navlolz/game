@@ -98,6 +98,18 @@ func play(snd: String, vol_db := 0.0, pitch := 1.0) -> void:
 	p.pitch_scale = pitch
 	p.play()
 
+## Plays a stream that isn't one of the named sounds (thunder, made on demand by the weather).
+func play_stream(st: AudioStream, vol_db := 0.0, pitch := 1.0) -> void:
+	var p: AudioStreamPlayer = pool[pool_i]
+	pool_i = (pool_i + 1) % pool.size()
+	p.stream = st
+	p.volume_db = vol_db
+	p.pitch_scale = pitch
+	p.play()
+
+func make_wav(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:
+	return _wav(samples, RATE, loop)
+
 func play_3d(snd: String, pos: Vector3, vol_db := 0.0, pitch := 1.0) -> void:
 	if not sounds.has(snd) or get_tree().current_scene == null:
 		return
