@@ -55,6 +55,6 @@ void fragment() {
 	vec3 green = mix(vec3(0.42, 0.62, 0.18), vec3(0.16, 0.34, 0.08), fbm(uv * 60.0));
 	ALBEDO = mix(glass_col.rgb, green, cov);
 	ALPHA = mix(glass_col.a, 0.55 + 0.35 * film, cov);
-	ROUGHNESS = mix(0.1, 0.85, cov);
-	SPECULAR = mix(0.8, 0.2, cov);
+	ROUGHNESS = mix(0.2, 0.85, cov);
+	SPECULAR = mix(0.35, 0.15, cov);
 }

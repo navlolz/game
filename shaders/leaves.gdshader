@@ -19,15 +19,25 @@ void fragment() {
 	float r = h1(cell + COLOR.g * 13.0);
 	float a = r * 6.283;
 	f = mat2(vec2(cos(a), -sin(a)), vec2(sin(a), cos(a))) * f;
-	float leaf = 1.0 - smoothstep(0.0, 0.02, abs(f.x) - 0.22 * (1.0 - pow(abs(f.y) * 2.2, 1.6)));
-	leaf *= step(abs(f.y), 0.45) * step(0.15, r + 0.2);
-	if (leaf < 0.5) discard;
+	// soft, pixel-wide leaf edges (alpha-to-coverage) so the canopy doesn't sparkle as you move;
+	// far away, where a leaf is only a pixel or two, the card is drawn solid instead of cut out
+	float edge = abs(f.x) - 0.22 * (1.0 - pow(min(abs(f.y) * 2.2, 1.0), 1.6));
+	float w = max(fwidth(edge), 0.001);
+	float leaf = 1.0 - smoothstep(-w, w, edge);
+	leaf *= 1.0 - smoothstep(0.45 - w, 0.45 + w, abs(f.y));
+	leaf *= step(0.15, r + 0.2);
+	float far = smoothstep(0.25, 0.6, length(fwidth(g)));
+	leaf = mix(leaf, 1.0, far * 0.85);
+	ALPHA = leaf;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	ALPHA_ANTIALIASING_EDGE = 0.35;
 	float tone = h1(cell * 3.1 + COLOR.g * 7.0);
-	vec3 col = base.rgb * (0.7 + 0.55 * tone);
+	vec3 col = base.rgb * (0.8 + 0.35 * tone);
 	col = mix(col, vec3(0.45, 0.5, 0.18), step(0.85, tone) * 0.5);
 	col *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.02, abs(f.x)));        // midrib
 	col *= mix(0.55, 1.0, COLOR.b);                                        // darker inside the canopy
 	ALBEDO = col;
-	ROUGHNESS = 0.6;
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.15;   // waxy but not glittering
 	BACKLIGHT = col * 0.6;
 }

@@ -97,6 +97,7 @@ func _build_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
 	env.glow_intensity = 0.4
+	env.glow_hdr_threshold = 1.4   # only real highlights bloom; keeps lit gravel from smearing into a white blob
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
@@ -230,14 +231,14 @@ func _build_outdoors() -> void:
 	Mk.box(g, Vector3(220, 0.04, 2.0), concrete, Vector3(0, 0.0, 21.0))                # far sidewalk
 	Mk.box(g, Vector3(220, 0.2, 9.0), asphalt, Vector3(0, -0.22, 15.5))                 # road, top at -0.12
 	for cz in [11.0, 20.0]:                                                            # curbs
-		Mk.box(g, Vector3(220, 0.16, 0.16), curb_m, Vector3(0, -0.06, cz + (0.08 if cz > 15 else -0.08)))
+		Mk.box(g, Vector3(220, 0.17, 0.16), curb_m, Vector3(0, -0.055, cz + (0.08 if cz > 15 else -0.08)))   # top 3 cm, clear of the sidewalk
 	# road markings: double yellow centre line, white edge lines, parking bays, a crosswalk
 	var yellow := Mk.mat(Color(0.85, 0.7, 0.15), 0.7)
 	var white := Mk.mat(Color(0.85, 0.85, 0.82), 0.7)
 	for zz in [15.42, 15.58]:
-		Mk.box(g, Vector3(220, 0.004, 0.1), yellow, Vector3(0, -0.118, zz))
+		Mk.box(g, Vector3(220, 0.006, 0.1), yellow, Vector3(0, -0.114, zz))
 	for zz in [13.4, 17.6]:
-		Mk.box(g, Vector3(220, 0.004, 0.1), white, Vector3(0, -0.118, zz))
+		Mk.box(g, Vector3(220, 0.006, 0.1), white, Vector3(0, -0.114, zz))
 	for i in range(-30, 31):
 		Mk.box(g, Vector3(0.1, 0.004, 2.2), white, Vector3(i * 6.0 + 3.0, -0.118, 12.25))
 		Mk.box(g, Vector3(0.1, 0.004, 2.2), white, Vector3(i * 6.0 + 3.0, -0.118, 18.75))
@@ -278,6 +279,7 @@ func _leaf_clump(seed: int) -> ArrayMesh:
 			st.add_vertex(q[k][0])
 	return st.commit()
 
+var _tree_back := 99.0   # street trees: the furthest a branch may lean toward the shops (local +z)
 ## Branches: a few limbs splitting off the trunk, each carrying leaf clumps.
 func _branch(t: Node3D, from: Vector3, dir: Vector3, length: float, r: float, depth: int, bark: Material,
 		leaf_m: Material, rng: RandomNumberGenerator) -> void:
@@ -292,12 +294,14 @@ func _branch(t: Node3D, from: Vector3, dir: Vector3, length: float, r: float, de
 		mi.material_override = leaf_m
 		mi.position = to + Vector3(0, 0.25, 0)
 		mi.rotation.y = rng.randf() * TAU
-		mi.scale = Vector3.ONE * rng.randf_range(0.9, 1.3)
+		mi.scale = Vector3.ONE * rng.randf_range(0.9, 1.3) * (0.8 if _tree_back < 1.0 else 1.0)
 		t.add_child(mi)
 		return
 	var n := 2 if depth > 1 else 3
 	for k in range(n):
 		var d2 := (dir + Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(0.0, 0.6), rng.randf_range(-0.9, 0.9))).normalized()
+		d2.z = minf(d2.z, _tree_back)
+		d2 = d2.normalized()
 		_branch(t, to, d2, length * rng.randf_range(0.6, 0.8), r * 0.6, depth - 1, bark, leaf_m, rng)
 
 func _build_trees(g: Node3D) -> void:
@@ -321,12 +325,17 @@ func _build_trees(g: Node3D) -> void:
 	for i in range(14):
 		spots.append(Vector3(rng.randf_range(-60, 70), 0, rng.randf_range(36, 50)))
 	for i in range(8):
-		spots.append(Vector3(-56 + i * 15.0 + rng.randf_range(-2, 2), 0, 21.3))     # street trees on the far sidewalk
+		spots.append(Vector3(-56 + i * 15.0 + rng.randf_range(-2, 2), 0, 20.6))     # street trees on the far sidewalk
 	var detail := clampf(float(Sfx.gfx.get("effects", 1.0)), 0.35, 1.0)
 	for p in spots:
 		var t := Node3D.new()
 		t.position = p
 		t.rotation.y = rng.randf() * TAU
+		# street trees stand in front of the shops: keep every branch growing away from the walls
+		var street: bool = p.z < 22.0
+		_tree_back = 0.05 if street else 99.0
+		if street:
+			t.rotation.y = 0.0
 		g.add_child(t)
 		var hgt := rng.randf_range(2.2, 3.2)
 		Mk.cyl(t, 0.13, 0.22, hgt, bark, Vector3(0, hgt * 0.5, 0), 10)
@@ -339,18 +348,23 @@ func _build_trees(g: Node3D) -> void:
 		var limbs := 3 if detail > 0.6 else 2
 		for k in range(limbs):
 			var a := k * TAU / limbs + rng.randf_range(-0.4, 0.4)
-			var d := Vector3(cos(a) * 0.6, 1.0, sin(a) * 0.6).normalized()
+			if street:
+				a = PI + (float(k) / maxf(1.0, limbs - 1.0) - 0.5) * PI * 0.9 + rng.randf_range(-0.2, 0.2)   # toward the road
+			var d := Vector3(cos(a) * 0.6, 1.0, sin(a) * 0.6)
+			if street:
+				d = Vector3(sin(a - PI) * 0.6, 1.0, -absf(cos(a - PI)) * 0.45)
+			d = d.normalized()
 			_branch(t, Vector3(0, hgt * rng.randf_range(0.75, 0.95), 0), d, rng.randf_range(1.0, 1.4), 0.12,
 				2 if detail > 0.6 else 1, bark, lm, rng)
 		# a crown clump on top so the canopy is full
 		var top := MeshInstance3D.new()
 		top.mesh = _leaf_meshes[0]
 		top.material_override = lm
-		top.position = Vector3(0, hgt + 1.6, 0)
+		top.position = Vector3(0, hgt + 1.6, -0.35 if street else 0.0)
 		top.scale = Vector3.ONE * 1.4
 		t.add_child(top)
 		if p.z < 22:
-			Mk.box(g, Vector3(1.2, 0.05, 1.2), Mk.mat(Color(0.25, 0.18, 0.12), 0.95), p)   # tree pit
+			Mk.box(g, Vector3(1.2, 0.07, 1.2), Mk.mat(Color(0.25, 0.18, 0.12), 0.95), p)   # tree pit
 
 ## Realistic street lights: a tapered steel pole on a base, a curved arm reaching over the road and a
 ## cobra-head lamp. They switch on at dusk and throw a warm pool of light on the ground.

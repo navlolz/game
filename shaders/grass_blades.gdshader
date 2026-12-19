@@ -15,7 +15,9 @@ void fragment() {
 	float r = h1(floor(wp.xz * 3.0));
 	vec3 root = vec3(0.08, 0.18, 0.05);
 	vec3 tip = mix(vec3(0.35, 0.55, 0.18), vec3(0.55, 0.55, 0.25), r * 0.6);
-	ALBEDO = mix(root, tip, UV.y);
+	// far blades blend toward one even green so the lawn doesn't look grainy in the distance
+	float far = smoothstep(8.0, 25.0, length(wp - CAMERA_POSITION_WORLD));
+	ALBEDO = mix(mix(root, tip, UV.y), vec3(0.2, 0.36, 0.11), far * 0.7);
 	ROUGHNESS = 0.8;
 	BACKLIGHT = vec3(0.15, 0.25, 0.05) * UV.y;
 }

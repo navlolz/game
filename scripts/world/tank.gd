@@ -942,7 +942,7 @@ func refresh_visuals() -> void:
 	var on: bool = not Game.power_out and main != null and main.lights_on and int(td.light) > 0
 	light.visible = on
 	light.light_color = lt.color
-	light.light_energy = lt.energy * 1.8
+	light.light_energy = lt.energy * 1.35
 	light.shadow_enabled = on and bool(Sfx.gfx.get("shadows", false)) and bool(Sfx.gfx.get("glow", false))
 	spill.visible = on and bool(Sfx.gfx.get("lights", true))
 	spill.light_color = lt.color
@@ -957,7 +957,7 @@ func refresh_visuals() -> void:
 	# pale reef sand already reflects most of the light: keep its ripples from blowing out to white
 	var sub_c: Color = Data.SUBSTRATE_COLORS.get(td.substrate, Color(0.6, 0.55, 0.45))
 	var pale := clampf((sub_c.get_luminance() - 0.55) / 0.4, 0.0, 1.0)
-	_sub_mat.set_shader_parameter("caustic", (lt.energy * 1.3 * clarity * (1.0 - 0.6 * pale)) if on else 0.0)
+	_sub_mat.set_shader_parameter("caustic", (lt.energy * 0.85 * clarity * (1.0 - 0.6 * pale)) if on else 0.0)
 	_sub_mat.set_shader_parameter("caustic_color", lt.color)
 	# frosted diffuser panel under the hood: milky when off, glowing in the light's colour when on
 	light_strip.material_override = Mk.mat(lt.color if on else Color(0.8, 0.82, 0.85), 0.5, 0.0, 2.0 if on else 0.0)

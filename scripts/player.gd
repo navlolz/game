@@ -32,7 +32,7 @@ func setup(p_main) -> void:
 	cam = Camera3D.new()
 	cam.position.y = 1.62
 	cam.fov = 72
-	cam.near = 0.03
+	cam.near = 0.05   # better depth precision far away: no flickering where surfaces meet
 	add_child(cam)
 	ray = RayCast3D.new()
 	ray.target_position = Vector3(0, 0, -2.6)

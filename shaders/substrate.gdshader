@@ -62,6 +62,6 @@ void fragment() {
 	// light rippling across the bottom from the tank light above the moving surface
 	if (caustic > 0.0) {
 		float c = caustics(wp.xz * 9.0, TIME * 0.9);
-		EMISSION = col * caustic_color.rgb * c * caustic * (1.0 - dirt * 0.7);
+		EMISSION = min(col * caustic_color.rgb * c * caustic * (1.0 - dirt * 0.7), vec3(0.35));
 	}
 }

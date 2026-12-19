@@ -59,10 +59,13 @@ float vedge(vec2 p) {
 
 void fragment() {
 	vec2 uv = abs(wn.y) > 0.5 ? wp.xz : (abs(wn.x) > 0.5 ? wp.zy : wp.xy);
+	// fine detail fades out where it would be smaller than a pixel (no grain or shimmer far away)
+	float fw = length(fwidth(uv));
+	#define AA(freq) clamp(1.6 - fw * (freq) * 1.6, 0.0, 1.0)
 	vec3 col;
 	float rough = 0.9;
 	if (mode == 0) {
-		float agg = h1(floor(uv * 260.0));                         // stones in the mix
+		float agg = mix(0.5, h1(floor(uv * 260.0)), AA(260.0));    // stones in the mix
 		float big = fbm(uv * 0.35);
 		col = vec3(0.13, 0.13, 0.14) * (0.8 + 0.35 * big) + vec3(0.06) * step(0.82, agg) - vec3(0.02) * step(agg, 0.15);
 		// wheel tracks are smoother and darker
@@ -78,7 +81,7 @@ void fragment() {
 		col = mix(col, vec3(0.08, 0.08, 0.085) * (0.9 + 0.2 * agg), patch);
 		rough = 0.85 - 0.15 * track;
 	} else if (mode == 1 || mode == 4) {
-		float sp = h1(floor(uv * 300.0));
+		float sp = mix(0.5, h1(floor(uv * 300.0)), AA(300.0));
 		col = vec3(0.62, 0.61, 0.58) * (0.85 + 0.2 * fbm(uv * 2.0)) * (0.95 + 0.08 * sp);
 		col *= 1.0 - 0.18 * smoothstep(0.55, 0.8, fbm(uv * 0.6 + 3.0));   // stains / weathering
 		if (mode == 1) {
@@ -97,7 +100,7 @@ void fragment() {
 		vec3 dark = vec3(0.12, 0.26, 0.08);
 		col = mix(lush, dry, smoothstep(0.45, 0.75, n));
 		col = mix(col, dark, smoothstep(0.55, 0.8, n2) * 0.7);
-		float blade = h1(floor(uv * 180.0));
+		float blade = mix(0.5, h1(floor(uv * 180.0)), AA(180.0));
 		col *= 0.75 + 0.5 * blade;
 		col = mix(col, vec3(0.3, 0.24, 0.15), smoothstep(0.72, 0.85, fbm(uv * 1.3 + 40.0)) * 0.6);   // dirt
 		rough = 0.95;
