@@ -6,6 +6,7 @@ uniform vec3 moon_dir = vec3(0.3, 0.45, -0.84);
 uniform float day = 1.0;                       // 0 night .. 1 full day
 uniform float dusk = 0.0;                      // 0 .. 1 sunrise/sunset colours
 uniform float cover = 0.45;                    // cloud cover
+uniform float storm = 0.0;                     // 0..1: rain clouds turn heavy and grey
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -93,6 +94,7 @@ void sky() {
 		float shade = clamp(1.0 - (d2 - d) * 4.0, 0.45, 1.15);
 		float lining = pow(max(sun_d, 0.0), 8.0) * (1.0 - dens) * 1.5;
 		vec3 cday = vec3(1.0, 1.0, 1.0) * shade + vec3(1.0, 0.95, 0.85) * lining;
+		cday = mix(cday, vec3(0.42, 0.45, 0.5) * shade, storm);
 		vec3 cdusk = mix(vec3(0.55, 0.35, 0.45), vec3(1.0, 0.6, 0.4), shade - 0.45) * (0.8 + lining);
 		vec3 cnight = vec3(0.05, 0.055, 0.075) * shade;
 		vec3 cc = mix(cnight, mix(cday, cdusk, dusk), day);
@@ -100,6 +102,8 @@ void sky() {
 		float a = dens * smoothstep(0.0, 0.18, y) * 0.95;
 		col = mix(col, cc, a);
 	}
+	// rainy days: a dull, grey sky behind the clouds too
+	col = mix(col, vec3(0.5, 0.53, 0.57) * (0.25 + 0.75 * day), storm * 0.6 * step(0.0, y));
 	// --- below the horizon
 	if (y < 0.0) {
 		col = mix(col, mix(vec3(0.02, 0.025, 0.03), vec3(0.28, 0.3, 0.3), day), smoothstep(0.0, -0.05, y));

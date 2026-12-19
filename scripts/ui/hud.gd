@@ -43,6 +43,7 @@ func setup(p_main) -> void:
 	root.add_child(game_ui)
 	_build_hud()
 	Game.notify.connect(_on_notify)
+	Game.message_received.connect(_on_text)
 	Game.achievement_unlocked.connect(_on_achievement)
 	Game.new_post.connect(_on_new_post)
 
@@ -203,7 +204,7 @@ func _build_hud() -> void:
 	game_ui.add_child(notif_box)
 	var hint := _lbl("", 14, Color(0.8, 0.85, 0.9))
 	var set_hint := func():
-		hint.text = "%s: Help   %s: Interact   %s: Secondary   %s: Drop   %s: Pack up   %s: Crouch   %s: FinFeed   Esc: Menu" % [
+		hint.text = "%s: Help   %s: Interact   %s: Secondary   %s: Drop   %s: Pack up   %s: Crouch   %s: Phone   Esc: Menu" % [
 			Game.key_name("help"), Game.key_name("interact"), Game.key_name("secondary"), Game.key_name("drop"),
 			Game.key_name("pack"), Game.key_name("crouch"), Game.key_name("phone")]
 	set_hint.call()
@@ -242,7 +243,7 @@ func _build_help() -> Control:
 	r.custom_minimum_size = Vector2(820, 0)
 	r.text = """[font_size=26][color=#7fd8ff]How to run your fish store[/color][/font_size]
 
-[b]Controls:[/b] WASD move, Shift sprint, [b]C[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]E[/b]/Left click interact, [b]F[/b]/Right click secondary, [b]Q[/b] drop box, [b]R[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]P[/b] FinFeed (post your own photos with New Photo Post), [b]H[/b] help, [b]Esc[/b] menu.
+[b]Controls:[/b] WASD move, Shift sprint, [b]C[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]E[/b]/Left click interact, [b]F[/b]/Right click secondary, [b]Q[/b] drop box, [b]R[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]P[/b] phone (FinFeed, camera, texts, weather, tank monitor, bank, mobile orders), [b]H[/b] help, [b]Esc[/b] menu.
 
 [b]1. Order stock[/b] at the [color=#9fe]computer in the back room[/color]. A delivery truck drops boxes in the back room soon after.
 [b]2. Stock shelves:[/b] pick up a product box and press E on a shelf slot to put items out. Customers buy what's on the shelves. F takes one back.
@@ -425,10 +426,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_open_pause()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("phone") and not report_open:
-		if current_panel != null and current_panel.has_meta("feed"):
+		if current_panel != null and (current_panel.has_meta("feed") or current_panel.has_meta("phone")):
 			close_panel()
 		elif current_panel == null:
-			open_finfeed()
+			open_phone()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("help") and current_panel == null:
 		help_panel.visible = not help_panel.visible
@@ -1126,6 +1127,26 @@ class StarRow extends Control:
 			var fill := clampf(value - i, 0.0, 1.0)
 			draw_colored_polygon(pts, Color(0.35, 0.35, 0.4) if fill < 0.5 else Color(1.0, 0.8, 0.2))
 
+const PhoneScript := preload("res://scripts/ui/phone.gd")
+var feed_min_h := 560.0
+## The smartphone (P). start_app opens straight into an app, e.g. "finfeed" or "messages".
+func open_phone(start_app := "") -> void:
+	var ph := Control.new()
+	ph.set_script(PhoneScript)
+	ph.set_meta("phone", true)
+	feed_min_h = 420.0
+	ph.set_meta("on_close", func(): feed_min_h = 560.0)
+	_open(ph)
+	ph.setup(self, start_app)
+	Sfx.play("click", -8.0, 1.5)
+
+func _on_text(m: Dictionary) -> void:
+	if not game_ui.visible:
+		return
+	var key := Game.key_name("phone")
+	_on_notify("Text from %s: %s  (%s)" % [m.from, m.text.left(70) + ("..." if m.text.length() > 70 else ""), key], Color(0.6, 1.0, 0.75))
+	Sfx.play("notify", -10.0, 1.25)
+
 func open_finfeed() -> void:
 	var r := _make_panel("FinFeed", Vector2(600, 860))
 	r[0].set_meta("feed", true)
@@ -1148,9 +1169,10 @@ func _feed_view(parent: Control, width: float) -> void:
 			_profile_view(body, width)
 		else:
 			_feed_list(body, width)
+	var narrow := width < 420.0   # on the phone
 	var b_feed := _btn("Feed", func(): show_tab.call("feed"))
-	var b_me := _btn("My Store", func(): show_tab.call("profile"))
-	var b_new := _btn("New Photo Post", start_photo_mode)
+	var b_me := _btn("Me" if narrow else "My Store", func(): show_tab.call("profile"))
+	var b_new := _btn("+ Photo" if narrow else "New Photo Post", start_photo_mode)
 	b_new.add_theme_color_override("font_color", Color(1, 0.9, 0.5))
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1167,8 +1189,11 @@ func _feed_list(parent: Control, width: float) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
 	head.add_child(StarRow.new(soc.average_rating(), 18))
-	head.add_child(_lbl("%.1f avg from %d reviews   %d followers" % [soc.average_rating(), soc.review_count(), Game.followers],
-		16, Color(0.85, 0.85, 0.9)))
+	var stats_l := _lbl("%.1f avg from %d reviews   %d followers" % [soc.average_rating(), soc.review_count(), Game.followers],
+		16 if width >= 420.0 else 13, Color(0.85, 0.85, 0.9))
+	stats_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stats_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(stats_l)
 	parent.add_child(head)
 	var hint := _lbl("Customers post here after visiting. Good reviews bring followers, and followers bring customers.",
 		14, Color(0.65, 0.75, 0.85))
@@ -1178,6 +1203,8 @@ func _feed_list(parent: Control, width: float) -> void:
 	_post_list(parent, width, Game.posts, "No posts yet. Open the store and keep your customers happy!")
 
 func _post_list(parent: Control, width: float, posts: Array, empty_text: String, min_h := 560.0) -> void:
+	if min_h == 560.0:
+		min_h = feed_min_h
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.custom_minimum_size = Vector2(width, min_h)
@@ -1487,7 +1514,7 @@ func _on_achievement(a: Dictionary) -> void:
 func _on_new_post(post: Dictionary) -> void:
 	Sfx.play("post", -6.0)
 	var stars := int(post.stars)
-	Game.emit_signal("notify", "New FinFeed review: %d star%s from @%s - press P to read it." % [stars,
+	Game.emit_signal("notify", "New FinFeed review: %d star%s from @%s - check FinFeed on your phone." % [stars,
 		"" if stars == 1 else "s", post.user], Color(1, 0.85, 0.4) if stars >= 4 else Color(1, 0.6, 0.5))
 
 ## Wall paint, trim, floor and posters. Each option is bought once; switching back to it is free.

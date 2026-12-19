@@ -25,7 +25,7 @@ external art assets.
 | F / Right click | Secondary (take item back, release all fish, clear shelf label) |
 | Q | Drop / throw the box you're carrying |
 | R | Pack up a shelf (its stock goes into boxes) or an empty tank, to move it |
-| P | FinFeed (social media reviews of your store) |
+| P | Phone (FinFeed, camera, texts, weather, tank monitor, bank, mobile orders) |
 | H | Help |
 | Esc | Close window / pause menu |
 
@@ -85,6 +85,13 @@ external art assets.
   has a male and a female, clean water, isn't too full or hungry, and has what it needs (some want live plants
   or a cave). Fry start tiny, hide in plants and caves, and grow into sellable adults over 2-3 days - free stock!
   Bigger fish eat fry, so give babies cover. The tank panel shows each species' breeding status.
+- **Your phone (P):** a smartphone with a lock-screen clock and app badges.
+  - **FinFeed:** reviews and your own posts. **Camera:** take photos to post.
+  - **Messages:** texts from your aquarist (or the tank monitor) when a tank needs care, daily supplier deals, and more.
+  - **Weather:** today plus a 3-day forecast. Sunny days bring more shoppers, rain keeps some at home (and it really rains outside).
+  - **Tank Monitor:** every tank's water quality, algae, hunger and sick fish at a glance.
+  - **Bank:** balance, today's sales and spending, and paying bills from anywhere.
+  - **Orders:** order fish and supplies on the go (10% mobile fee; the store computer has none). Supplier deals discount both.
 - **FinFeed:** customers post reviews on a social network after visiting, often with a photo of your tanks.
   Stars depend on their visit (prices, stock, dirty tanks, dead fish, waiting in line, wrong change, pretty
   planted tanks, baby fish). Good reviews win followers, and followers bring more customers. Like posts to

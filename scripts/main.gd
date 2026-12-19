@@ -1378,6 +1378,7 @@ func customer_rate() -> float:
 	var r := 2.0 + Game.reputation / 25.0 + 1.6 * Game.upgrade_level("advertising") + 1.2 * Game.expansion
 	r += minf(Game.followers / 250.0, 2.5)   # FinFeed followers come to visit
 	r *= clampf(0.4 + kinds * 0.12, 0.4, 1.4)
+	r *= Game.weather_mult()
 	var m := Game.minutes
 	if (m > 11.5 * 60 and m < 13.5 * 60) or (m > 16.5 * 60 and m < 18.5 * 60):
 		r *= 1.4   # rush hours
@@ -1433,6 +1434,8 @@ func _process(delta: float) -> void:
 		hud.open_report()
 	_animate_doors(delta)
 	_update_daylight()
+	_update_rain()
+	_tank_alerts()
 
 var _door_open := false
 func _animate_doors(delta: float) -> void:
@@ -1455,6 +1458,76 @@ func _animate_doors(delta: float) -> void:
 	if door_sensor_led and is_instance_valid(door_sensor_led):
 		door_sensor_led.material_override = Mk.mat(Color(1.0, 0.3, 0.2) if near else Color(0.2, 0.9, 0.3), 0.3, 0.0, 3.0)
 
+# ------------------------------------------------------------------ weather and phone alerts
+var rain: CPUParticles3D
+## Rain falls outside only: the emitter follows the camera but never reaches past the store front.
+func _update_rain() -> void:
+	var wet: bool = Game.weather == "rainy" and bool(Sfx.gfx.get("effects", 1.0) > 0.0)
+	if not wet:
+		if rain:
+			rain.emitting = false
+			rain.visible = false
+		return
+	if rain == null:
+		rain = CPUParticles3D.new()
+		rain.amount = int(2500 * clampf(float(Sfx.gfx.get("effects", 1.0)), 0.3, 1.0))
+		rain.lifetime = 1.2
+		rain.local_coords = false
+		rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		rain.emission_box_extents = Vector3(14, 0.5, 12)
+		rain.direction = Vector3(0.05, -1, 0)
+		rain.spread = 2.0
+		rain.initial_velocity_min = 13.0
+		rain.initial_velocity_max = 16.0
+		rain.gravity = Vector3(0, -6, 0)
+		var dm := BoxMesh.new()
+		dm.size = Vector3(0.006, 0.5, 0.006)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.7, 0.76, 0.84, 0.22)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dm.material = mat
+		rain.mesh = dm
+		add_child(rain)
+	rain.visible = true
+	rain.emitting = true
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var c := cam.global_position
+		rain.global_position = Vector3(c.x, c.y + 9.0, maxf(c.z, 6.4 + 12.0))
+
+var _alerted := {}
+var _alert_hour := -1
+## Once an hour while the store is open, staff (or the tank monitor) text you about tanks that need care.
+func _tank_alerts() -> void:
+	var h := int(Game.minutes) / 60
+	if h == _alert_hour or not Game.store_open:
+		return
+	_alert_hour = h
+	var from := "Tank Monitor"
+	for e in Game.employees:
+		if e.type == "aquarist":
+			from = "%s (Aquarist)" % e.name
+			break
+	for i in range(tanks.size()):
+		var t = tanks[i]
+		for need in t.needs():
+			var key := "%d:%s:%d" % [t.fdata.uid, need, Game.day]
+			if _alerted.has(key):
+				continue
+			_alerted[key] = true
+			var tank_name: String = "Tank %d (%s)" % [i + 1, Data.FIXTURES[t.fdata.type].name.replace(" Display Tank", "")]
+			var text := ""
+			match need:
+				"DEAD FISH": text = "There's a dead fish in %s. Please net it out before customers see!" % tank_name
+				"SICK": text = "Some fish in %s look sick. They need medicine." % tank_name
+				"DIRTY": text = "%s is getting dirty. Time for a water change and gravel clean." % tank_name
+				"ALGAE": text = "Algae is building up on the glass of %s." % tank_name
+				"HUNGRY": text = "The fish in %s are hungry!" % tank_name
+				"BLEACHING": text = "Corals in %s are bleaching. Check the reef light!" % tank_name
+			if text != "":
+				Game.text_msg(from, text, "alert")
+
 func _update_daylight() -> void:
 	var m := Game.minutes
 	var night: bool = hud != null and hud.report_open
@@ -1473,6 +1546,13 @@ func _update_daylight() -> void:
 	sky_mat.set_shader_parameter("sun_dir", sb.z)
 	sky_mat.set_shader_parameter("day", smoothstep(-0.12, 0.15, sun_e))
 	sky_mat.set_shader_parameter("dusk", clampf(1.0 - sun_e * 3.0, 0.0, 1.0))
+	var wx: Dictionary = Game.WEATHER.get(Game.weather, Game.WEATHER.sunny)
+	sky_mat.set_shader_parameter("cover", float(wx.cover))
+	sky_mat.set_shader_parameter("storm", 1.0 if Game.weather == "rainy" else 0.0)
+	if Game.weather == "rainy":
+		sun.light_energy *= 0.45
+	elif Game.weather == "cloudy":
+		sun.light_energy *= 0.8
 	if elev <= 0.0:
 		env.ambient_light_energy = 0.15
 	else:

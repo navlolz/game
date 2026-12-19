@@ -12,6 +12,7 @@ var shots := [
 	{"pos": Vector3(-3, 0, 9.5), "yaw": PI * 0.5 + 0.35, "pitch": 0.0, "name": "s_dusk", "time": 20 * 60 + 10},
 	{"pos": Vector3(0, 0, 12.0), "yaw": PI, "pitch": 0.1, "name": "s_across", "time": 11 * 60},
 	{"pos": Vector3(-2.5, 0, 14.0), "yaw": -0.15, "pitch": 0.12, "name": "s_night", "time": 21 * 60 + 30},
+	{"pos": Vector3(4, 0, 9.0), "yaw": -PI * 0.5 - 0.5, "pitch": 0.1, "name": "s_rain", "time": 13 * 60, "weather": "rainy"},
 ]
 var i := 0
 var wait := 0
@@ -59,6 +60,7 @@ func _process(_d: float) -> void:
 	if wait == 0:
 		if s.has("time"):
 			Game.minutes = float(s.time)
+		Game.weather = s.get("weather", "sunny")
 		main.player.global_position = s.pos
 		main.player.rotation.y = s.yaw
 		main.player.pitch = s.pitch

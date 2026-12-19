@@ -53,6 +53,67 @@ var posts := []               # FinFeed posts, newest first
 signal achievement_unlocked(a: Dictionary)
 signal new_post(p: Dictionary)
 signal decor_changed       # paint, floor or posters changed: rebuild the store's look
+signal message_received(m: Dictionary)
+
+# ------------------------------------------------------------------ phone: texts, weather, deals
+var messages := []            # newest first: {from, text, day, min, read, kind}
+var weather := "sunny"        # today's weather
+var forecast := []            # the next 3 days
+var deal := {}                # today's supplier deal: {cat, pct, day}  ("Fish" or a product category)
+const WEATHER := {
+	"sunny": {"name": "Sunny", "temp": 27, "mult": 1.12, "cover": 0.18, "note": "Sunny days bring extra shoppers."},
+	"cloudy": {"name": "Cloudy", "temp": 22, "mult": 1.0, "cover": 0.72, "note": "A normal day."},
+	"rainy": {"name": "Rain", "temp": 18, "mult": 0.78, "cover": 0.97, "note": "Rain keeps some shoppers at home."},
+}
+const MOBILE_FEE := 0.10
+
+func _roll_weather() -> String:
+	var r := randf()
+	return "sunny" if r < 0.45 else ("cloudy" if r < 0.78 else "rainy")
+
+func weather_mult() -> float:
+	return float(WEATHER.get(weather, WEATHER.sunny).mult)
+
+## Adds a text to the phone's Messages app (newest first, last 60 kept).
+func text_msg(from: String, text: String, kind := "") -> void:
+	var m := {"from": from, "text": text, "day": day, "min": minutes, "read": false, "kind": kind}
+	messages.push_front(m)
+	if messages.size() > 60:
+		messages.resize(60)
+	message_received.emit(m)
+
+func unread_count() -> int:
+	var n := 0
+	for m in messages:
+		if not m.read:
+			n += 1
+	return n
+
+func deal_for(type: String, id: String) -> float:
+	if deal.is_empty() or int(deal.get("day", -1)) != day:
+		return 0.0
+	if type == "fish":
+		return float(deal.pct) if deal.cat == "Fish" else 0.0
+	if type == "product" and Data.PRODUCTS.has(id) and Data.PRODUCTS[id].cat == deal.cat:
+		return float(deal.pct)
+	return 0.0
+
+## Morning routine for the phone: weather moves along the forecast and the supplier may text a deal.
+func _phone_new_day() -> void:
+	if forecast.is_empty():
+		forecast = [_roll_weather(), _roll_weather(), _roll_weather()]
+	weather = forecast.pop_front()
+	forecast.append(_roll_weather())
+	deal = {}
+	if randf() < 0.7:
+		var cats := ["Fish", "Food", "Filters", "Lighting", "Decor", "Plants", "Care", "Substrate"]
+		var c: String = cats[randi() % cats.size()]
+		var pct: float = [0.15, 0.2, 0.25, 0.3][randi() % 4]
+		deal = {"cat": c, "pct": pct, "day": day}
+		text_msg("AquaSupply Co.", "Today only: %d%% off all %s orders! Order from the store computer or the Orders app." % [
+			int(pct * 100), "live fish" if c == "Fish" else c.to_lower()], "deal")
+	if weather == "rainy":
+		text_msg("Weather", "Rain today. Expect fewer customers.", "weather")
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -198,6 +259,12 @@ func new_game() -> void:
 	achievements = {}
 	followers = 12
 	posts = []
+	messages = []
+	weather = "sunny"
+	forecast = [_roll_weather(), _roll_weather(), _roll_weather()]
+	deal = {}
+	text_msg("Mom", "Good luck on opening day, sweetie! So proud of you. Send me pictures of the fish!", "family")
+	text_msg("AquaSupply Co.", "Welcome! Orders from the computer in the back room arrive by truck within the hour.", "deal")
 	power_out = false
 	water_off = false
 	locked_out = false
@@ -399,19 +466,21 @@ func order_cost(items: Array) -> float:
 	return total
 
 func unit_order_cost(type: String, id: String) -> float:
+	var off := 1.0 - deal_for(type, id)
 	match type:
 		"product":
-			return Data.PRODUCTS[id].cost * Data.PRODUCTS[id].box
+			return Data.PRODUCTS[id].cost * Data.PRODUCTS[id].box * off
 		"fish":
-			return Data.FISH[id].cost * Data.FISH[id].batch
+			return Data.FISH[id].cost * Data.FISH[id].batch * off
 		"fixture":
 			return Data.FIXTURES[id].cost
 	return 0.0
 
-func place_order(items: Array) -> bool:
+## fee: extra fraction on top (ordering from the phone costs a little more).
+func place_order(items: Array, fee := 0.0) -> bool:
 	if items.is_empty():
 		return false
-	var cost := order_cost(items)
+	var cost := snappedf(order_cost(items) * (1.0 + fee), 0.01)
 	if not spend(cost, "stock_spent"):
 		return false
 	var arrive := minutes + delivery_minutes()
@@ -548,6 +617,7 @@ func start_next_day() -> void:
 	if locked_out:
 		emit_signal("notify", "LOCKED OUT! Rent is very late. Pay it at the computer to reopen.", Color(1, 0.3, 0.3))
 	reset_today()
+	_phone_new_day()
 	emit_signal("new_day", day)
 	emit_signal("state_changed")
 
@@ -614,6 +684,7 @@ func save_game(world_boxes: Array) -> void:
 		"power_out": power_out, "water_off": water_off, "locked_out": locked_out,
 		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts,
 		"decor": decor, "decor_owned": decor_owned,
+		"messages": messages, "weather": weather, "forecast": forecast, "deal": deal,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -685,6 +756,18 @@ func load_game() -> bool:
 	for p in posts:
 		p.likes = int(p.likes)
 		p.stars = int(p.stars)
+	messages = Array(d.get("messages", []))
+	for m in messages:
+		m.day = int(m.day)
+	weather = String(d.get("weather", "sunny"))
+	if not WEATHER.has(weather):
+		weather = "sunny"
+	forecast = Array(d.get("forecast", []))
+	if forecast.size() < 3:
+		forecast = [_roll_weather(), _roll_weather(), _roll_weather()]
+	deal = d.get("deal", {})
+	if deal.has("day"):
+		deal.day = int(deal.day)
 	minutes = float(START_MIN)
 	store_open = false
 	closing = false
