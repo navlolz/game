@@ -796,12 +796,23 @@ func refresh_equipment() -> void:
 		# glass heater tube with a black cap, a glowing element inside and a red LED that's lit while powered
 		var hp: Vector3 = water_root.position + Vector3(-W * 0.5 + 0.03, H * 0.45, -D * 0.5 + 0.03)
 		var hl := H * 0.6
-		Mk.cyl(equip_root, 0.011, 0.011, hl, Color(0.85, 0.92, 0.95, 0.35), hp, 10)
-		Mk.cyl(equip_root, 0.004, 0.004, hl * 0.8, Mk.mat(Color(1.0, 0.35, 0.1), 0.6, 0.0, 1.6) if _powered
-			else Mk.mat(Color(0.35, 0.2, 0.15), 0.7), hp - Vector3(0, hl * 0.05, 0), 6)
+		# while the LED is on the whole heater lights up: bright element, warm-tinted glass and a glow on the water
+		Mk.cyl(equip_root, 0.011, 0.011, hl, Mk.mat(Color(1.0, 0.55, 0.3, 0.45), 0.2, 0.0, 0.9) if _powered
+			else Color(0.85, 0.92, 0.95, 0.35), hp, 10)
+		Mk.cyl(equip_root, 0.006, 0.006, hl * 0.8, Mk.mat(Color(1.0, 0.42, 0.12), 0.5, 0.0, 5.0) if _powered
+			else Mk.mat(Color(0.35, 0.2, 0.15), 0.7), hp - Vector3(0, hl * 0.05, 0), 8)
 		Mk.cyl(equip_root, 0.013, 0.013, 0.035, Color(0.08, 0.08, 0.09), hp + Vector3(0, hl * 0.5, 0), 10)
-		Mk.sphere(equip_root, 0.0045, Mk.mat(Color(1.0, 0.1, 0.08), 0.4, 0.0, 4.0) if _powered
+		Mk.sphere(equip_root, 0.006, Mk.mat(Color(1.0, 0.08, 0.05), 0.3, 0.0, 8.0) if _powered
 			else Mk.mat(Color(0.25, 0.05, 0.05), 0.5), hp + Vector3(0, hl * 0.5, 0.013), Vector3.ONE, 8)
+		if _powered:
+			var hglow := OmniLight3D.new()
+			hglow.name = "HeaterGlow"
+			hglow.light_color = Color(1.0, 0.5, 0.2)
+			hglow.light_energy = 0.9
+			hglow.omni_range = 0.3
+			hglow.shadow_enabled = false
+			hglow.position = hp + Vector3(0.03, 0, 0.03)
+			equip_root.add_child(hglow)
 	if td.air and _powered:
 		AquaBuild.bubbles(equip_root, water_root.position + Vector3(-W * 0.3, floor_y() + 0.01, -D * 0.3), water_h - 0.06, 24, 0.012)
 	if td.co2:

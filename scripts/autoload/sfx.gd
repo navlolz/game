@@ -60,6 +60,7 @@ var _music_buf := PackedFloat32Array()
 var _music_pos := 0
 var _music_len := 0
 var _bubble_stream: AudioStreamWAV
+var bubble_pops: Array = []
 
 const SETTINGS_PATH := "user://settings.cfg"
 
@@ -112,17 +113,11 @@ func play_3d(snd: String, pos: Vector3, vol_db := 0.0, pitch := 1.0) -> void:
 	p.finished.connect(p.queue_free)
 	p.play()
 
-## A looping bubbling / trickling sound for a tank. Add it as a child of the tank.
-func bubble_player(strength: float) -> AudioStreamPlayer3D:
-	var p := AudioStreamPlayer3D.new()
-	p.bus = "SFX"
-	p.stream = _bubble_stream
-	p.volume_db = lerpf(-22.0, -12.0, clampf(strength, 0.0, 1.0))
-	p.unit_size = 0.9
-	p.max_distance = 7.0
-	p.pitch_scale = randf_range(0.9, 1.1)
-	p.autoplay = true
-	return p
+## Water sound for a tank (trickle + randomly timed bubbles). Add it as a child of the tank.
+func bubble_player(strength: float) -> Node3D:
+	var e := BubbleEmitter.new()
+	e.strength = clampf(strength, 0.0, 1.0)
+	return e
 
 func set_volumes(music: float, sfx: float) -> void:
 	music_volume = clampf(music, 0.0, 1.0)
@@ -283,17 +278,96 @@ func _build_sounds() -> void:
 		_noise(b, k * 0.055, 0.045, 0.06, 40.0, 0.4)
 	_noise(b, 0.95, 0.12, 0.22, 25.0, 0.2)
 	sounds.printer = _wav(b)
-	# tank bubbling loop: soft rumble with random bubble "blips"
-	b = _buf(2.0)
-	_noise(b, 0, 2.0, 0.18, 0.0, 0.93)
-	for k in range(26):
-		var f := randf_range(500.0, 1400.0)
-		_tone(b, randf_range(0.0, 1.9), 0.06, f, f * 1.6, 0.13, 45.0)
-	for i in range(400):   # fade the seam so the loop is click-free
-		var a := float(i) / 400.0
-		b[b.size() - 1 - i] *= a
-		b[i] *= a
-	_bubble_stream = _wav(b, RATE, true)
+	_build_water_sounds()
+
+## Water for tanks: a long, seamless filter-trickle bed (no audible repeat) plus a set of
+## single bubble pops that each tank plays at random moments (see BubbleEmitter).
+func _build_water_sounds() -> void:
+	var sec := 9.0
+	var fade := 1.5
+	var n := int(sec * RATE)
+	var nf := int(fade * RATE)
+	var raw := PackedFloat32Array()
+	raw.resize(n + nf)
+	var lp1 := 0.0
+	var lp2 := 0.0
+	var lo := 0.0
+	var env := 0.5
+	var env_t := 0.5
+	for i in range(raw.size()):
+		var w := randf_range(-1.0, 1.0)
+		lp1 = lerpf(lp1, w, 0.35)
+		lp2 = lerpf(lp2, lp1, 0.35)
+		lo = lerpf(lo, lp2, 0.04)
+		var band := lp2 - lo                      # soft band-passed "splash"
+		if i % 300 == 0:
+			env_t = randf_range(0.55, 1.0)        # random, non-periodic surging
+		env = lerpf(env, env_t, 0.0015)
+		raw[i] = (band * 0.55 + lo * 0.5) * env
+	var bed := PackedFloat32Array()
+	bed.resize(n)
+	for i in range(n):
+		bed[i] = raw[i]
+	for i in range(nf):                           # crossfade the tail into the head: seamless loop
+		var a := float(i) / nf
+		bed[i] = raw[i] * sqrt(a) + raw[n + i] * sqrt(1.0 - a)
+	var peak := 0.001
+	for v in bed:
+		peak = maxf(peak, absf(v))
+	for i in range(n):
+		bed[i] = bed[i] / peak * 0.5
+	_bubble_stream = _wav(bed, RATE, true)
+	bubble_pops.clear()
+	for k in range(12):
+		var bb := _buf(0.09)
+		var f := randf_range(450.0, 1500.0)
+		_tone(bb, 0, 0.09, f, f * randf_range(1.3, 1.9), 0.5, randf_range(38.0, 60.0))
+		bubble_pops.append(_wav(bb))
+
+## One tank's water sound: the trickle bed plus bubbles popping at random times,
+## each with its own pitch and loudness, so nothing sounds like a loop.
+class BubbleEmitter extends Node3D:
+	var strength := 0.5
+	var bed: AudioStreamPlayer3D
+	var pool: Array = []
+	var wait := 0.3
+	var next := 0
+
+	func _ready() -> void:
+		bed = AudioStreamPlayer3D.new()
+		bed.bus = "SFX"
+		bed.stream = Sfx._bubble_stream
+		bed.volume_db = lerpf(-30.0, -19.0, strength)
+		bed.unit_size = 0.9
+		bed.max_distance = 7.0
+		bed.pitch_scale = randf_range(0.92, 1.08)
+		add_child(bed)
+		bed.play(randf() * 8.0)               # every tank starts somewhere else in the bed
+		for i in range(3):
+			var p := AudioStreamPlayer3D.new()
+			p.bus = "SFX"
+			p.unit_size = 0.8
+			p.max_distance = 6.0
+			add_child(p)
+			pool.append(p)
+		wait = randf_range(0.1, 1.0)
+
+	func _process(delta: float) -> void:
+		wait -= delta
+		if wait > 0.0:
+			return
+		var p: AudioStreamPlayer3D = pool[next]
+		next = (next + 1) % pool.size()
+		p.stream = Sfx.bubble_pops[randi() % Sfx.bubble_pops.size()]
+		p.pitch_scale = randf_range(0.75, 1.3)
+		p.volume_db = lerpf(-30.0, -20.0, strength) + randf_range(-6.0, 2.0)
+		p.position = Vector3(randf_range(-0.04, 0.04), randf_range(-0.03, 0.0), randf_range(-0.04, 0.04))
+		p.play()
+		# mostly scattered pops, now and then a quick little cluster
+		if randf() < 0.2:
+			wait = randf_range(0.04, 0.12)
+		else:
+			wait = randf_range(0.2, 1.6) * lerpf(1.6, 0.6, strength)
 
 # ------------------------------------------------------------------ music
 # A mellow 8-bar loop: soft pad chords, walking bass and a pentatonic pluck melody.
