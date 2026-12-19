@@ -25,6 +25,8 @@ func _on_ach(a: Dictionary) -> void:
 	print("ACHIEVEMENT ", a.name)
 
 func _process(_d: float) -> void:
+	if not main.world_ready:
+		return
 	frames += 1
 	if frames == 5:
 		Game.set_open(true)
@@ -58,7 +60,7 @@ func _process(_d: float) -> void:
 		assert(Game.hire("cashier") and Game.hire("aquarist") and Game.hire("stocker"), "couldn't hire staff")
 		Game.backstock["flakes"] = 30
 		Game.backstock["medicine"] = 5
-	if not placed:
+	if not placed and main.box_root != null:
 		for b in main.box_root.get_children():
 			if b.content.type == "fixture":
 				main.player.pick_up(b)

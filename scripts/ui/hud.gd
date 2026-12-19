@@ -220,14 +220,21 @@ func _build_help() -> Control:
 	pc.anchor_right = 0.5
 	pc.anchor_top = 0.5
 	pc.anchor_bottom = 0.5
+	pc.anchor_top = 0.04
+	pc.anchor_bottom = 0.96
 	pc.offset_left = -430
 	pc.offset_right = 430
-	pc.offset_top = -330
-	pc.offset_bottom = 330
+	pc.offset_top = 0
+	pc.offset_bottom = 0
+	# small windows: the text scrolls (mouse wheel) instead of running off the screen
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	pc.add_child(sc)
 	var r := RichTextLabel.new()
 	r.bbcode_enabled = true
 	r.fit_content = true
-	r.custom_minimum_size = Vector2(820, 620)
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.custom_minimum_size = Vector2(820, 0)
 	r.text = """[font_size=26][color=#7fd8ff]How to run your fish store[/color][/font_size]
 
 [b]Controls:[/b] WASD move, Shift sprint, [b]C[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]E[/b]/Left click interact, [b]F[/b]/Right click secondary, [b]Q[/b] drop box, [b]R[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]P[/b] FinFeed (post your own photos with New Photo Post), [b]H[/b] help, [b]Esc[/b] menu.
@@ -244,8 +251,8 @@ func _build_help() -> Control:
 
 Unused stock can be put in the [b]storage rack[/b] (back room). Stockers carry delivery boxes to storage and refill shelves from it, and aquarists use medicine from storage. With empty hands, E / F on a shelf slot takes one / all of its items out.
 
-[color=#aaa]Press H to close.[/color]"""
-	pc.add_child(r)
+[color=#aaa]Press H to close. Scroll with the mouse wheel if it doesn't all fit.[/color]"""
+	sc.add_child(r)
 	return pc
 
 func show_main_menu() -> void:
@@ -305,9 +312,42 @@ func show_main_menu() -> void:
 	root.add_child(main_menu)
 
 func _start(load_save: bool) -> void:
+	if main_menu == null or main_menu.has_meta("loading"):
+		return
+	main_menu.set_meta("loading", true)
+	# cover the menu with a loading screen and let it show before the store gets built
+	var load_scr := ColorRect.new()
+	load_scr.color = Color(0.02, 0.12, 0.2)
+	load_scr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var l := _lbl("Loading your store..." if load_save else "Setting up your new store...", 34, Color(0.6, 0.9, 1))
+	l.set_anchors_preset(Control.PRESET_CENTER)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	l.grow_vertical = Control.GROW_DIRECTION_BOTH
+	load_scr.add_child(l)
+	var tip := _lbl("The first start in a browser can take a few seconds.", 18, Color(0.7, 0.8, 0.9))
+	tip.set_anchors_preset(Control.PRESET_CENTER)
+	tip.position.y += 50
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	load_scr.add_child(tip)
+	add_child(load_scr)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	main_menu.queue_free()
 	main_menu = null
 	main.start_game(load_save)
+	# the first frames of the store are the slow ones (the graphics get prepared): keep the loading
+	# screen up until the game is actually drawing smoothly, then fade it out
+	var calm := 0
+	for i in range(240):
+		await get_tree().process_frame
+		calm = calm + 1 if get_process_delta_time() < 0.1 else 0
+		if calm >= 5:
+			break
+	var tw := load_scr.create_tween()
+	tw.tween_property(load_scr, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(load_scr.queue_free)
 
 func show_game_ui() -> void:
 	game_ui.visible = true
