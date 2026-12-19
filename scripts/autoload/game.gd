@@ -73,7 +73,9 @@ func _setup_input() -> void:
 		for k in keys[a]:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = k
-			InputMap.action_add_event(a, ev)
+			if not InputMap.action_has_event(a, ev):
+				InputMap.action_add_event(a, ev)
+	_load_keybinds()
 	if not InputMap.has_action("click"):
 		InputMap.add_action("click")
 		var mb := InputEventMouseButton.new()
@@ -83,6 +85,87 @@ func _setup_input() -> void:
 		mb2.button_index = MOUSE_BUTTON_RIGHT
 		InputMap.add_action("rclick")
 		InputMap.action_add_event("rclick", mb2)
+
+# ------------------------------------------------------------------ rebindable controls
+const KEYBINDS_PATH := "user://keybinds.cfg"
+## Actions the player can rebind, in the order the Controls screen lists them.
+const REBINDABLE := [
+	["move_forward", "Move forward"], ["move_back", "Move back"], ["move_left", "Move left"],
+	["move_right", "Move right"], ["sprint", "Sprint"], ["jump", "Jump"], ["crouch", "Crouch (toggle)"],
+	["crouch_hold", "Crouch (hold)"], ["interact", "Interact / use"], ["secondary", "Secondary action"],
+	["drop", "Drop item"], ["pack", "Pack up"], ["phone", "FinFeed phone"], ["help", "Help"],
+]
+signal keybinds_changed
+
+## The key currently bound to an action (the first keyboard event), as a short name like "E".
+func key_name(action: String) -> String:
+	var k := bound_key(action)
+	if k == KEY_NONE:
+		return "-"
+	return OS.get_keycode_string(k)
+
+func bound_key(action: String) -> Key:
+	if not InputMap.has_action(action):
+		return KEY_NONE
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			return ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+	return KEY_NONE
+
+## Binds key to action. If another rebindable action used that key, the two swap keys.
+func rebind(action: String, key: Key) -> void:
+	var old := bound_key(action)
+	for pair in REBINDABLE:
+		var other: String = pair[0]
+		if other != action and bound_key(other) == key:
+			_set_key(other, old)
+	_set_key(action, key)
+	_save_keybinds()
+	keybinds_changed.emit()
+
+func _set_key(action: String, key: Key) -> void:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			InputMap.action_erase_event(action, ev)
+	if key != KEY_NONE:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = key
+		InputMap.action_add_event(action, ev)
+
+func reset_keybinds() -> void:
+	for pair in REBINDABLE:
+		for ev in InputMap.action_get_events(pair[0]):
+			if ev is InputEventKey:
+				InputMap.action_erase_event(pair[0], ev)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(KEYBINDS_PATH))
+	_setup_input()
+	keybinds_changed.emit()
+
+func _save_keybinds() -> void:
+	var cf := ConfigFile.new()
+	for pair in REBINDABLE:
+		cf.set_value("keys", pair[0], int(bound_key(pair[0])))
+	cf.save(KEYBINDS_PATH)
+
+func _load_keybinds() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(KEYBINDS_PATH) != OK:
+		return
+	for pair in REBINDABLE:
+		if cf.has_section_key("keys", pair[0]):
+			_set_key(pair[0], int(cf.get_value("keys", pair[0])) as Key)
+
+## Rewrites "[E]"-style key hints in prompt text to the player's own bindings.
+func localize_keys(t: String) -> String:
+	if t.find("[") < 0:
+		return t
+	# two passes through placeholders so swapped keys never get replaced twice
+	var pairs := [["[E]", "interact"], ["[F]", "secondary"], ["[Q]", "drop"], ["[R]", "pack"], ["[C]", "crouch"], ["[P]", "phone"], ["[H]", "help"]]
+	for i in range(pairs.size()):
+		t = t.replace(pairs[i][0], "[\u0001%d]" % i)
+	for i in range(pairs.size()):
+		t = t.replace("[\u0001%d]" % i, "[" + key_name(pairs[i][1]) + "]")
+	return t
 
 func reset_today() -> void:
 	today = {"revenue": 0.0, "customers": 0, "items_sold": 0, "fish_sold": 0, "fish_died": 0,

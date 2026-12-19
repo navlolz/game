@@ -1,0 +1,108 @@
+shader_type sky;
+// Day/dusk/night sky: atmospheric gradient, sun disc and halo, drifting lit clouds, twinkling stars,
+// a faint Milky Way and a shaded moon with craters and maria.
+uniform vec3 sun_dir = vec3(0.0, 0.7, 0.7);   // direction towards the sun (can be below the horizon)
+uniform vec3 moon_dir = vec3(0.3, 0.45, -0.84);
+uniform float day = 1.0;                       // 0 night .. 1 full day
+uniform float dusk = 0.0;                      // 0 .. 1 sunrise/sunset colours
+uniform float cover = 0.45;                    // cloud cover
+
+float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 6; i++) {
+		v += a * noise(p);
+		p = p * 2.02 + vec2(13.1, 7.7);
+		a *= 0.5;
+	}
+	return v;
+}
+
+void sky() {
+	vec3 dir = normalize(EYEDIR);
+	float y = dir.y;
+	float up = max(y, 0.0);
+	vec3 sd = normalize(sun_dir);
+	float sun_d = dot(dir, sd);
+	// --- atmosphere
+	vec3 top_day = vec3(0.16, 0.36, 0.75);
+	vec3 hor_day = vec3(0.62, 0.76, 0.92);
+	vec3 top_dusk = vec3(0.2, 0.18, 0.4);
+	vec3 hor_dusk = mix(vec3(0.95, 0.45, 0.25), vec3(1.0, 0.7, 0.4), max(sun_d, 0.0));
+	vec3 top_night = vec3(0.004, 0.008, 0.025);
+	vec3 hor_night = vec3(0.025, 0.035, 0.07);
+	float hz = pow(1.0 - up, 4.0);
+	vec3 dcol = mix(mix(top_day, hor_day, hz), mix(top_dusk, hor_dusk, pow(1.0 - up, 2.5)), dusk);
+	vec3 ncol = mix(top_night, hor_night, hz);
+	vec3 col = mix(ncol, dcol, day);
+	// warm glow around the sun near the horizon
+	col += vec3(1.0, 0.55, 0.25) * pow(max(sun_d, 0.0), 6.0) * 0.5 * dusk * day;
+	// --- stars and Milky Way (night only)
+	float night = 1.0 - day;
+	if (night > 0.01 && y > 0.0) {
+		vec3 sc = floor(dir * 420.0);
+		float r = h3(sc);
+		float star = step(0.9965, r) * (0.6 + 0.4 * sin(TIME * (2.0 + r * 6.0) + r * 80.0));
+		star *= smoothstep(0.0, 0.25, y);
+		vec3 star_c = mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.9, 0.75), h3(sc + 3.0));
+		col += star_c * star * 1.6 * night;
+		float band = exp(-pow(dot(dir, normalize(vec3(0.6, 0.3, 0.75))) * 3.2, 2.0));
+		col += vec3(0.12, 0.13, 0.2) * band * fbm(dir.xz * 9.0 + dir.y * 4.0) * night * smoothstep(0.0, 0.3, y);
+	}
+	// --- sun disc and halo
+	float disc = smoothstep(0.99965, 0.99985, sun_d);
+	vec3 sun_c = mix(vec3(1.0, 0.98, 0.92), vec3(1.0, 0.6, 0.3), dusk);
+	col += sun_c * (disc * 18.0 + pow(max(sun_d, 0.0), 900.0) * 1.5 + pow(max(sun_d, 0.0), 60.0) * 0.25) * day * step(-0.02, sd.y);
+	// --- moon: a lit sphere with maria and craters, plus a soft halo
+	vec3 md = normalize(moon_dir);
+	float m = dot(dir, md);
+	float mr = 0.02;                              // angular radius (radians-ish)
+	vec3 mx = normalize(cross(md, vec3(0.0, 1.0, 0.0)));
+	vec3 my = cross(mx, md);
+	vec2 mp = vec2(dot(dir, mx), dot(dir, my)) / mr;
+	float rr = dot(mp, mp);
+	float moon_vis = mix(0.35, 1.0, night);
+	if (m > 0.0 && rr < 1.0) {
+		vec3 n = vec3(mp, sqrt(1.0 - rr));
+		vec3 l = normalize(vec3(-0.75, 0.25, 0.6));   // waxing gibbous
+		float lit = smoothstep(-0.05, 0.15, dot(n, l));
+		float maria = smoothstep(0.45, 0.7, fbm(mp * 2.2 + 4.0));
+		float crater = smoothstep(0.75, 0.9, fbm(mp * 9.0)) * 0.35;
+		vec3 surf = vec3(0.92, 0.9, 0.85) * (1.0 - 0.35 * maria) * (1.0 - crater);
+		vec3 mc = surf * (lit * 2.2 + 0.04);
+		float edge = smoothstep(1.0, 0.96, rr);
+		col = mix(col, mc, edge * moon_vis);
+	}
+	col += vec3(0.6, 0.65, 0.8) * pow(max(m, 0.0), 1500.0) * 0.6 * night;
+	// --- clouds on a dome above
+	if (y > 0.0) {
+		vec2 uv = dir.xz / (y + 0.12) * 0.9 + vec2(TIME * 0.004, TIME * 0.0015);
+		float d = fbm(uv);
+		float dens = smoothstep(1.0 - cover - 0.05, 1.0 - cover + 0.35, d);
+		// self-shadowing: look a little toward the sun; denser there = darker underside
+		vec2 toward = normalize(sd.xz + vec2(0.0001)) * 0.06;
+		float d2 = fbm(uv + toward);
+		float shade = clamp(1.0 - (d2 - d) * 4.0, 0.45, 1.15);
+		float lining = pow(max(sun_d, 0.0), 8.0) * (1.0 - dens) * 1.5;
+		vec3 cday = vec3(1.0, 1.0, 1.0) * shade + vec3(1.0, 0.95, 0.85) * lining;
+		vec3 cdusk = mix(vec3(0.55, 0.35, 0.45), vec3(1.0, 0.6, 0.4), shade - 0.45) * (0.8 + lining);
+		vec3 cnight = vec3(0.05, 0.055, 0.075) * shade;
+		vec3 cc = mix(cnight, mix(cday, cdusk, dusk), day);
+		cc = mix(cc, col, 0.15);                    // a touch of sky colour
+		float a = dens * smoothstep(0.0, 0.18, y) * 0.95;
+		col = mix(col, cc, a);
+	}
+	// --- below the horizon
+	if (y < 0.0) {
+		col = mix(col, mix(vec3(0.02, 0.025, 0.03), vec3(0.28, 0.3, 0.3), day), smoothstep(0.0, -0.05, y));
+	}
+	COLOR = col;
+}

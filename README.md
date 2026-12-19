@@ -35,6 +35,9 @@ external art assets.
   supplies, live fish and furniture; **Prices**; **Upgrades** (licenses, upgrades, expansions); **Staff**;
   **Bills**; **Decorate**; **FinFeed**; **Achievements**; **Store**. Orders arrive on a **delivery truck**
   at the back door about 11 game minutes later (4 with Express Delivery).
+- **Looks:** tank lights shine down through the water with rippling caustics on the gravel and soft
+  light shafts; the street has neighbouring shops, parked cars, a crosswalk, curved street lights that come
+  on at dusk, real grass, a brick store front with striped awnings, a lit sign and automatic glass doors.
 - **Dev console:** press **`** (backtick, left of the 1 key) and type **help**. Commands: `money 5000`,
   `rep 90`, `unlock`, `deliver`, `time 17:30`, `night`, `speed 4`, `spawn neon tetra 6`, `fish tetra` (lists
   fish ids), `dirty 80`, `algae 50`, `clean`, `hungry`, `feed`, `sick`, `heal`, `info`, `customer 3`, `clear`.
@@ -117,6 +120,7 @@ external art assets.
 - **Sharks** (Shark Permit, level 6): the giant **300 gallon Shark Tank** holds coral catsharks, bamboo and
   epaulette sharks that cruise the bottom, and blacktip reef sharks. Sharks only live in the Shark Tank and
   want **Shark Food** (frozen squid and shrimp chunks); flakes barely count for them.
+- **Controls / Keybinds** (main menu or pause menu): click an action, press a new key. A key already in use swaps over; "Reset to defaults" restores everything. On-screen hints follow your keys.
 - **Graphics settings** (pause menu or main menu): Low / Medium / High presets, or set shadows, glow,
   anti-aliasing, render resolution, bubble & water effects, how many ceiling lights, a frame rate limit and
   V-Sync one by one. Lower settings help weaker computers. Settings are remembered.

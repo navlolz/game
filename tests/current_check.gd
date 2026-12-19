@@ -11,6 +11,8 @@ func _ready() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	main.hud._start(false)
+	while not main.world_ready:
+		await get_tree().process_frame
 	tank = main.tanks[0]
 	_use_filter(1)
 
@@ -20,6 +22,8 @@ func _use_filter(t: int) -> void:
 	counts = {"current": 0, "samples": 0, "max_flow": 0.0}
 
 func _process(_d: float) -> void:
+	if not main or not main.world_ready or main.tanks.is_empty() or tank == null:
+		return
 	f += 1
 	for fish in tank.fish_nodes:
 		if not is_instance_valid(fish):

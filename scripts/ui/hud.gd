@@ -201,7 +201,13 @@ func _build_hud() -> void:
 	notif_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	notif_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game_ui.add_child(notif_box)
-	var hint := _lbl("H: Help   E: Interact   F: Secondary   Q: Drop   R: Pack up   C: Crouch   P: FinFeed   Esc: Menu", 14, Color(0.8, 0.85, 0.9))
+	var hint := _lbl("", 14, Color(0.8, 0.85, 0.9))
+	var set_hint := func():
+		hint.text = "%s: Help   %s: Interact   %s: Secondary   %s: Drop   %s: Pack up   %s: Crouch   %s: FinFeed   Esc: Menu" % [
+			Game.key_name("help"), Game.key_name("interact"), Game.key_name("secondary"), Game.key_name("drop"),
+			Game.key_name("pack"), Game.key_name("crouch"), Game.key_name("phone")]
+	set_hint.call()
+	Game.keybinds_changed.connect(set_hint)
 	hint.anchor_top = 1.0
 	hint.anchor_bottom = 1.0
 	hint.offset_top = -28
@@ -301,6 +307,9 @@ func show_main_menu() -> void:
 	var gb := _btn("Graphics Settings", _open_graphics)
 	gb.custom_minimum_size.y = 40
 	v.add_child(gb)
+	var kb := _btn("Controls / Keybinds", _open_keybinds)
+	kb.custom_minimum_size.y = 40
+	v.add_child(kb)
 	if not OS.has_feature("web"):
 		var qb := _btn("Quit", func(): get_tree().quit())
 		qb.custom_minimum_size.y = 50
@@ -394,7 +403,7 @@ func _process(delta: float) -> void:
 	sub_label.text = "Level %d (%d / %d XP)   Reputation %d%%   Customers %d   Bills due: %d%s" % [
 		Game.level(), int(Game.xp), int(Game.next_level_xp()), int(Game.reputation), main.customers.size(), unpaid, warn]
 	if main.player and current_panel == null:
-		prompt_label.text = main.player.prompt_text()
+		prompt_label.text = Game.localize_keys(main.player.prompt_text())
 	else:
 		prompt_label.text = ""
 	crosshair.visible = current_panel == null
@@ -461,7 +470,7 @@ func _open_pause() -> void:
 	var ml := _lbl("Mouse sensitivity")
 	ml.custom_minimum_size.x = 150
 	v.add_child(_hbox([ml, ms, ms_val]))
-	v.add_child(_btn("Graphics Settings...", _open_graphics))
+	v.add_child(_hbox([_btn("Graphics Settings...", _open_graphics), _btn("Controls / Keybinds...", _open_keybinds)]))
 	v.add_child(_btn("Save Game", func(): main.save_now()))
 	v.add_child(_hbox([_btn("Download Save File", export_save_file), _btn("Load Save File...", import_save_file)]))
 	v.add_child(_btn("Help", func():
@@ -482,6 +491,63 @@ func save_and_quit_to_menu() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file(main.scene_file_path if main.scene_file_path != "" else "res://scenes/main.tscn")
+
+## Controls screen: click an action's key, then press the new key. Esc cancels.
+var rebinding := ""
+var rebind_btn: Button
+func _open_keybinds() -> void:
+	var r := _make_panel("Controls / Keybinds", Vector2(560, 700))
+	var v: VBoxContainer = r[1]
+	v.add_child(_lbl("Click a key, then press the new key (Esc cancels). A key already in use swaps over.", 14, Color(0.75, 0.85, 0.95)))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(520, 470)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(list)
+	for pair in Game.REBINDABLE:
+		var act: String = pair[0]
+		var l := _lbl(pair[1])
+		l.custom_minimum_size.x = 260
+		var b := _btn(Game.key_name(act), func(): pass)
+		b.custom_minimum_size.x = 160
+		b.pressed.connect(func():
+			if rebind_btn and is_instance_valid(rebind_btn):
+				rebind_btn.text = Game.key_name(rebinding)
+			rebinding = act
+			rebind_btn = b
+			b.text = "Press a key...")
+		b.set_meta("action", act)
+		list.add_child(_hbox([l, b]))
+	var fixed := _lbl("Fixed: Esc = menu, mouse = look / click to interact, ` = dev console", 13, Color(0.65, 0.7, 0.75))
+	v.add_child(fixed)
+	var refresh := func():
+		for row in list.get_children():
+			var bt: Button = row.get_child(1)
+			bt.text = Game.key_name(bt.get_meta("action"))
+	v.add_child(_btn("Reset to defaults", func():
+		Game.reset_keybinds()
+		rebinding = ""
+		refresh.call()))
+	Game.keybinds_changed.connect(refresh)
+	r[0].tree_exiting.connect(func():
+		rebinding = ""
+		if Game.keybinds_changed.is_connected(refresh):
+			Game.keybinds_changed.disconnect(refresh))
+	_open(r[0])
+
+func _capture_rebind(event: InputEvent) -> bool:
+	if rebinding == "" or not (event is InputEventKey) or not event.pressed or event.echo:
+		return false
+	var k: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+	if k != KEY_ESCAPE and k != KEY_QUOTELEFT:
+		Game.rebind(rebinding, k)
+	if rebind_btn and is_instance_valid(rebind_btn):
+		rebind_btn.text = Game.key_name(rebinding)
+	rebinding = ""
+	get_viewport().set_input_as_handled()
+	return true
 
 ## Graphics options: a quality preset plus each setting on its own, for weaker computers.
 func _open_graphics() -> void:
@@ -1227,6 +1293,8 @@ func _end_photo_mode() -> void:
 	game_ui.visible = true
 
 func _input(event: InputEvent) -> void:
+	if _capture_rebind(event):
+		return
 	if not photo_mode:
 		return
 	if event.is_action_pressed("pause"):

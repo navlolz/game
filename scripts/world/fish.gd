@@ -76,7 +76,7 @@ func _build() -> void:
 			_build_snail()
 			return
 	var dims := {
-		"slim": Vector2(0.32, 0.17), "round": Vector2(0.48, 0.21), "guppy": Vector2(0.34, 0.17),
+		"slim": Vector2(0.32, 0.17), "round": Vector2(0.48, 0.21), "guppy": Vector2(0.27, 0.15),
 		"sword": Vector2(0.3, 0.17), "betta": Vector2(0.34, 0.19), "cory": Vector2(0.4, 0.27),
 		"pleco": Vector2(0.24, 0.34), "angel": Vector2(0.72, 0.12), "disc": Vector2(0.95, 0.15),
 		"gourami": Vector2(0.52, 0.17), "loach": Vector2(0.27, 0.19), "eel": Vector2(0.15, 0.12),
@@ -134,7 +134,7 @@ func _build() -> void:
 	if sp.shape in ["guppy", "betta", "fancy"]:
 		_fancy_tail(ts, ped, style)
 	else:
-		_fin(tail_pivot, _tail_outline(style, ts, ped), tail_col)
+		_membrane_tail(ts, ped, style, tail_col)
 	if sp.shape == "sword":
 		_fin(tail_pivot, [Vector3(0, -ts * 0.45, ts * 0.5), Vector3(0, -ts * 0.85, ts * 1.0),
 			Vector3(0, -ts * 0.8, ts * 2.3), Vector3(0, -ts * 0.6, ts * 1.2)], Color(0.1, 0.1, 0.1))
@@ -188,7 +188,7 @@ func _build() -> void:
 const PROFILES := {
 	"slim": {"m": 0.36, "ped": 0.26, "arch": 0.06, "nose": 0.75, "flat": 0.0},
 	"round": {"m": 0.4, "ped": 0.24, "arch": 0.04, "nose": 0.6, "flat": 0.0},
-	"guppy": {"m": 0.3, "ped": 0.19, "arch": -0.12, "nose": 0.55, "flat": 0.0},
+	"guppy": {"m": 0.34, "ped": 0.22, "arch": -0.08, "nose": 0.5, "flat": 0.0},
 	"sword": {"m": 0.35, "ped": 0.32, "arch": 0.06, "nose": 0.75, "flat": 0.0},
 	"betta": {"m": 0.36, "ped": 0.42, "arch": 0.08, "nose": 0.6, "flat": 0.0},
 	"cory": {"m": 0.3, "ped": 0.3, "arch": 0.16, "nose": 0.5, "flat": 0.6},
@@ -316,22 +316,32 @@ const FIN_SHADER := preload("res://shaders/fin.gdshader")
 func _fancy_tail(ts: float, ped: float, style: String) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var nu := 16
-	var nv := 7
-	var spread := 0.95 if sp.shape == "guppy" else 0.8
+	var nu := 22
+	var nv := 10
+	var guppy: bool = sp.shape == "guppy"
 	var grid := []
 	for j in range(nv + 1):
 		var v := float(j) / nv
 		var row := []
 		for i in range(nu + 1):
 			var u := float(i) / nu * 2.0 - 1.0
-			var half := lerpf(ped * 0.9, ts * spread, pow(v, 0.75))
-			var y := u * half
-			var z := ts * v * (1.0 - 0.18 * u * u)
+			var y: float
+			var z: float
+			var x := 0.0
 			if style == "flow":
+				var half := lerpf(ped * 0.9, ts * 0.8, pow(v, 0.75))
+				y = u * half - ts * 0.12 * v * v
 				z = ts * v * (1.0 - 0.1 * u * u) + ts * 0.15 * v * v * absf(u)   # betta: long trailing lobes
-				y -= ts * 0.12 * v * v
-			row.append(Vector3(0, y, z))
+			else:
+				# fancy guppy delta: flares quickly from a narrow stalk into a broad, rounded fan,
+				# a scalloped trailing edge, a gentle droop and a slight cup so it isn't a flat card
+				var length := ts * (1.25 if guppy else 1.0)
+				var half := lerpf(ped * 0.85, ts * (0.78 if guppy else 0.7), sin(pow(v, 0.8) * PI * 0.5))
+				y = u * half - ts * 0.1 * v * v
+				z = length * v * (1.0 + 0.06 * (1.0 - u * u))                     # rounded, convex edge
+				z += ts * 0.035 * sin(u * 13.0 + float(j)) * pow(v, 6.0)          # scalloped margin
+				x = ts * 0.07 * u * u * v                                          # cupped
+			row.append(Vector3(x, y, z))
 		grid.append(row)
 	for j in range(nv):
 		for i in range(nu):
@@ -343,10 +353,61 @@ func _fancy_tail(ts: float, ped: float, style: String) -> void:
 	m.shader = FIN_SHADER
 	var main_c: Color = sp.c3 if sp.shape == "guppy" else (sp.c2.lerp(sp.c1, 0.3) if sp.shape == "betta" else sp.c1)
 	var accent: Color = sp.c2 if sp.shape == "guppy" else (sp.c1 if sp.shape == "betta" else sp.c2)
+	m.set_shader_parameter("c0", sp.c1.lerp(Color(0.9, 0.9, 0.9), 0.4))
 	m.set_shader_parameter("c1", main_c)
 	m.set_shader_parameter("c2", accent.lightened(0.15))
-	m.set_shader_parameter("ripple", ts * 0.12)
+	m.set_shader_parameter("ripple", ts * 0.2)
 	m.set_shader_parameter("spots", 1.0 if sp.shape == "guppy" else 0.3)
+	m.set_shader_parameter("seed", randf() * 10.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tail_pivot.add_child(mi)
+
+## Ordinary tails (forked, rounded, fan) as a real fin membrane: fin rays, a see-through edge, a
+## colour that deepens outward and a ripple, using the same fin shader as the fancy tails.
+func _membrane_tail(ts: float, ped: float, style: String, col: Color) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nu := 18
+	var nv := 7
+	var grid := []
+	for j in range(nv + 1):
+		var v := float(j) / nv
+		var row := []
+		for i in range(nu + 1):
+			var u := float(i) / nu * 2.0 - 1.0
+			var au := absf(u)
+			var ye: float
+			var ze: float
+			match style:
+				"round":
+					ye = u * ts * 0.72
+					ze = ts * (1.0 - 0.28 * u * u)
+				"fan":
+					ye = u * ts * 0.9
+					ze = ts * (1.12 - 0.14 * u * u)
+				_:   # forked: two pointed lobes with a notch in the middle
+					ye = u * ts * 0.85 * (1.0 + 0.1 * au)
+					ze = ts * (0.55 + 0.62 * pow(au, 1.25))
+			var y := lerpf(u * ped * 0.9, ye, pow(v, 0.85))
+			row.append(Vector3(ts * 0.03 * u * u * v, y, ze * v))
+		grid.append(row)
+	for j in range(nv):
+		for i in range(nu):
+			for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+				st.set_uv(Vector2(float(q[0]) / nu, float(q[1]) / nv))
+				st.add_vertex(grid[q[1]][q[0]])
+	st.generate_normals()
+	var m := ShaderMaterial.new()
+	m.shader = FIN_SHADER
+	var c := Color(col.r, col.g, col.b, 1.0)
+	m.set_shader_parameter("c0", c.lerp(Color(0.85, 0.85, 0.85), 0.35))
+	m.set_shader_parameter("c1", c)
+	m.set_shader_parameter("c2", c.lightened(0.3))
+	m.set_shader_parameter("ripple", ts * 0.09)
+	m.set_shader_parameter("spots", 0.15)
 	m.set_shader_parameter("seed", randf() * 10.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()

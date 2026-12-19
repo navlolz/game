@@ -119,6 +119,8 @@ static func shopping_bag() -> Node3D:
 	return root
 
 # ------------------------------------------------------------------ money
+const NOTE_SHADER := preload("res://shaders/banknote.gdshader")
+const COIN_SHADER := preload("res://shaders/coin.gdshader")
 const BILL_COLORS := {100.0: Color(0.62, 0.72, 0.6), 50.0: Color(0.72, 0.68, 0.6), 20.0: Color(0.55, 0.72, 0.55),
 	10.0: Color(0.75, 0.66, 0.5), 5.0: Color(0.6, 0.6, 0.75), 1.0: Color(0.68, 0.78, 0.62)}
 
@@ -147,16 +149,40 @@ static func flat_label(parent: Node, text: String, font: int, pos: Vector3, col 
 static func money_piece(v: float) -> Node3D:
 	var root := Node3D.new()
 	if is_coin(v):
-		var r := {0.25: 0.021, 0.1: 0.016, 0.05: 0.019, 0.01: 0.017}
-		var rad: float = r.get(snappedf(v, 0.01), 0.018)
-		var col := Color(0.85, 0.55, 0.35) if v < 0.02 else Color(0.8, 0.82, 0.85)
-		Mk.cyl(root, rad, rad, 0.004, Mk.mat(col, 0.3, 0.9), Vector3(0, 0.002, 0), 16)
-		flat_label(root, denom_text(v), 20, Vector3(0, 0.0045, 0), Color(0.25, 0.25, 0.25))
+		var r := {0.25: 0.0121, 0.1: 0.0089, 0.05: 0.0106, 0.01: 0.0095}
+		var rad: float = r.get(snappedf(v, 0.01), 0.011) * 1.6   # a touch oversized so they read in game
+		var copper := v < 0.02
+		var cm := ShaderMaterial.new()
+		cm.shader = COIN_SHADER
+		cm.set_shader_parameter("metal_color", Color(0.78, 0.45, 0.28) if copper else Color(0.82, 0.83, 0.85))
+		cm.set_shader_parameter("radius", rad)
+		cm.set_shader_parameter("reeded", not copper and snappedf(v, 0.01) != 0.05)
+		Mk.cyl(root, rad, rad, 0.0035 if v > 0.06 else 0.003, cm, Vector3(0, 0.0018, 0), 32)
+		var t := flat_label(root, denom_text(v), 14, Vector3(rad * 0.45, 0.0037, 0), Color(0.3, 0.3, 0.3, 0.7) if not copper else Color(0.35, 0.18, 0.1, 0.7))
+		t.pixel_size = 0.0004
 	else:
 		var col: Color = BILL_COLORS.get(v, Color(0.6, 0.72, 0.58))
-		Mk.box(root, Vector3(0.065, 0.002, 0.135), col, Vector3(0, 0.001, 0))
-		Mk.box(root, Vector3(0.045, 0.0022, 0.05), col.lightened(0.3), Vector3(0, 0.001, 0))
-		flat_label(root, denom_text(v), 40, Vector3(0, 0.0025, 0), Color(0.1, 0.25, 0.12))
+		Mk.box(root, Vector3(0.066, 0.0012, 0.156), Mk.mat(col.lerp(Color(0.85, 0.87, 0.8), 0.5), 0.9), Vector3(0, 0.0006, 0))
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.156, 0.066)
+		q.mesh = qm
+		var nm := ShaderMaterial.new()
+		nm.shader = NOTE_SHADER
+		nm.set_shader_parameter("tint", col)
+		nm.set_shader_parameter("seed", float(int(v * 7.0) % 13))
+		q.material_override = nm
+		q.rotation = Vector3(-PI * 0.5, PI * 0.5, 0)
+		q.position = Vector3(0, 0.00125, 0)
+		root.add_child(q)
+		var dk := Color(0.08, 0.2, 0.12)
+		var big := flat_label(root, denom_text(v).trim_prefix("$"), 46, Vector3(-0.012, 0.0014, -0.046), dk)
+		big.pixel_size = 0.0005
+		for c in [Vector3(0.022, 0.0014, -0.064), Vector3(-0.022, 0.0014, 0.064)]:
+			var sm := flat_label(root, denom_text(v).trim_prefix("$"), 22, c, dk)
+			sm.pixel_size = 0.0004
+		var tx := flat_label(root, "CORAL COVE RESERVE NOTE", 14, Vector3(0.024, 0.0014, 0.0), dk)
+		tx.pixel_size = 0.00028
 	return root
 
 ## Split an amount into bills/coins (largest first).

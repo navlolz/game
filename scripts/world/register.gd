@@ -58,16 +58,7 @@ var hover_area: Area3D
 
 func setup(p_main) -> void:
 	main = p_main
-	Mk.box(self, Vector3(0.8, 0.95, 2.4), Color(0.18, 0.32, 0.45), Vector3(0, 0.475, 0))
-	Mk.box(self, Vector3(0.86, 0.05, 2.46), Color(0.85, 0.85, 0.82), Vector3(0, 0.97, 0))
-	# conveyor belt + scanner + bagging area
-	Mk.box(self, Vector3(0.36, 0.01, 1.0), Color(0.1, 0.1, 0.1), Vector3(BELT_X, 1.0, 0.65))
-	for k in range(8):
-		Mk.box(self, Vector3(0.36, 0.012, 0.01), Color(0.2, 0.2, 0.2), Vector3(BELT_X, 1.0, 0.2 + k * 0.125))
-	Mk.box(self, Vector3(0.3, 0.012, 0.16), Color(0.15, 0.15, 0.17), SCAN_POS)
-	Mk.box(self, Vector3(0.22, 0.014, 0.1), Mk.mat(Color(0.9, 0.15, 0.1), 0.3, 0.0, 1.2), SCAN_POS + Vector3(0, 0.002, 0))
-	Mk.box(self, Vector3(0.3, 0.16, 0.03), Color(0.15, 0.15, 0.17), SCAN_POS + Vector3(0, 0.08, -0.08))
-	Mk.box(self, Vector3(0.36, 0.008, 0.36), Color(0.75, 0.75, 0.72), BAG_POS)
+	_build_counter()
 	# register body + cashier monitor
 	Mk.box(self, Vector3(0.3, 0.14, 0.34), Color(0.2, 0.2, 0.22), Vector3(-0.2, 1.07, -0.82))
 	var mon := Mk.box(self, Vector3(0.04, 0.24, 0.36), Color(0.1, 0.1, 0.1), Vector3(-0.16, 1.32, -0.82))
@@ -113,6 +104,77 @@ func setup(p_main) -> void:
 	add_child(beep_player)
 	_update_displays()
 
+## A realistic checkout counter: laminate cabinet with a stainless kick plate and corner trim, an
+## overhanging stone-look countertop with a rounded edge, a recessed conveyor with rollers and a
+## divider bar, a flatbed scanner with a glass window and laser lines, a bag carousel and an
+## impulse-buy rack on the customer side.
+func _build_counter() -> void:
+	var lam := Mk.mat(Color(0.2, 0.34, 0.46), 0.55)
+	var steel := Mk.mat(Color(0.72, 0.73, 0.75), 0.3, 0.9)
+	var dark := Mk.mat(Color(0.1, 0.1, 0.11), 0.6)
+	Mk.box(self, Vector3(0.76, 0.84, 2.36), lam, Vector3(0, 0.52, 0))                    # cabinet
+	Mk.box(self, Vector3(0.7, 0.1, 2.3), dark, Vector3(0, 0.05, 0))                      # recessed toe kick
+	Mk.box(self, Vector3(0.005, 0.1, 2.32), steel, Vector3(0.356, 0.05, 0))               # kick plate
+	for z in [-1.18, 1.18]:                                                               # corner trims
+		for x in [-0.38, 0.38]:
+			Mk.box(self, Vector3(0.03, 0.84, 0.03), steel, Vector3(x, 0.52, z))
+	# customer-side panel: two inset panels with a pinstripe
+	for z in [-0.6, 0.6]:
+		Mk.box(self, Vector3(0.008, 0.56, 1.0), Mk.mat(Color(0.17, 0.3, 0.41), 0.5), Vector3(0.384, 0.52, z))
+	Mk.box(self, Vector3(0.006, 0.02, 2.3), Mk.mat(Color(0.85, 0.7, 0.3), 0.4, 0.6), Vector3(0.385, 0.86, 0))
+	# countertop: stone-look slab with a rounded front edge and a slight overhang
+	var stone := Mk.mat(Color(0.8, 0.8, 0.78), 0.22, 0.05)
+	Mk.box(self, Vector3(0.86, 0.04, 2.46), stone, Vector3(0, 0.955, 0))
+	for x in [-0.43, 0.43]:
+		var e := Mk.cyl(self, 0.02, 0.02, 2.46, Color(0.8, 0.8, 0.78), Vector3(x, 0.955, 0), 12)
+		e.rotation.x = PI * 0.5
+	# conveyor: stainless frame, rubber belt, end rollers, side guards
+	Mk.box(self, Vector3(0.4, 0.03, 1.04), steel, Vector3(BELT_X, 0.98, 0.65))
+	var bm := ShaderMaterial.new()
+	bm.shader = preload("res://shaders/belt.gdshader")
+	var belt := Mk.box(self, Vector3(0.34, 0.012, 1.0), Color.WHITE, Vector3(BELT_X, 0.997, 0.65))
+	belt.material_override = bm
+	for z in [0.15, 1.15]:
+		var r := Mk.cyl(self, 0.012, 0.012, 0.34, Color(0.3, 0.3, 0.32), Vector3(BELT_X, 0.997, z), 10)
+		r.rotation.z = PI * 0.5
+	for x in [BELT_X - 0.19, BELT_X + 0.19]:
+		Mk.box(self, Vector3(0.015, 0.04, 1.04), steel, Vector3(x, 1.01, 0.65))
+	var bar := Mk.box(self, Vector3(0.035, 0.035, 0.3), Mk.mat(Color(0.9, 0.55, 0.1), 0.4), Vector3(BELT_X + 0.12, 1.022, 1.1))
+	bar.rotation.y = PI * 0.5
+	ItemVis.flat_label(self, "NEXT CUSTOMER", 14, Vector3(BELT_X + 0.12, 1.041, 1.1), Color(0.1, 0.1, 0.1)).rotation.y = PI * 0.5
+	# flatbed scanner: glass window with crossing red lines, and a scanner tower behind it
+	Mk.box(self, Vector3(0.32, 0.014, 0.18), steel, SCAN_POS)
+	Mk.box(self, Vector3(0.22, 0.016, 0.11), Mk.clear_mat(Color(0.25, 0.1, 0.1, 0.7)), SCAN_POS + Vector3(0, 0.001, 0))
+	for a in [-0.5, 0.0, 0.5]:
+		var ln := Mk.box(self, Vector3(0.2, 0.0025, 0.004), Mk.mat(Color(1.0, 0.1, 0.05), 0.3, 0.0, 3.0), SCAN_POS + Vector3(0, 0.0095, 0))
+		ln.rotation.y = a
+	Mk.box(self, Vector3(0.3, 0.17, 0.04), dark, SCAN_POS + Vector3(0, 0.09, -0.09))
+	Mk.box(self, Vector3(0.2, 0.08, 0.004), Mk.clear_mat(Color(0.3, 0.08, 0.08, 0.75)), SCAN_POS + Vector3(0, 0.1, -0.068))
+	# bagging carousel: steel posts with plastic bags hanging open
+	Mk.box(self, Vector3(0.38, 0.01, 0.38), steel, BAG_POS)
+	for z in [-0.14, 0.14]:
+		Mk.cyl(self, 0.008, 0.008, 0.32, Color(0.7, 0.7, 0.72), BAG_POS + Vector3(-0.12, 0.16, z), 6)
+	Mk.box(self, Vector3(0.01, 0.01, 0.32), steel, BAG_POS + Vector3(-0.12, 0.32, 0))
+	var bag := Mk.clear_mat(Color(0.95, 0.95, 0.97, 0.55))
+	for k in range(3):
+		Mk.box(self, Vector3(0.003, 0.26, 0.24 - k * 0.02), bag, BAG_POS + Vector3(-0.115 + k * 0.012, 0.18, 0))
+	# impulse rack on the customer side: little tubs of fish food and water conditioner
+	var rack := Node3D.new()
+	rack.position = Vector3(0.43, 0.3, -0.75)
+	add_child(rack)
+	Mk.box(rack, Vector3(0.12, 0.5, 0.45), Mk.mat(Color(0.12, 0.12, 0.13), 0.6), Vector3(0.06, 0.25, 0))
+	var cols := [Color(0.9, 0.3, 0.2), Color(0.2, 0.6, 0.9), Color(0.95, 0.8, 0.2), Color(0.3, 0.75, 0.4)]
+	for row in range(3):
+		Mk.box(rack, Vector3(0.12, 0.008, 0.44), steel, Vector3(0.07, 0.06 + row * 0.16, 0))
+		for k in range(5):
+			var c: Color = cols[(row + k) % cols.size()]
+			var tub := Mk.cyl(rack, 0.028, 0.028, 0.07, c, Vector3(0.08, 0.1 + row * 0.16, -0.17 + k * 0.085), 10)
+			Mk.cyl(tub, 0.03, 0.03, 0.012, Color(0.95, 0.95, 0.95), Vector3(0, 0.04, 0), 10)
+	# a pendant light over the till
+	Mk.cyl(self, 0.004, 0.004, 0.9, Color(0.2, 0.2, 0.2), Vector3(-0.35, 2.95, -0.75), 4)
+	Mk.cyl(self, 0.03, 0.16, 0.14, Mk.mat(Color(0.12, 0.25, 0.35), 0.4, 0.3), Vector3(-0.35, 2.45, -0.75), 16)
+	Mk.sphere(self, 0.05, Mk.mat(Color(1, 0.95, 0.85), 0.5, 0.0, 3.0), Vector3(-0.35, 2.39, -0.75), Vector3.ONE, 10)
+
 func _build_drawer() -> void:
 	drawer = Node3D.new()
 	drawer.position = Vector3(DRAWER_CLOSED_X, DRAWER_Y, DRAWER_Z)
@@ -134,7 +196,8 @@ func _build_drawer() -> void:
 		for k in range(3):
 			var piece := ItemVis.money_piece(v)
 			if row == 0:
-				piece.position = Vector3(cx + k * 0.006, -0.034 + k * 0.003, cz)
+				piece.position = Vector3(cx + k * 0.006, -0.034 + k * 0.0015, cz)
+				piece.rotation.y = PI * 0.5 + (k - 1) * 0.03   # long side front-to-back, like a real till
 			else:
 				piece.position = Vector3(cx - 0.03 + k * 0.03, -0.034, cz + (k % 2) * 0.02 - 0.01)
 			drawer.add_child(piece)

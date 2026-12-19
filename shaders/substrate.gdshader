@@ -6,6 +6,9 @@ uniform float grain = 0.008;      // stone size in metres
 uniform float sandy = 0.0;        // 1 = fine sand: tiny grains, no gaps
 uniform float dirt = 0.0;
 uniform float mixed = 0.5;        // how much stone colours vary
+uniform float caustic = 0.0;      // strength of the light ripples (0 when the tank light is off)
+uniform vec4 caustic_color : source_color = vec4(1.0);
+#include "res://shaders/caustics.gdshaderinc"
 
 varying vec3 wp;
 varying vec3 wn;
@@ -56,4 +59,9 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = mix(0.55 + 0.4 * (1.0 - stone), 0.9, sandy);
 	SPECULAR = 0.35;
+	// light rippling across the bottom from the tank light above the moving surface
+	if (caustic > 0.0) {
+		float c = caustics(wp.xz * 9.0, TIME * 0.9);
+		EMISSION = col * caustic_color.rgb * c * caustic * (1.0 - dirt * 0.7);
+	}
 }

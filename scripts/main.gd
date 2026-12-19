@@ -20,7 +20,7 @@ const DOCK_X := 4.5
 var hud
 var player
 var env: Environment
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
 var sun: DirectionalLight3D
 var nav_region: NavigationRegion3D
 var nav_template: NavigationMesh
@@ -46,9 +46,15 @@ var exit_point := Vector3(-14, 0, 10)
 var storage_point := Vector3(-3.5, 0, -9.6)
 var storage_rack_pos := Vector3(-3.5, 0, -10.5)
 var storage_vis: Node3D
+var _store_box_mat: ShaderMaterial
 var sign_label: Label3D
 var store_sign: Label3D
+var sign_sides := []
+var neon_mat: StandardMaterial3D
+var neon_glow_mat: ShaderMaterial
+var sign_lamps := []
 var door_panels := []
+var door_sensor_led: MeshInstance3D
 var last_feed_check := -1
 var world_ready := false
 var _bake_pending := false
@@ -81,7 +87,8 @@ func _build_environment() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = preload("res://shaders/sky.gdshader")   # gradient, sun, clouds, stars and moon
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -93,6 +100,7 @@ func _build_environment() -> void:
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
+	sun.light_angular_distance = 0.55   # size of the sun disc in the sky
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.08
 	sun.shadow_normal_bias = 2.5
@@ -171,32 +179,463 @@ func _build_world() -> void:
 	_last_exp = Game.expansion
 	world_ready = true
 
+const OUTDOOR_SHADER := preload("res://shaders/outdoor.gdshader")
+const GRASS_BLADE_SHADER := preload("res://shaders/grass_blades.gdshader")
+var street_lights := []     # [SpotLight3D, lens MeshInstance3D]
+
+func _omat(mode: int, tint := Color.WHITE, slab := 1.5) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = OUTDOOR_SHADER
+	m.set_shader_parameter("mode", mode)
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("slab", slab)
+	return m
+
+## Street, sidewalk, grass, neighbouring shops, parked cars, trees and street lights.
+## Front of the store is at z = 6.1; sidewalk z 7..11; curb; road z 11..20; far sidewalk; grass.
 func _build_outdoors() -> void:
 	var g := Node3D.new()
 	add_child(g)
-	Mk.box(g, Vector3(200, 0.2, 200), Color(0.35, 0.5, 0.28), Vector3(0, -0.11, 0))
+	var grass := _omat(2)
+	var asphalt := _omat(0)
+	var concrete := _omat(1, Color.WHITE, 1.5)
+	var curb_m := _omat(4, Color(1.05, 1.05, 1.02))
+	# ground: grass everywhere except the road, which sits a little lower between two curbs
+	Mk.box(g, Vector3(220, 0.2, 113), grass, Vector3(0, -0.1, 7.0 - 56.5))
+	Mk.box(g, Vector3(220, 0.2, 100), grass, Vector3(0, -0.1, 22.0 + 50.0))
 	var ground := Mk.collider(g, Vector3(200, 0.2, 200), Vector3(0, -0.1, 0))
 	ground.name = "Ground"
-	Mk.box(g, Vector3(200, 0.02, 4), Color(0.7, 0.7, 0.68), Vector3(0, 0.0, 9.0))       # sidewalk
-	Mk.box(g, Vector3(200, 0.02, 9), Color(0.18, 0.18, 0.2), Vector3(0, -0.005, 15.5))  # front road
-	for i in range(-20, 21):
-		Mk.box(g, Vector3(2.0, 0.025, 0.15), Color(0.95, 0.85, 0.2), Vector3(i * 5.0, 0.0, 15.5))
-	Mk.box(g, Vector3(200, 0.02, 6), Color(0.22, 0.22, 0.24), Vector3(0, -0.005, TRUCK_Z))  # back alley
-	# trees & lamps
+	Mk.box(g, Vector3(220, 0.04, 4.0), concrete, Vector3(0, 0.0, 9.0))                 # sidewalk (store side)
+	Mk.box(g, Vector3(220, 0.04, 2.0), concrete, Vector3(0, 0.0, 21.0))                # far sidewalk
+	Mk.box(g, Vector3(220, 0.2, 9.0), asphalt, Vector3(0, -0.22, 15.5))                 # road, top at -0.12
+	for cz in [11.0, 20.0]:                                                            # curbs
+		Mk.box(g, Vector3(220, 0.16, 0.16), curb_m, Vector3(0, -0.06, cz + (0.08 if cz > 15 else -0.08)))
+	# road markings: double yellow centre line, white edge lines, parking bays, a crosswalk
+	var yellow := Mk.mat(Color(0.85, 0.7, 0.15), 0.7)
+	var white := Mk.mat(Color(0.85, 0.85, 0.82), 0.7)
+	for zz in [15.42, 15.58]:
+		Mk.box(g, Vector3(220, 0.004, 0.1), yellow, Vector3(0, -0.118, zz))
+	for zz in [13.4, 17.6]:
+		Mk.box(g, Vector3(220, 0.004, 0.1), white, Vector3(0, -0.118, zz))
+	for i in range(-30, 31):
+		Mk.box(g, Vector3(0.1, 0.004, 2.2), white, Vector3(i * 6.0 + 3.0, -0.118, 12.25))
+		Mk.box(g, Vector3(0.1, 0.004, 2.2), white, Vector3(i * 6.0 + 3.0, -0.118, 18.75))
+	for k in range(8):
+		Mk.box(g, Vector3(0.45, 0.004, 9.0), white, Vector3(-11.0 + k * 0.9, -0.117, 15.5))
+	Mk.box(g, Vector3(220, 0.04, 6), asphalt, Vector3(0, 0.0, TRUCK_Z))               # back alley
+	_build_neighbours(g)
+	_build_cars(g)
+	_build_trees(g)
+	_build_street_lights(g)
+	_build_grass_blades(g)
+
+const LEAF_SHADER := preload("res://shaders/leaves.gdshader")
+var _leaf_meshes := []
+
+## A clump of leaf cards scattered through an ellipsoid, facing every way. Vertex colour carries
+## wind amount (r), a random seed (g) and how far out from the centre it is (b, for self-shading).
+func _leaf_clump(seed: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(110):
+		var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.7, 1), rng.randf_range(-1, 1))
+		if d.length() > 1.0:
+			d = d.normalized() * rng.randf_range(0.6, 1.0)
+		var c := d * Vector3(1.0, 0.75, 1.0)
+		var b := Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU))
+		var sz := rng.randf_range(0.28, 0.42)
+		var u := b.x * sz
+		var v := b.y * sz
+		var col := Color(1.0, rng.randf(), clampf(d.length() * 0.8 + 0.2 + d.y * 0.2, 0.0, 1.0))
+		var q := [[c - u - v, Vector2(0, 1)], [c + u - v, Vector2(1, 1)], [c + u + v, Vector2(1, 0)], [c - u + v, Vector2(0, 0)]]
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.set_color(col)
+			st.set_uv(q[k][1])
+			st.set_normal(d.normalized())     # normals point out of the canopy, for soft, rounded lighting
+			st.add_vertex(q[k][0])
+	return st.commit()
+
+## Branches: a few limbs splitting off the trunk, each carrying leaf clumps.
+func _branch(t: Node3D, from: Vector3, dir: Vector3, length: float, r: float, depth: int, bark: Material,
+		leaf_m: Material, rng: RandomNumberGenerator) -> void:
+	var to := from + dir * length
+	var seg := Mk.cyl(t, r * 0.7, r, length, bark, (from + to) * 0.5, 7)
+	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+	seg.look_at_from_position(t.to_global((from + to) * 0.5), t.to_global(to), up)
+	seg.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	if depth == 0:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _leaf_meshes[rng.randi() % _leaf_meshes.size()]
+		mi.material_override = leaf_m
+		mi.position = to + Vector3(0, 0.25, 0)
+		mi.rotation.y = rng.randf() * TAU
+		mi.scale = Vector3.ONE * rng.randf_range(0.9, 1.3)
+		t.add_child(mi)
+		return
+	var n := 2 if depth > 1 else 3
+	for k in range(n):
+		var d2 := (dir + Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(0.0, 0.6), rng.randf_range(-0.9, 0.9))).normalized()
+		_branch(t, to, d2, length * rng.randf_range(0.6, 0.8), r * 0.6, depth - 1, bark, leaf_m, rng)
+
+func _build_trees(g: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for i in range(18):
-		var x := rng.randf_range(-60, 70)
-		var z := rng.randf_range(22, 45) * (1 if rng.randf() < 0.6 else -1)
-		if z < 0:
-			z -= 5
-		Mk.cyl(g, 0.15, 0.2, 2.0, Color(0.35, 0.25, 0.15), Vector3(x, 1.0, z), 8)
-		Mk.sphere(g, 1.3, Color(0.2, 0.45, 0.2).lightened(rng.randf() * 0.15), Vector3(x, 2.8, z), Vector3(1, 1.2, 1), 10)
-	for i in range(-4, 8):
-		var lx := i * 8.0 + 4.0
-		Mk.cyl(g, 0.06, 0.08, 4.0, Color(0.2, 0.2, 0.22), Vector3(lx, 2.0, 11.2), 8)
-		Mk.sphere(g, 0.18, Color(1, 0.95, 0.8), Vector3(lx, 4.05, 11.2), Vector3.ONE, 8).material_override = \
-			Mk.mat(Color(1, 0.95, 0.8), 0.5, 0.0, 2.0)
+	if _leaf_meshes.is_empty():
+		for k in range(4):
+			_leaf_meshes.append(_leaf_clump(100 + k))
+	var bark := ShaderMaterial.new()
+	bark.shader = preload("res://shaders/wood.gdshader")
+	bark.set_shader_parameter("color", Color(0.3, 0.25, 0.2))
+	bark.set_shader_parameter("mode", 0)
+	bark.set_shader_parameter("contrast", 1.2)
+	var leaf_mats := []
+	for c in [Color(0.2, 0.38, 0.13), Color(0.26, 0.42, 0.15), Color(0.18, 0.33, 0.14), Color(0.3, 0.4, 0.14)]:
+		var lm := ShaderMaterial.new()
+		lm.shader = LEAF_SHADER
+		lm.set_shader_parameter("base", c)
+		leaf_mats.append(lm)
+	var spots := []
+	for i in range(14):
+		spots.append(Vector3(rng.randf_range(-60, 70), 0, rng.randf_range(36, 50)))
+	for i in range(8):
+		spots.append(Vector3(-56 + i * 15.0 + rng.randf_range(-2, 2), 0, 21.3))     # street trees on the far sidewalk
+	var detail := clampf(float(Sfx.gfx.get("effects", 1.0)), 0.35, 1.0)
+	for p in spots:
+		var t := Node3D.new()
+		t.position = p
+		t.rotation.y = rng.randf() * TAU
+		g.add_child(t)
+		var hgt := rng.randf_range(2.2, 3.2)
+		Mk.cyl(t, 0.13, 0.22, hgt, bark, Vector3(0, hgt * 0.5, 0), 10)
+		# root flare
+		for k in range(4):
+			var root := Mk.cyl(t, 0.02, 0.09, 0.5, bark, Vector3(0, 0.12, 0), 6)
+			root.rotation = Vector3(1.2, k * TAU / 4.0 + 0.4, 0)
+			root.translate_object_local(Vector3(0, 0.22, 0))
+		var lm: Material = leaf_mats[rng.randi() % leaf_mats.size()]
+		var limbs := 3 if detail > 0.6 else 2
+		for k in range(limbs):
+			var a := k * TAU / limbs + rng.randf_range(-0.4, 0.4)
+			var d := Vector3(cos(a) * 0.6, 1.0, sin(a) * 0.6).normalized()
+			_branch(t, Vector3(0, hgt * rng.randf_range(0.75, 0.95), 0), d, rng.randf_range(1.0, 1.4), 0.12,
+				2 if detail > 0.6 else 1, bark, lm, rng)
+		# a crown clump on top so the canopy is full
+		var top := MeshInstance3D.new()
+		top.mesh = _leaf_meshes[0]
+		top.material_override = lm
+		top.position = Vector3(0, hgt + 1.6, 0)
+		top.scale = Vector3.ONE * 1.4
+		t.add_child(top)
+		if p.z < 22:
+			Mk.box(g, Vector3(1.2, 0.05, 1.2), Mk.mat(Color(0.25, 0.18, 0.12), 0.95), p)   # tree pit
+
+## Realistic street lights: a tapered steel pole on a base, a curved arm reaching over the road and a
+## cobra-head lamp. They switch on at dusk and throw a warm pool of light on the ground.
+func _build_street_lights(g: Node3D) -> void:
+	street_lights.clear()
+	var steel := Mk.mat(Color(0.42, 0.44, 0.46), 0.4, 0.7)
+	for i in range(-4, 6):
+		var lx := i * 12.0 + 6.0
+		var p := Node3D.new()
+		p.position = Vector3(lx, 0, 10.6)
+		g.add_child(p)
+		Mk.cyl(p, 0.16, 0.2, 0.5, Mk.mat(Color(0.5, 0.5, 0.5), 0.8), Vector3(0, 0.25, 0), 12)      # base
+		Mk.cyl(p, 0.06, 0.1, 6.5, steel, Vector3(0, 3.75, 0), 12)
+		# curved arm: short segments bending out over the road
+		var prev := Vector3(0, 6.9, 0)
+		for k in range(1, 9):
+			var a := float(k) / 8.0 * PI * 0.45
+			var nxt := Vector3(0, 6.9 + sin(a) * 0.55, (1.0 - cos(a)) * 0.55 + float(k) / 8.0 * 1.2)
+			var mid := (prev + nxt) * 0.5
+			var seg := Mk.cyl(p, 0.04, 0.045, prev.distance_to(nxt) + 0.02, steel, mid, 8)
+			seg.look_at_from_position(p.to_global(mid), p.to_global(nxt), Vector3.UP)
+			seg.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+			prev = nxt
+		var head := Node3D.new()
+		head.position = prev + Vector3(0, -0.02, 0.35)
+		p.add_child(head)
+		Mk.sphere(head, 0.3, Mk.mat(Color(0.35, 0.37, 0.4), 0.35, 0.6), Vector3.ZERO, Vector3(0.75, 0.32, 1.4), 14)
+		var lens := Mk.sphere(head, 0.25, Mk.mat(Color(0.85, 0.82, 0.7), 0.3), Vector3(0, -0.06, 0.02), Vector3(0.7, 0.15, 1.25), 14)
+		var sl := SpotLight3D.new()
+		sl.position = head.position + Vector3(0, -0.15, 0)
+		sl.rotation.x = -PI * 0.5
+		sl.spot_range = 10.0
+		sl.spot_angle = 55.0
+		sl.spot_attenuation = 0.8
+		sl.light_color = Color(1.0, 0.82, 0.55)
+		sl.light_energy = 3.0
+		sl.shadow_enabled = false
+		sl.visible = false
+		p.add_child(sl)
+		street_lights.append([sl, lens])
+
+## Shops on either side of the store, so it sits on a real street. The right-hand ones start past the
+## largest expansion.
+func _build_neighbours(g: Node3D) -> void:
+	var shops := [
+		[-31.0, -20.5, "Sunrise Bakery", Color(0.85, 0.55, 0.3), 3, 4.2],
+		[-20.0, -8.6, "Corner Books", Color(0.25, 0.4, 0.3), 1, 6.4],
+		[32.8, 43.0, "Bean There Coffee", Color(0.45, 0.28, 0.2), 4, 4.0],
+		[43.5, 56.0, "Hometown Hardware", Color(0.75, 0.2, 0.15), 3, 6.0],
+	]
+	for sh in shops:
+		_build_shop(g, sh[0], sh[1], sh[2], sh[3], sh[4], sh[5])
+	# the row across the road faces the store: built the same way, turned around. A shop built with
+	# its front at local z 6.1 ends up with its front at world z 22.3, just behind the far sidewalk.
+	var across := Node3D.new()
+	across.rotation.y = PI
+	across.position = Vector3(0, 0, 28.4)
+	g.add_child(across)
+	var far := [
+		[-58.0, -46.0, "Fresh Market", Color(0.2, 0.55, 0.25), 3, 4.4],
+		[-45.5, -36.0, "Pizza Palace", Color(0.8, 0.15, 0.1), 4, 6.6],
+		[-34.0, -24.0, "Bright Smile Dental", Color(0.2, 0.5, 0.75), 4, 4.2],
+		[-23.5, -12.5, "Main St. Barber", Color(0.15, 0.2, 0.45), 3, 6.4],
+		[-12.0, -2.0, "Green Leaf Florist", Color(0.45, 0.65, 0.3), 4, 4.0],
+		[0.5, 11.0, "Town Library", Color(0.35, 0.25, 0.2), 3, 7.0],
+		[11.5, 22.0, "Golden Wok", Color(0.75, 0.55, 0.1), 4, 4.4],
+		[24.0, 35.0, "QuickWash Laundry", Color(0.25, 0.6, 0.8), 4, 4.0],
+		[35.5, 46.0, "Paws & Claws Vet", Color(0.6, 0.3, 0.55), 3, 6.2],
+		[46.5, 58.0, "City Bank", Color(0.25, 0.3, 0.35), 4, 7.2],
+	]
+	for sh in far:
+		_build_shop(across, sh[0], sh[1], sh[2], sh[3], sh[4], sh[5])
+
+func _build_shop(g: Node3D, x0: float, x1: float, name: String, accent: Color, wall_mode: int, h: float) -> void:
+	var w := x1 - x0
+	var cx := (x0 + x1) * 0.5
+	var fz := 6.1
+	var facade := _omat(wall_mode, Color(1, 1, 1) if wall_mode == 3 else Color(0.95, 0.9, 0.8), 1.5)
+	Mk.box(g, Vector3(w, h, 12.0), facade, Vector3(cx, h * 0.5, 0.1))
+	Mk.collider(g, Vector3(w, h, 12.0), Vector3(cx, h * 0.5, 0.1))
+	# coping on the parapet
+	Mk.box(g, Vector3(w + 0.1, 0.12, 0.4), Mk.mat(Color(0.6, 0.6, 0.58), 0.8), Vector3(cx, h + 0.06, fz - 0.1))
+	# shop windows with a warm interior glow behind, mullions, a door and a stall riser
+	var glass := Mk.mat(Color(0.12, 0.15, 0.18), 0.05, 0.6)
+	var inner := Mk.mat(Color(0.95, 0.85, 0.65), 0.8, 0.0, 0.35)
+	var frame := Mk.mat(Color(0.12, 0.12, 0.13), 0.5, 0.5)
+	var win_w := w - 1.2
+	Mk.box(g, Vector3(win_w, 2.0, 0.02), inner, Vector3(cx, 1.65, fz + 0.005))
+	var gl := Mk.box(g, Vector3(win_w, 2.0, 0.02), glass, Vector3(cx, 1.65, fz + 0.03))
+	gl.transparency = 0.35
+	Mk.box(g, Vector3(win_w + 0.1, 0.08, 0.08), frame, Vector3(cx, 2.68, fz + 0.04))
+	Mk.box(g, Vector3(win_w + 0.1, 0.08, 0.08), frame, Vector3(cx, 0.62, fz + 0.04))
+	var panes := int(win_w / 1.6)
+	for m in range(panes + 1):
+		Mk.box(g, Vector3(0.06, 2.1, 0.08), frame, Vector3(cx - win_w * 0.5 + m * win_w / panes, 1.65, fz + 0.04))
+	Mk.box(g, Vector3(win_w, 0.6, 0.05), Mk.mat(accent.darkened(0.4), 0.6), Vector3(cx, 0.3, fz + 0.03))
+	Mk.box(g, Vector3(1.0, 2.2, 0.05), Mk.mat(accent.darkened(0.2), 0.5), Vector3(cx + win_w * 0.3, 1.1, fz + 0.05))
+	# sloped awning in the shop's colour, stripes and a scalloped valance
+	var aw := Node3D.new()
+	aw.position = Vector3(cx, 2.95, fz + 0.55)
+	aw.rotation.x = 0.38
+	g.add_child(aw)
+	var stripes := int(w / 0.5)
+	for k in range(stripes):
+		var c := accent if k % 2 == 0 else Color(0.95, 0.93, 0.88)
+		Mk.box(aw, Vector3(w / stripes, 0.02, 1.2), Mk.mat(c, 0.85), Vector3(-w * 0.5 + (k + 0.5) * w / stripes, 0, 0))
+		Mk.box(aw, Vector3(w / stripes, 0.22, 0.02), Mk.mat(c, 0.85), Vector3(-w * 0.5 + (k + 0.5) * w / stripes, -0.1, 0.6))
+	# sign board with raised lettering
+	Mk.box(g, Vector3(minf(w - 1.0, 7.0), 0.75, 0.12), Mk.mat(Color(0.1, 0.1, 0.11), 0.5), Vector3(cx, 3.6, fz + 0.08))
+	var lab := Mk.label(g, name, 90, Vector3(cx, 3.6, fz + 0.15), Color(0.98, 0.95, 0.85))
+	lab.outline_size = 8
+	# upper floor: a row of sash windows with sills
+	if h > 5.5:
+		var nw := maxi(2, int(w / 2.2))
+		for k in range(nw):
+			var wx := x0 + (k + 0.5) * w / nw
+			Mk.box(g, Vector3(1.0, 1.3, 0.03), Mk.mat(Color(0.12, 0.15, 0.2), 0.08, 0.5), Vector3(wx, 5.0, fz + 0.01))
+			Mk.box(g, Vector3(1.12, 0.07, 0.06), frame, Vector3(wx, 5.68, fz + 0.03))
+			Mk.box(g, Vector3(1.12, 0.07, 0.12), Mk.mat(Color(0.75, 0.73, 0.7), 0.8), Vector3(wx, 4.32, fz + 0.05))
+			Mk.box(g, Vector3(1.0, 0.04, 0.04), frame, Vector3(wx, 5.0, fz + 0.03))
+	# rooftop AC unit
+	Mk.box(g, Vector3(1.4, 0.8, 1.0), Mk.mat(Color(0.7, 0.7, 0.72), 0.5, 0.5), Vector3(cx + 1.0, h + 0.4, -2.0))
+
+func _build_cars(g: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var colors := [Color(0.75, 0.05, 0.05), Color(0.08, 0.1, 0.13), Color(0.85, 0.86, 0.88), Color(0.12, 0.22, 0.45),
+		Color(0.5, 0.52, 0.55), Color(0.95, 0.95, 0.95), Color(0.15, 0.3, 0.2), Color(0.55, 0.42, 0.25)]
+	var kinds := ["sedan", "hatch", "suv", "sedan"]
+	var bays := [-27.0, -15.0, -3.0 - 6.0, 21.0, 33.0, 39.0, 51.0]
+	for x in bays:
+		CarBuild.build(g, Vector3(x, -0.12, 12.25), PI * 0.5 if rng.randf() < 0.7 else -PI * 0.5,
+			colors[rng.randi() % colors.size()], kinds[rng.randi() % kinds.size()])
+	for x in [-33.0, -21.0, 3.0, 15.0, 45.0]:
+		CarBuild.build(g, Vector3(x, -0.12, 18.75), -PI * 0.5, colors[rng.randi() % colors.size()], kinds[rng.randi() % kinds.size()])
+
+## Real 3D grass: clumps of blades swaying in the wind on the lawns you can see from the store.
+func _build_grass_blades(g: Node3D) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for k in range(9):
+		var a := rng.randf() * TAU
+		var o := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
+		var d := Vector3(cos(a), 0, sin(a)) * 0.012
+		var hgt := rng.randf_range(0.09, 0.18)
+		var lean := Vector3(rng.randf_range(-0.04, 0.04), 0, rng.randf_range(-0.04, 0.04))
+		st.set_uv(Vector2(0, 0)); st.add_vertex(o - d)
+		st.set_uv(Vector2(1, 0)); st.add_vertex(o + d)
+		st.set_uv(Vector2(0.5, 1)); st.add_vertex(o + lean + Vector3(0, hgt, 0))
+	st.generate_normals()
+	var mesh := st.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = GRASS_BLADE_SHADER
+	mesh.surface_set_material(0, mat)
+	var count := int(9000 * clampf(float(Sfx.gfx.get("effects", 1.0)), 0.2, 1.0))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = count
+	for i in range(count):
+		var p: Vector3
+		var r := rng.randf()
+		if r < 0.55:
+			p = Vector3(rng.randf_range(right_x() + 0.4, 32.6), 0, rng.randf_range(-6.0, 6.9))   # empty lot beside the store
+		elif r < 0.8:
+			p = Vector3(rng.randf_range(-8.3, 32.5), 0, rng.randf_range(6.35, 6.95))  # strip along the store front
+			if absf(p.x) < 1.7:
+				p.x += 3.4 * signf(p.x + 0.001)                                        # keep the entrance path clear
+		else:
+			p = Vector3(rng.randf_range(-40, 50), 0, rng.randf_range(-30, -18))
+		var s := rng.randf_range(0.7, 1.4)
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), p))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(mmi)
+
+## The outside of the store: brick below the windows and up the sides, a parapet with a stone
+## coping hiding the roof, a striped awning over the windows, and a backlit sign box with
+## gooseneck lamps that come on at night.
+func _build_facade(lx: float, rx: float, h: float, accent: Color) -> void:
+	var brick := _omat(3, Color.WHITE, 1.5)
+	var fz := 6.21
+	var width := rx - lx
+	var cx := (lx + rx) * 0.5
+	var stone := Mk.mat(Color(0.72, 0.7, 0.66), 0.85)
+	for seg in [[lx - 0.22, -1.25], [1.25, rx + 0.22]]:
+		var a: float = seg[0]
+		var b: float = seg[1]
+		Mk.box(shell, Vector3(b - a, 0.9, 0.02), brick, Vector3((a + b) * 0.5, 0.45, fz))       # brick knee wall
+		Mk.box(shell, Vector3(b - a, 0.06, 0.12), stone, Vector3((a + b) * 0.5, 0.92, fz + 0.04))   # sill
+	# parapet across the front, above the windows and roof line
+	var ph := h + 1.25
+	Mk.box(shell, Vector3(width + 0.44, ph - 2.6, 0.02), brick, Vector3(cx, 2.6 + (ph - 2.6) * 0.5, fz))
+	Mk.box(shell, Vector3(width + 0.6, 0.14, 0.42), stone, Vector3(cx, ph + 0.07, 6.12))             # coping
+	Mk.box(shell, Vector3(width + 0.44, 0.08, 0.1), stone, Vector3(cx, 2.62, fz + 0.04))              # lintel band
+	# side walls outside
+	for x in [lx - 0.215, rx + 0.215]:
+		Mk.box(shell, Vector3(0.02, ph, 12.2), brick, Vector3(x, ph * 0.5, 0.0))
+		Mk.box(shell, Vector3(0.42, 0.14, 12.6), stone, Vector3(x - signf(x - cx) * 0.08, ph + 0.07, 0.0))
+	# awnings over the two window runs, in the store's accent colour
+	for seg in [[lx - 0.1, -1.35], [1.35, rx + 0.1]]:
+		var a: float = seg[0]
+		var b: float = seg[1]
+		var w := b - a
+		var aw := Node3D.new()
+		aw.position = Vector3((a + b) * 0.5, 2.9, fz + 0.5)
+		aw.rotation.x = 0.4
+		shell.add_child(aw)
+		var n := maxi(2, int(w / 0.55))
+		for k in range(n):
+			var c := accent if k % 2 == 0 else Color(0.95, 0.95, 0.93)
+			var m := Mk.mat(c, 0.85)
+			Mk.box(aw, Vector3(w / n, 0.02, 1.1), m, Vector3(-w * 0.5 + (k + 0.5) * w / n, 0, 0))
+			Mk.box(aw, Vector3(w / n, 0.2, 0.02), m, Vector3(-w * 0.5 + (k + 0.5) * w / n, -0.09, 0.55))
+	# sign box on the parapet: dark frame, lit face and letters
+	var sw := minf(9.0, width - 2.0)
+	var sy := h + 0.55
+	var frame_m := Mk.mat(Color(0.55, 0.57, 0.6), 0.3, 0.9)
+	Mk.box(shell, Vector3(sw, 1.0, 0.12), Mk.mat(Color(0.025, 0.04, 0.07), 0.35, 0.3), Vector3(0, sy, 6.3))    # backer panel
+	for d in [[Vector3(sw + 0.1, 0.05, 0.16), Vector3(0, sy + 0.525, 6.31)], [Vector3(sw + 0.1, 0.05, 0.16), Vector3(0, sy - 0.525, 6.31)],
+			[Vector3(0.05, 1.1, 0.16), Vector3(-sw * 0.5 - 0.025, sy, 6.31)], [Vector3(0.05, 1.1, 0.16), Vector3(sw * 0.5 + 0.025, sy, 6.31)]]:
+		Mk.box(shell, d[0], frame_m, d[1])                                                                  # brushed metal frame
+	# soft halo washing the panel behind the letters
+	var halo := Mk.sphere(shell, 0.5, Mk.mat(Color(0.05, 0.25, 0.35), 0.5, 0.0, 0.35), Vector3(0, sy, 6.36), Vector3(sw * 0.8, 0.55, 0.01), 16)
+	halo.visible = false
+	# raised channel letters: dark sides stacked behind a glowing face
+	sign_sides.clear()
+	for k in range(5):
+		var side := Mk.label(shell, Game.store_name, 160, Vector3(0, sy - 0.004 * k, 6.37 + k * 0.012), Color(0.08, 0.25, 0.32))
+		side.outline_size = 10
+		side.outline_modulate = Color(0.05, 0.15, 0.2)
+		sign_sides.append(side)
+	store_sign = Mk.label(shell, Game.store_name, 160, Vector3(0, sy + 0.004, 6.44), Color(0.7, 0.97, 1.0))
+	store_sign.outline_size = 6
+	store_sign.outline_modulate = Color(0.85, 1.0, 1.0)
+	store_sign.modulate = Color(1.4, 1.6, 1.7)
+	_build_neon(lx, rx, h, accent, sw, sy)
+
+## A glowing neon tube between two points.
+func _neon(a: Vector3, b: Vector3) -> void:
+	var len := a.distance_to(b)
+	var t := Mk.cyl(shell, 0.022, 0.022, len, neon_mat, (a + b) * 0.5, 8)
+	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# soft coloured glow sleeve around the bright tube
+	var g := Mk.cyl(shell, 0.065, 0.065, len, neon_glow_mat, (a + b) * 0.5, 10)
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if absf(a.y - b.y) < 0.001:
+		t.rotation.z = PI * 0.5      # horizontal run along x
+		g.rotation.z = PI * 0.5
+	# little mounting clips
+	for k in range(int(len / 0.6) + 1):
+		var c := a.lerp(b, float(k) / maxf(1.0, int(len / 0.6)))
+		Mk.box(shell, Vector3(0.03, 0.03, 0.03), Mk.mat(Color(0.2, 0.2, 0.22), 0.5, 0.6), c + Vector3(0, 0, -0.02))
+
+## Neon outlining the shop windows and the roofline, and lamps lighting the sign at night.
+func _build_neon(lx: float, rx: float, h: float, accent: Color, sw: float, sy: float) -> void:
+	neon_mat = StandardMaterial3D.new()
+	# saturated electric colour: a pale core with a strongly tinted glow, like real neon
+	var nc := Color.from_hsv(accent.h, 0.85, 1.0)
+	neon_mat.albedo_color = nc.lerp(Color.WHITE, 0.5)
+	neon_mat.emission_enabled = true
+	neon_mat.emission = nc.lerp(Color.WHITE, 0.25)
+	neon_mat.emission_energy_multiplier = 2.5
+	neon_glow_mat = ShaderMaterial.new()
+	neon_glow_mat.shader = preload("res://shaders/neon_glow.gdshader")
+	neon_glow_mat.set_shader_parameter("color", nc)
+	var z := 6.26
+	for seg in [[lx, -1.2], [1.2, rx]]:
+		var a: float = seg[0] + 0.08
+		var b: float = seg[1] - 0.08
+		var w: float = seg[1] - seg[0]
+		_neon(Vector3(a, 0.98, z), Vector3(b, 0.98, z))
+		_neon(Vector3(a, 2.55, z), Vector3(b, 2.55, z))
+		var mullions := int(w / 2.0)
+		var xs := [a, b]
+		for m in range(1, mullions + 1):
+			xs.append(seg[0] + m * w / (mullions + 1))
+		for x in xs:
+			_neon(Vector3(x, 0.98, z), Vector3(x, 2.55, z))
+	# roofline, just under the coping, and a frame around the sign
+	var ph := h + 1.25
+	_neon(Vector3(lx - 0.1, ph - 0.08, 6.25), Vector3(rx + 0.1, ph - 0.08, 6.25))
+	var sz := 6.4
+	_neon(Vector3(-sw * 0.5 - 0.12, sy + 0.62, sz), Vector3(sw * 0.5 + 0.12, sy + 0.62, sz))
+	_neon(Vector3(-sw * 0.5 - 0.12, sy - 0.62, sz), Vector3(sw * 0.5 + 0.12, sy - 0.62, sz))
+	_neon(Vector3(-sw * 0.5 - 0.12, sy - 0.62, sz), Vector3(-sw * 0.5 - 0.12, sy + 0.62, sz))
+	_neon(Vector3(sw * 0.5 + 0.12, sy - 0.62, sz), Vector3(sw * 0.5 + 0.12, sy + 0.62, sz))
+	# small lamps under the sign that wash it with warm light at night
+	sign_lamps.clear()
+	for k in [-1, 0, 1]:
+		var lx2: float = k * sw * 0.33
+		Mk.box(shell, Vector3(0.16, 0.05, 0.12), Mk.mat(Color(0.12, 0.12, 0.13), 0.4, 0.6), Vector3(lx2, sy - 0.62, 6.62))
+		var lens := Mk.box(shell, Vector3(0.12, 0.012, 0.08), Mk.mat(Color(1.0, 0.85, 0.6), 0.3, 0.0, 3.0), Vector3(lx2, sy - 0.59, 6.62))
+		var sl := SpotLight3D.new()
+		sl.position = Vector3(lx2, sy - 0.58, 6.75)
+		sl.rotation.x = PI * 0.5 - 0.25     # pointing up and back at the sign
+		sl.spot_range = 2.2
+		sl.spot_angle = 38.0
+		sl.light_color = Color(1.0, 0.85, 0.6)
+		sl.light_energy = 3.0
+		sl.visible = false
+		shell.add_child(sl)
+		sign_lamps.append([sl, lens])
 
 func right_x() -> float:
 	return 8.0 + 8.0 * Game.expansion
@@ -262,13 +701,34 @@ func _build_shell() -> void:
 		for m in range(1, mullions + 1):
 			Mk.box(shell, Vector3(0.06, 1.7, 0.08), Color(0.25, 0.25, 0.28), Vector3(a + m * w / (mullions + 1), 1.75, 6.1))
 	Mk.box(shell, Vector3(2.4, h - 2.6, 0.2), accent, Vector3(0, 2.6 + (h - 2.6) * 0.5, 6.1))
+	# automatic sliding doors: brushed aluminium frames around tinted glass, a header box with the
+	# motor and a motion sensor, a threshold strip and an entrance mat
+	var alu := Mk.mat(Color(0.72, 0.74, 0.76), 0.35, 0.85)
+	var glass := Mk.clear_mat(Color(0.72, 0.86, 0.95, 0.2))
+	Mk.box(shell, Vector3(2.5, 0.22, 0.26), alu, Vector3(0, 2.68, 6.1))                  # header / motor housing
+	var sensor := Mk.box(shell, Vector3(0.22, 0.06, 0.08), Color(0.08, 0.08, 0.09), Vector3(0, 2.54, 5.96))
+	sensor.name = "DoorSensor"
+	door_sensor_led = Mk.sphere(shell, 0.008, Mk.mat(Color(0.2, 0.9, 0.3), 0.3, 0.0, 3.0), Vector3(0.08, 2.54, 5.918), Vector3.ONE, 6)
+	Mk.box(shell, Vector3(0.06, 2.6, 0.24), alu, Vector3(-1.23, 1.3, 6.1))               # jambs
+	Mk.box(shell, Vector3(0.06, 2.6, 0.24), alu, Vector3(1.23, 1.3, 6.1))
+	Mk.box(shell, Vector3(2.5, 0.015, 0.3), alu, Vector3(0, 0.025, 6.1))                 # threshold
+	Mk.box(shell, Vector3(2.2, 0.012, 1.3), Mk.mat(Color(0.12, 0.13, 0.14), 0.95), Vector3(0, 0.026, 5.25))   # mat
+	Mk.box(shell, Vector3(2.0, 0.013, 1.1), Mk.mat(Color(0.18, 0.2, 0.22), 0.95), Vector3(0, 0.027, 5.25))
 	for s in [-1, 1]:
-		var p := Mk.box(shell, Vector3(1.2, 2.55, 0.04), Mk.clear_mat(Color(0.75, 0.9, 1.0, 0.25)), Vector3(s * 0.6, 1.3, 6.1))
+		var p := Node3D.new()
+		p.position = Vector3(s * 0.6, 0.0, 6.02)
+		shell.add_child(p)
+		Mk.box(p, Vector3(1.12, 2.44, 0.018), glass, Vector3(0, 1.3, 0))
+		Mk.box(p, Vector3(1.2, 0.08, 0.05), alu, Vector3(0, 0.08, 0))                     # bottom rail
+		Mk.box(p, Vector3(1.2, 0.06, 0.05), alu, Vector3(0, 2.53, 0))                     # top rail
+		Mk.box(p, Vector3(0.045, 2.5, 0.05), alu, Vector3(-0.58, 1.3, 0))                 # stiles
+		Mk.box(p, Vector3(0.045, 2.5, 0.05), alu, Vector3(0.58, 1.3, 0))
+		Mk.box(p, Vector3(0.014, 2.4, 0.03), Mk.mat(Color(0.05, 0.05, 0.05), 0.8), Vector3(-s * 0.605, 1.3, 0))   # rubber seal
+		Mk.box(p, Vector3(0.7, 0.05, 0.002), Mk.mat(Color(0.9, 0.92, 0.95, 0.7), 0.5), Vector3(0, 1.05, 0.011))  # safety stripe
+		var lb := Mk.label(p, "AUTOMATIC DOOR", 18, Vector3(0, 1.2, 0.012), Color(0.95, 0.95, 0.95))
+		lb.rotation.y = PI
 		door_panels.append(p)
-	# storefront sign
-	Mk.box(shell, Vector3(7.0, 1.0, 0.15), Color(0.05, 0.2, 0.35), Vector3(0, h + 0.7, 6.25))
-	store_sign = Mk.label(shell, Game.store_name, 160, Vector3(0, h + 0.7, 6.34), Color(0.5, 0.95, 1.0))
-	store_sign.outline_size = 12
+	_build_facade(lx, rx, h, accent)
 	# open/closed sign by the door
 	var sign := Node3D.new()
 	sign.set_script(InteractScript)
@@ -383,14 +843,9 @@ func _build_backroom() -> void:
 	comp.set_script(InteractScript)
 	comp.position = Vector3(-6.5, 0, -10.3)
 	br.add_child(comp)
-	Mk.box(comp, Vector3(1.6, 0.06, 0.8), Color(0.45, 0.32, 0.2), Vector3(0, 0.78, 0))
-	for sx in [-1, 1]:
-		Mk.box(comp, Vector3(0.05, 0.75, 0.75), Color(0.3, 0.3, 0.3), Vector3(sx * 0.75, 0.375, 0))
-	Mk.box(comp, Vector3(0.7, 0.45, 0.04), Color(0.08, 0.08, 0.1), Vector3(0, 1.1, -0.2))
-	Mk.box(comp, Vector3(0.64, 0.38, 0.01), Mk.mat(Color(0.2, 0.55, 0.9), 0.5, 0.0, 1.2), Vector3(0, 1.1, -0.175))
-	Mk.box(comp, Vector3(0.45, 0.02, 0.15), Color(0.15, 0.15, 0.15), Vector3(0, 0.82, 0.12))
-	Mk.box(comp, Vector3(0.45, 0.45, 0.45), Color(0.2, 0.2, 0.35), Vector3(-0.2, 0.25, 0.8))
-	Mk.label(comp, "ORDER COMPUTER", 30, Vector3(0, 1.45, -0.2), Color(0.7, 0.9, 1))
+	OfficeBuild.desk(comp)
+	OfficeBuild.chair(comp, Vector3(-0.1, 0, 0.75), 0.25)
+	Mk.label(comp, "ORDER COMPUTER", 30, Vector3(0, 1.5, -0.2), Color(0.7, 0.9, 1))
 	var cb := Mk.collider(comp, Vector3(1.6, 1.4, 0.8), Vector3(0, 0.7, 0))
 	cb.set_meta("interact", comp)
 	comp.prompt_fn = func(p, _h): return "[E] Use computer" if p.held == null else "Computer (drop the box first)"
@@ -402,13 +857,10 @@ func _build_backroom() -> void:
 	rack.set_script(InteractScript)
 	rack.position = storage_rack_pos
 	br.add_child(rack)
-	for l in range(4):
-		Mk.box(rack, Vector3(3.0, 0.04, 0.6), Color(0.3, 0.35, 0.45), Vector3(0, 0.1 + l * 0.6, 0))
-	for sx in [-1.5, 0, 1.5]:
-		Mk.box(rack, Vector3(0.06, 2.0, 0.6), Color(0.85, 0.4, 0.1), Vector3(sx, 1.0, 0))
+	OfficeBuild.rack(rack, 3.0, 0.6, 4, 0.6)
 	storage_vis = Node3D.new()
 	rack.add_child(storage_vis)
-	Mk.label(rack, "STORAGE", 40, Vector3(0, 2.2, 0.31), Color(1, 0.8, 0.4))
+	Mk.label(rack, "STORAGE", 40, Vector3(0, 2.85, 0.31), Color(1, 0.8, 0.4))
 	var rb := Mk.collider(rack, Vector3(3.0, 2.1, 0.6), Vector3(0, 1.05, 0))
 	rb.set_meta("interact", rack)
 	rack.prompt_fn = func(p, _h):
@@ -452,7 +904,14 @@ func refresh_storage_vis() -> void:
 			@warning_ignore("integer_division")
 			var lvl := n / 7
 			var x := -1.25 + (n % 7) * 0.42
-			Mk.box(storage_vis, Vector3(0.36, 0.3, 0.4), Color(0.72, 0.55, 0.35), Vector3(x, 0.27 + lvl * 0.6, 0))
+			if _store_box_mat == null:
+				_store_box_mat = ShaderMaterial.new()
+				_store_box_mat.shader = preload("res://shaders/cardboard.gdshader")
+				_store_box_mat.set_shader_parameter("color", Color(0.72, 0.55, 0.35))
+				_store_box_mat.set_shader_parameter("size", Vector3(0.36, 0.3, 0.4))
+			Mk.box(storage_vis, Vector3(0.36, 0.3, 0.4), _store_box_mat, Vector3(x, 0.36 + lvl * 0.6, 0))
+			Mk.box(storage_vis, Vector3(0.362, 0.0015, 0.05), Mk.mat(Color(0.78, 0.62, 0.38), 0.2), Vector3(x, 0.511 + lvl * 0.6, 0))
+			Mk.box(storage_vis, Vector3(0.36, 0.06, 0.001), Data.PRODUCTS[k].color, Vector3(x, 0.32 + lvl * 0.6, 0.2006))
 			Mk.box(storage_vis, Vector3(0.365, 0.07, 0.405), Data.PRODUCTS[k].color, Vector3(x, 0.3 + lvl * 0.6, 0))
 			n += 1
 
@@ -989,8 +1448,12 @@ func _animate_doors(delta: float) -> void:
 	for i in range(door_panels.size()):
 		var p: Node3D = door_panels[i]
 		var s := -1.0 if i == 0 else 1.0
-		var tx := s * (1.7 if near else 0.6)
-		p.position.x = move_toward(p.position.x, tx, delta * 3.0)
+		var tx := s * (1.75 if near else 0.6)
+		# ease in and out like a real door operator
+		var dist := absf(tx - p.position.x)
+		p.position.x = move_toward(p.position.x, tx, delta * clampf(dist * 4.0 + 0.3, 0.3, 2.2))
+	if door_sensor_led and is_instance_valid(door_sensor_led):
+		door_sensor_led.material_override = Mk.mat(Color(1.0, 0.3, 0.2) if near else Color(0.2, 0.9, 0.3), 0.3, 0.0, 3.0)
 
 func _update_daylight() -> void:
 	var m := Game.minutes
@@ -1002,17 +1465,30 @@ func _update_daylight() -> void:
 	sun.rotation = Vector3(-maxf(elev, 0.05) * 1.2, -0.6 + day_t * 1.6, 0)
 	sun.light_energy = clampf(elev * 1.4, 0.0, 1.2)
 	var dusk := clampf(1.0 - elev * 2.5, 0.0, 1.0)
-	sun.light_color = Color(1, 0.95, 0.88).lerp(Color(1.0, 0.55, 0.3), dusk)
+	sun.light_color = Color(1, 0.97, 0.92).lerp(Color(1.0, 0.55, 0.3), dusk)
+	# the sky follows the real sun position, which keeps sinking after 8:30 PM
+	var sky_t := clampf((m - 6.0 * 60) / (14.5 * 60), -0.25, 1.25)
+	var sun_e := -0.5 if night else sin(sky_t * PI)
+	var sb := Basis.from_euler(Vector3(-sun_e * 1.2, -0.6 + clampf(sky_t, 0.0, 1.0) * 1.6, 0))
+	sky_mat.set_shader_parameter("sun_dir", sb.z)
+	sky_mat.set_shader_parameter("day", smoothstep(-0.12, 0.15, sun_e))
+	sky_mat.set_shader_parameter("dusk", clampf(1.0 - sun_e * 3.0, 0.0, 1.0))
 	if elev <= 0.0:
-		sky_mat.sky_top_color = Color(0.02, 0.03, 0.08)
-		sky_mat.sky_horizon_color = Color(0.08, 0.08, 0.15)
-		sky_mat.ground_horizon_color = Color(0.05, 0.05, 0.08)
 		env.ambient_light_energy = 0.15
 	else:
-		sky_mat.sky_top_color = Color(0.25, 0.45, 0.8).lerp(Color(0.2, 0.15, 0.35), dusk * 0.8)
-		sky_mat.sky_horizon_color = Color(0.65, 0.78, 0.92).lerp(Color(1.0, 0.55, 0.35), dusk)
-		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.2)
 		env.ambient_light_energy = 0.2 + 0.3 * elev
+	var dark_out := night or elev < 0.18
+	if neon_mat:
+		neon_mat.emission_energy_multiplier = 4.5 if dark_out else 1.6
+		neon_glow_mat.set_shader_parameter("strength", 0.55 if dark_out else 0.05)
+	for sl in sign_lamps:
+		if is_instance_valid(sl[0]):
+			sl[0].visible = dark_out
+	for sl in street_lights:
+		if is_instance_valid(sl[0]):
+			sl[0].visible = dark_out and bool(Sfx.gfx.lights)
+			sl[1].material_override = Mk.mat(Color(1.0, 0.85, 0.6) if dark_out else Color(0.8, 0.8, 0.75), 0.3, 0.0,
+				4.0 if dark_out else 0.0)
 	var on := lights_on and not Game.power_out
 	var all_lights := bool(Sfx.gfx.lights)   # low graphics: every other ceiling light, a bit brighter
 	for i in range(interior_lights.size()):
@@ -1047,6 +1523,9 @@ func _on_state_changed() -> void:
 		rebake_nav()
 	if store_sign and is_instance_valid(store_sign):
 		store_sign.text = Game.store_name
+		for sd in sign_sides:
+			if is_instance_valid(sd):
+				sd.text = Game.store_name
 	if staff_nodes.size() != Game.employees.size():
 		refresh_staff()
 	if Game.upgrade_level("comfy_queue") > 0:

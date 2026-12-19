@@ -12,6 +12,8 @@ func _ready() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	main.hud._start(false)
+	while not main.world_ready:
+		await get_tree().process_frame
 	for i in range(5):
 		await get_tree().process_frame
 	tank = main.tanks[0]

@@ -3,6 +3,7 @@ extends Node3D
 
 const LEVEL_H := 0.42
 const DEPTH := 0.5
+const PEG := preload("res://shaders/pegboard.gdshader")
 
 var main
 var fdata: Dictionary
@@ -27,15 +28,32 @@ func setup(p_main, p_fdata: Dictionary) -> void:
 		refresh_slot(i)
 
 func _build() -> void:
-	var metal := Color(0.82, 0.84, 0.88)
+	var metal := Mk.mat(Color(0.8, 0.82, 0.85), 0.35, 0.7)
 	var top := 0.12 + levels * LEVEL_H
-	Mk.box(self, Vector3(W, top, 0.03), Color(0.9, 0.92, 0.95), Vector3(0, top * 0.5, -DEPTH * 0.5 + 0.015))
+	# gondola shelving: pegboard back, slotted steel uprights, shelves with a lip, kick plate
+	var pb := ShaderMaterial.new()
+	pb.shader = PEG
+	Mk.box(self, Vector3(W, top, 0.02), pb, Vector3(0, top * 0.5, -DEPTH * 0.5 + 0.012))
+	var slot_mat := Mk.mat(Color(0.12, 0.12, 0.13), 0.8)
 	for sx in [-1, 1]:
-		Mk.box(self, Vector3(0.04, top, DEPTH), metal, Vector3(sx * (W * 0.5 - 0.02), top * 0.5, 0))
+		var x: float = sx * (W * 0.5 - 0.02)
+		Mk.box(self, Vector3(0.04, top + 0.04, 0.05), metal, Vector3(x, (top + 0.04) * 0.5, -DEPTH * 0.5 + 0.03))
+		for k in range(int(top / 0.05)):
+			Mk.box(self, Vector3(0.008, 0.022, 0.002), slot_mat, Vector3(x, 0.05 + k * 0.05, -DEPTH * 0.5 + 0.056)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# triangular end panel
+		Mk.box(self, Vector3(0.015, top, DEPTH), Mk.mat(Color(0.9, 0.91, 0.93), 0.5, 0.3), Vector3(sx * (W * 0.5 - 0.0075), top * 0.5, 0))
+	var shelf_mat := Mk.mat(Color(0.93, 0.94, 0.95), 0.4, 0.4)
 	for l in range(levels + 1):
 		var y := 0.1 + l * LEVEL_H
-		Mk.box(self, Vector3(W, 0.025, DEPTH), Color(0.95, 0.95, 0.97), Vector3(0, y, 0))
-	Mk.box(self, Vector3(W, 0.1, DEPTH), Color(0.25, 0.45, 0.65), Vector3(0, 0.05, 0))
+		Mk.box(self, Vector3(W - 0.03, 0.02, DEPTH - 0.02), shelf_mat, Vector3(0, y, 0))
+		# folded front edge that holds the price strips
+		Mk.box(self, Vector3(W - 0.03, 0.045, 0.012), shelf_mat, Vector3(0, y - 0.012, DEPTH * 0.5 - 0.006))
+		# brackets
+		for sx in [-1, 1]:
+			Mk.box(self, Vector3(0.012, 0.035, DEPTH - 0.08), metal, Vector3(sx * (W * 0.5 - 0.05), y - 0.027, -0.02))
+	# store-blue kick plate with a ventilated toe recess
+	Mk.box(self, Vector3(W, 0.1, 0.012), Mk.mat(Color(0.12, 0.35, 0.6), 0.35, 0.4), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
+	Mk.box(self, Vector3(W - 0.02, 0.012, 0.03), Mk.mat(Color(0.05, 0.05, 0.05), 0.9), Vector3(0, 0.006, DEPTH * 0.5 - 0.03))
 	for i in range(levels * cols):
 		var n := Node3D.new()
 		n.position = slot_pos(i)
@@ -44,7 +62,8 @@ func _build() -> void:
 		var lb := Mk.label(self, "", 14, slot_pos(i) + Vector3(0, -0.035, DEPTH * 0.5 + 0.006), Color(0.1, 0.1, 0.1))
 		lb.outline_size = 0
 		tag_labels.append(lb)
-		Mk.box(self, Vector3(W / cols - 0.06, 0.05, 0.004), Color(1, 0.97, 0.75), slot_pos(i) + Vector3(0, -0.035, DEPTH * 0.5 + 0.002))
+		Mk.box(self, Vector3(W / cols - 0.06, 0.04, 0.004), Mk.mat(Color(1, 0.98, 0.85), 0.3), slot_pos(i) + Vector3(0, -0.035, DEPTH * 0.5 + 0.002))
+		Mk.box(self, Vector3(W / cols - 0.06, 0.006, 0.0045), Mk.mat(Color(0.85, 0.15, 0.1), 0.4), slot_pos(i) + Vector3(0, -0.017, DEPTH * 0.5 + 0.002))
 	var body := Mk.collider(self, Vector3(W, top, DEPTH), Vector3(0, top * 0.5, 0))
 	body.set_meta("interact", self)
 

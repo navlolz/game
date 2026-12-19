@@ -16,7 +16,10 @@ var water_root: Node3D
 var water_mat: StandardMaterial3D
 var glass_mat: ShaderMaterial
 var substrate: MeshInstance3D
-var light: OmniLight3D
+var light: SpotLight3D          # the tank light, shining straight down through the water
+var spill: OmniLight3D          # soft glow the lit tank throws on the room around it
+var rays: Array = []            # light shafts in the water
+const RAYS_SHADER := preload("res://shaders/light_rays.gdshader")
 var light_strip: MeshInstance3D
 var info_label: Label3D
 var warn_label: Label3D
@@ -61,8 +64,11 @@ func _build() -> void:
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(-W * 0.5, gy, 0))
 	Mk.box(self, Vector3(W, 0.012, D), Color(0.1, 0.1, 0.1), Vector3(0, STAND_H + 0.006, 0))
 	# black background on the back pane
-	Mk.box(self, Vector3(W - 0.01, H - 0.01, 0.003), Color(0.03, 0.06, 0.1) if not is_salt() else Color(0.02, 0.05, 0.2),
-		Vector3(0, gy, -D * 0.5 - 0.006))
+	# (unshaded, so the tank light doesn't paint a bright spot on it)
+	var bgm := StandardMaterial3D.new()
+	bgm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bgm.albedo_color = Color(0.02, 0.045, 0.075) if not is_salt() else Color(0.015, 0.04, 0.15)
+	Mk.box(self, Vector3(W - 0.01, H - 0.01, 0.003), bgm, Vector3(0, gy, -D * 0.5 - 0.006))
 	water_root = Node3D.new()
 	water_root.position = Vector3(0, STAND_H + 0.012, 0)
 	add_child(water_root)
@@ -76,11 +82,36 @@ func _build() -> void:
 	# hood + light
 	_build_hood()
 	light_strip = Mk.box(self, Vector3(W * 0.86, 0.004, D * 0.5), Color.WHITE, Vector3(0, STAND_H + H + 0.009, 0.0))
-	light = OmniLight3D.new()
-	light.position = Vector3(0, STAND_H + H - 0.05, 0.05)
-	light.omni_range = maxf(W, 0.9) * 1.1
+	light = SpotLight3D.new()
+	light.position = Vector3(0, STAND_H + H - 0.01, 0.0)
+	light.rotation.x = -PI * 0.5
+	light.spot_range = H + STAND_H * 0.5
+	light.spot_angle = clampf(rad_to_deg(atan(W * 0.6 / (H * 0.85))), 35.0, 75.0)
+	light.spot_angle_attenuation = 0.6
+	light.spot_attenuation = 0.6
 	light.shadow_enabled = false
 	add_child(light)
+	spill = OmniLight3D.new()
+	spill.position = Vector3(0, STAND_H + H * 0.5, D * 0.5 + 0.15)
+	spill.omni_range = maxf(W, 0.8) * 1.4
+	spill.omni_attenuation = 1.6
+	spill.shadow_enabled = false
+	add_child(spill)
+	# shafts of light hanging in the water
+	for k in range(3):
+		var q := QuadMesh.new()
+		q.size = Vector2(W * 0.94, water_h - 0.06)
+		var rm := ShaderMaterial.new()
+		rm.shader = RAYS_SHADER
+		rm.set_shader_parameter("seed", float(k) * 7.3 + randf() * 10.0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = q
+		mi.material_override = rm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(0, 0.05 + (water_h - 0.06) * 0.5, D * (0.25 - 0.25 * k))
+		mi.rotation.y = (k - 1) * 0.12
+		water_root.add_child(mi)
+		rays.append(mi)
 	equip_root = Node3D.new()
 	add_child(equip_root)
 	info_label = Mk.label(self, "", 13, Vector3(0, STAND_H * 0.62, D * 0.5 + 0.045))
@@ -910,7 +941,20 @@ func refresh_visuals() -> void:
 	var on: bool = not Game.power_out and main != null and main.lights_on and int(td.light) > 0
 	light.visible = on
 	light.light_color = lt.color
-	light.light_energy = lt.energy * 1.2
+	light.light_energy = lt.energy * 1.8
+	light.shadow_enabled = on and bool(Sfx.gfx.get("shadows", false)) and bool(Sfx.gfx.get("glow", false))
+	spill.visible = on and bool(Sfx.gfx.get("lights", true))
+	spill.light_color = lt.color
+	spill.light_energy = lt.energy * 0.35
+	# murky water swallows the light: weaker ripples and shafts
+	var clarity := 1.0 - clampf(dirt * 0.8 + alg * 0.3, 0.0, 0.85)
+	var ray_s: float = (lt.energy * 0.09 * clarity) if on else 0.0
+	for r in rays:
+		r.visible = ray_s > 0.0
+		r.material_override.set_shader_parameter("color", lt.color)
+		r.material_override.set_shader_parameter("strength", ray_s)
+	_sub_mat.set_shader_parameter("caustic", (lt.energy * 1.3 * clarity) if on else 0.0)
+	_sub_mat.set_shader_parameter("caustic_color", lt.color)
 	# frosted diffuser panel under the hood: milky when off, glowing in the light's colour when on
 	light_strip.material_override = Mk.mat(lt.color if on else Color(0.8, 0.82, 0.85), 0.5, 0.0, 2.0 if on else 0.0)
 	_update_labels()
