@@ -307,7 +307,7 @@ func fire(index: int) -> void:
 
 # ------------------------------------------------------------------ orders
 func delivery_minutes() -> float:
-	return 5.0 if upgrade_level("express_delivery") > 0 else 15.0
+	return 4.0 if upgrade_level("express_delivery") > 0 else 11.0
 
 func order_cost(items: Array) -> float:
 	var total := 0.0

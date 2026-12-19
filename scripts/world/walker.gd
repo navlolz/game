@@ -171,8 +171,6 @@ func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := f
 		Mk.sphere(head, 0.0045, _m(Color(0.03, 0.03, 0.03), 0.2), Vector3(s * 0.037, 0.017, -0.1048), Vector3(1, 1, 0.5), 6)
 		var lid := Mk.sphere(head, 0.0175, skin_m, Vector3(s * 0.037, 0.024, -0.093), Vector3(1.15, 0.45, 0.55), 8)   # upper eyelid
 		lid.name = "Lid"
-		Mk.sphere(head, 0.02, _m(skin.lerp(Color(0.95, 0.45, 0.45), 0.18), 0.7), Vector3(s * 0.058, -0.03, -0.08),
-			Vector3(1, 0.7, 0.4), 8)   # cheek
 		var brow := Mk.box(head, Vector3(0.036, 0.007, 0.01), _m(hair.darkened(0.2), 0.8), Vector3(s * 0.038, 0.045, -0.094))
 		brow.rotation.z = s * -0.12
 	var lip_m := _m(skin.lerp(Color(0.7, 0.3, 0.3), 0.35), 0.5)

@@ -250,22 +250,21 @@ func _build_sounds() -> void:
 		var bf := randf_range(700.0, 1200.0)
 		_tone(b, 0.08 + k * randf_range(0.04, 0.08), 0.06, bf, bf * 1.5, 0.06, 40.0)
 	sounds.splash = _wav(b)
-	# water change / gravel vacuum: a soft siphon gurgle with water pouring, fading in and out
+	# water change / gravel vacuum: soft gurgles and trickling droplets (no noise, so no "breath")
 	b = _buf(1.8)
-	var gl := 0.0
-	var gl2 := 0.0
+	var tt := 0.05
+	while tt < 1.6:
+		var f := randf_range(220.0, 520.0)
+		_tone(b, tt, 0.12, f, f * randf_range(1.5, 2.1), randf_range(0.08, 0.16), randf_range(22.0, 35.0))
+		tt += randf_range(0.05, 0.16)
+	tt = 0.1
+	while tt < 1.7:
+		var f2 := randf_range(900.0, 1700.0)
+		_tone(b, tt, 0.05, f2, f2 * 1.3, randf_range(0.03, 0.06), 60.0)
+		tt += randf_range(0.03, 0.09)
 	for i in range(b.size()):
 		var t := float(i) / RATE
-		gl = lerpf(gl, randf_range(-1.0, 1.0), 0.05)
-		gl2 = lerpf(gl2, gl, 0.2)
-		var surge := 0.7 + 0.3 * sin(t * 9.0 + sin(t * 3.1) * 2.0)
-		var fade := minf(1.0, t / 0.3) * minf(1.0, (1.8 - t) / 0.4)
-		b[i] = gl2 * 0.8 * surge * fade
-	var tt := 0.15
-	while tt < 1.6:
-		var f := randf_range(300.0, 800.0)
-		_tone(b, tt, 0.08, f, f * 1.4, 0.05, 45.0)
-		tt += randf_range(0.03, 0.12)
+		b[i] *= minf(1.0, t / 0.2) * minf(1.0, (1.8 - t) / 0.3)
 	sounds.siphon = _wav(b)
 	b = _buf(0.7)
 	_tone(b, 0, 0.32, 330, 330, 0.25, 1.0, 0.0, 0.7)
@@ -283,17 +282,22 @@ func _build_sounds() -> void:
 	b = _buf(0.25)
 	_tone(b, 0, 0.25, 150, 140, 0.3, 6.0, 0.0, 0.8)
 	sounds.error = _wav(b)
-	# scrub: a soft sponge rubbing the glass - three gentle back-and-forth strokes, each fading in and out
+	# scrub: a sponge squeaking on wet glass - three strokes of soft squeaks, no rumble
 	b = _buf(1.1)
-	var lp := 0.0
-	var lp2 := 0.0
-	for i in range(b.size()):
-		var t := float(i) / RATE
-		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.08)
-		lp2 = lerpf(lp2, lp, 0.25)
-		var stroke := pow(sin(PI * fmod(t / 0.36, 1.0)), 2.0)
-		var fade := minf(1.0, t / 0.08) * minf(1.0, (1.1 - t) / 0.15)
-		b[i] = lp2 * 0.9 * stroke * fade
+	for k in range(3):
+		var t0 := k * 0.36 + 0.03
+		var f0 := randf_range(950.0, 1250.0)
+		var n := int(0.26 * RATE)
+		var ph := 0.0
+		for i in range(n):
+			var t := float(i) / RATE
+			var f := f0 * (1.0 + 0.06 * sin(t * 38.0)) * (1.0 + 0.15 * t)
+			ph += TAU * f / RATE
+			var env := pow(sin(PI * float(i) / n), 2.0)
+			var v := sin(ph) * 0.7 + sin(ph * 2.0) * 0.2
+			var idx := int(t0 * RATE) + i
+			if idx < b.size():
+				b[idx] += v * env * 0.22
 	sounds.scrub = _wav(b)
 	b = _buf(0.3)
 	_tone(b, 0, 0.3, 700, 300, 0.2, 9.0)

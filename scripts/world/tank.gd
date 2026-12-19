@@ -46,7 +46,8 @@ func is_salt() -> bool:
 
 func _build() -> void:
 	var wood := Color(0.22, 0.15, 0.1) if not is_salt() else Color(0.12, 0.13, 0.16)
-	Mk.box(self, Vector3(W + 0.08, STAND_H, D + 0.08), wood, Vector3(0, STAND_H * 0.5, 0))
+	Mk.box(self, Vector3(W + 0.08, STAND_H, D + 0.08), wood, Vector3(0, STAND_H * 0.5, 0)).material_override = \
+		AquaBuild.wood_mat(wood.lightened(0.15) if not is_salt() else wood, 1, 1.0 if not is_salt() else 0.4)
 	Mk.box(self, Vector3(W + 0.02, 0.02, 0.01), Color(0.7, 0.6, 0.3), Vector3(0, STAND_H - 0.08, D * 0.5 + 0.041))
 	# glass
 	var gy := STAND_H + H * 0.5 + 0.01
@@ -73,8 +74,8 @@ func _build() -> void:
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	substrate = Mk.box(water_root, Vector3(W - 0.014, 0.05, D - 0.014), Color.WHITE, Vector3(0, 0.025, 0))
 	# hood + light
-	Mk.box(self, Vector3(W + 0.03, 0.05, D + 0.03), Color(0.08, 0.08, 0.09), Vector3(0, STAND_H + H + 0.035, 0))
-	light_strip = Mk.box(self, Vector3(W * 0.9, 0.006, 0.05), Color.WHITE, Vector3(0, STAND_H + H + 0.007, 0))
+	_build_hood()
+	light_strip = Mk.box(self, Vector3(W * 0.86, 0.004, D * 0.5), Color.WHITE, Vector3(0, STAND_H + H + 0.009, 0.0))
 	light = OmniLight3D.new()
 	light.position = Vector3(0, STAND_H + H - 0.05, 0.05)
 	light.omni_range = maxf(W, 0.9) * 1.1
@@ -89,6 +90,38 @@ func _build() -> void:
 	body.set_meta("interact", self)
 
 # ------------------------------------------------------------------ geometry helpers (water-local space)
+## Hood: satin black plastic with a lip over the glass rim, rounded top edges, a hinged feeding
+## flap with a handle, vents, and a power cord running down the back. The frosted light panel
+## underneath is the light_strip.
+func _build_hood() -> void:
+	var y0 := STAND_H + H + 0.01
+	var shell := Mk.mat(Color(0.07, 0.07, 0.08), 0.45, 0.15)
+	var trim := Mk.mat(Color(0.03, 0.03, 0.035), 0.6)
+	Mk.box(self, Vector3(W + 0.036, 0.02, D + 0.036), shell, Vector3(0, y0 + 0.01, 0))            # lip over the rim
+	Mk.box(self, Vector3(W + 0.012, 0.03, D - 0.012), shell, Vector3(0, y0 + 0.032, 0))         # body
+	for z in [-1.0, 1.0]:                                                                         # rounded long edges
+		var e := Mk.cyl(self, 0.012, 0.012, W + 0.012, shell, Vector3(0, y0 + 0.035, z * (D * 0.5 - 0.006)), 10)
+		e.rotation.z = PI * 0.5
+	Mk.box(self, Vector3(W + 0.012, 0.012, D - 0.012), shell, Vector3(0, y0 + 0.041, 0))         # top
+	# hinged feeding flap at the front, with its seam and a little pull handle
+	var fw := minf(W * 0.38, 0.32)
+	var fz := D * 0.18
+	Mk.box(self, Vector3(fw, 0.003, D * 0.3), Mk.mat(Color(0.09, 0.09, 0.1), 0.35, 0.15), Vector3(0, y0 + 0.048, fz))
+	for sx in [-1.0, 1.0]:
+		Mk.box(self, Vector3(0.002, 0.004, D * 0.3), trim, Vector3(sx * fw * 0.5, y0 + 0.048, fz))
+	Mk.box(self, Vector3(fw, 0.004, 0.002), trim, Vector3(0, y0 + 0.048, fz - D * 0.15))
+	var hinge := Mk.cyl(self, 0.003, 0.003, fw * 0.9, Mk.mat(Color(0.5, 0.5, 0.52), 0.3, 0.7), Vector3(0, y0 + 0.05, fz - D * 0.15), 6)
+	hinge.rotation.z = PI * 0.5
+	var handle := Mk.box(self, Vector3(0.04, 0.006, 0.01), Mk.mat(Color(0.12, 0.12, 0.13), 0.3, 0.2), Vector3(0, y0 + 0.052, fz + D * 0.14))
+	handle.rotation.x = -0.25
+	# vents at the back corners and the power cord
+	for sx in [-1.0, 1.0]:
+		for k in range(4):
+			Mk.box(self, Vector3(0.05, 0.002, 0.003), trim, Vector3(sx * (W * 0.5 - 0.06), y0 + 0.048, -D * 0.3 + k * 0.012))
+	var cord_x := W * 0.5 - 0.1
+	var cord := Mk.cyl(self, 0.003, 0.003, H * 0.9, Color(0.05, 0.05, 0.05), Vector3(cord_x, y0 - H * 0.45, -D * 0.5 - 0.02), 6)
+	cord.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func floor_y() -> float:
 	return 0.05
 
@@ -332,6 +365,14 @@ func bioload() -> float:
 			s += Data.FISH[f.sp].size * (0.3 if Game.is_fry(f) else 1.0)
 	return s
 
+## bioload once every fry has grown up
+func grown_bioload() -> float:
+	var s := 0.0
+	for f in td.fish:
+		if not f.dead:
+			s += Data.FISH[f.sp].size
+	return s
+
 func dead_count() -> int:
 	var n := 0
 	for f in td.fish:
@@ -538,26 +579,8 @@ func feed(pid := "") -> void:
 	var cx := randf_range(-W * 0.2, W * 0.2)
 	var cz := randf_range(-D * 0.15, D * 0.15)
 	for i in range(clampi(living_fish().size() * 4, 8, 40)):
-		var at := Vector3(clampf(cx + randf_range(-0.08, 0.08), -W * 0.45, W * 0.45), water_h - 0.004,
-				clampf(cz + randf_range(-0.06, 0.06), -D * 0.4, D * 0.4))
-		var b: MeshInstance3D
-		if chunky:
-			# chunks of fish / shrimp meat: soft, irregular and pinkish
-			b = Mk.sphere(water_root, 0.008, Color(0.85, 0.6, 0.6).lerp(Color(0.95, 0.85, 0.8), randf() * 0.5), at,
-				Vector3(randf_range(0.9, 1.4), randf_range(0.45, 0.7), randf_range(0.8, 1.2)), 6)
-		else:
-			b = MeshInstance3D.new()
-			b.mesh = _flake_meshes()[randi() % FLAKE_VARIANTS]
-			b.material_override = _flake_mats()[randi() % FLAKE_COLORS.size()]
-			b.position = at
-			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			water_root.add_child(b)
-		b.rotation = Vector3(randf() * 0.6, randf() * TAU, randf() * 0.6)
-		b.set_meta("life", randf_range(55.0, 70.0))
-		b.set_meta("float", randf_range(0.3, 3.5))     # flakes sit on the surface a moment before sinking
-		b.set_meta("sink", randf_range(0.04, 0.06) if chunky else randf_range(0.012, 0.024))   # m/s: flakes flutter, chunks drop
-		b.set_meta("landed", false)
-		food_bits.append(b)
+		drop_flake(Vector3(clampf(cx + randf_range(-0.08, 0.08), -W * 0.45, W * 0.45), water_h - 0.004,
+				clampf(cz + randf_range(-0.06, 0.06), -D * 0.4, D * 0.4)), chunky)
 	for fn in fish_nodes:
 		if is_instance_valid(fn) and fn.has_method("on_food"):
 			fn.on_food()
@@ -604,17 +627,43 @@ static func _flake_mats() -> Array:
 			_flake_mat_cache.append(m)
 	return _flake_mat_cache
 
+## One flake (or chunk of meat) landing on the water at `at` (water_root space).
+func drop_flake(at: Vector3, chunky := false, hand := false) -> MeshInstance3D:
+	var b: MeshInstance3D
+	if chunky:
+		# chunks of fish / shrimp meat: soft, irregular and pinkish
+		b = Mk.sphere(water_root, 0.008, Color(0.85, 0.6, 0.6).lerp(Color(0.95, 0.85, 0.8), randf() * 0.5), at,
+			Vector3(randf_range(0.9, 1.4), randf_range(0.45, 0.7), randf_range(0.8, 1.2)), 6)
+	else:
+		b = MeshInstance3D.new()
+		b.mesh = _flake_meshes()[randi() % FLAKE_VARIANTS]
+		b.material_override = _flake_mats()[randi() % FLAKE_COLORS.size()]
+		b.position = at
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		water_root.add_child(b)
+	b.rotation = Vector3(randf() * 0.6, randf() * TAU, randf() * 0.6)
+	b.set_meta("life", randf_range(55.0, 70.0))
+	b.set_meta("float", randf_range(0.3, 3.5))     # flakes sit on the surface a moment before sinking
+	b.set_meta("sink", randf_range(0.04, 0.06) if chunky else randf_range(0.012, 0.024))   # m/s: flakes flutter, chunks drop
+	b.set_meta("landed", false)
+	if hand:
+		b.set_meta("hand", true)
+	food_bits.append(b)
+	return b
+
 func eat_food(bit, fish) -> void:
 	if is_instance_valid(bit):
+		var hand: bool = bit.get_meta("hand", false)
 		food_bits.erase(bit)
 		bit.queue_free()
 		if fish != null and is_instance_valid(fish) and fish.data.has("hunger"):
-			fish.data.hunger = maxf(0.0, float(fish.data.hunger) - 6.0)
+			# hand-fed flakes are the whole meal, so each one counts for more
+			fish.data.hunger = maxf(0.0, float(fish.data.hunger) - (12.0 if hand else 6.0))
 
 func scrub() -> void:
 	td.algae = td.algae * 0.1
 	Game.track("cleanings")
-	_sfx("scrub", -10.0)
+	_sfx("scrub", -17.0)
 	refresh_visuals()
 
 func water_change() -> bool:
@@ -625,7 +674,7 @@ func water_change() -> bool:
 	td.algae = td.algae * 0.85
 	Game.today.water_changes += 1
 	Game.track("cleanings")
-	_sfx("siphon", -12.0)
+	_sfx("siphon", -17.0)
 	refresh_visuals()
 	return true
 
@@ -862,7 +911,8 @@ func refresh_visuals() -> void:
 	light.visible = on
 	light.light_color = lt.color
 	light.light_energy = lt.energy * 1.2
-	light_strip.material_override = Mk.mat(lt.color, 0.5, 0.0, 2.0 if on else 0.0)
+	# frosted diffuser panel under the hood: milky when off, glowing in the light's colour when on
+	light_strip.material_override = Mk.mat(lt.color if on else Color(0.8, 0.82, 0.85), 0.5, 0.0, 2.0 if on else 0.0)
 	_update_labels()
 
 const GLASS_SHADER := preload("res://shaders/glass_algae.gdshader")
@@ -1335,7 +1385,8 @@ func _sim_breeding(hours: float, q: float, bio: float) -> void:
 func _add_fry(sp: String, n: int, at: Vector3) -> int:
 	var added := 0
 	for k in range(n):
-		if bioload() + Data.FISH[sp].size * 0.3 > spec.cap * 1.3:
+		# only as many fry survive as the tank can hold once they're grown
+		if grown_bioload() + Data.FISH[sp].size > spec.cap * 1.1:
 			break
 		var f := Game.new_fish(sp)
 		f.age = 0.0

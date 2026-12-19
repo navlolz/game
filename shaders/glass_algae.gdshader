@@ -39,17 +39,19 @@ void fragment() {
 	float wy = water_top - center_y;
 	float edge = min(hw - abs(uv.x), uv.y + half_size.y);            // distance to a corner / the bottom
 	float bias = 0.55 * exp(-edge / 0.05) + 0.4 * exp(-abs(uv.y - wy) / 0.025);
+	// below ~10% the glass stays clear; after that it starts in corners / along the gravel and waterline
+	float a = clamp((algae - 0.1) / 0.9, 0.0, 1.0);
 	float n = fbm(uv * 22.0 + (side ? 31.0 : 0.0));
-	float thr = 1.05 - algae * 1.25 - bias * min(1.0, algae * 3.0);
+	float thr = 1.05 - a * 1.25 - bias * min(1.0, a * 3.0);
 	float film = smoothstep(thr, thr + 0.1, n);
 	// little round spots (green spot algae) that show up early and grow
 	vec2 g = uv / 0.012;
 	vec2 gi = floor(g);
 	float h = hash(gi + 7.0);
 	float d = length(fract(g) - 0.25 - 0.5 * vec2(hash(gi + 1.0), hash(gi + 2.0)));
-	float spots = step(h, algae * 1.6) * (1.0 - smoothstep(0.12 + 0.25 * algae, 0.2 + 0.3 * algae, d));
+	float spots = step(h, a * (0.4 + 1.6 * bias)) * (1.0 - smoothstep(0.12 + 0.25 * a, 0.2 + 0.3 * a, d));
 	float above = step(wy + 0.008, uv.y);                              // no algae above the water
-	float cov = clamp(max(film, spots * 0.9), 0.0, 1.0) * (1.0 - above) * step(0.001, algae);
+	float cov = clamp(max(film, spots * 0.9), 0.0, 1.0) * (1.0 - above) * step(0.001, a);
 	vec3 green = mix(vec3(0.42, 0.62, 0.18), vec3(0.16, 0.34, 0.08), fbm(uv * 60.0));
 	ALBEDO = mix(glass_col.rgb, green, cov);
 	ALPHA = mix(glass_col.a, 0.55 + 0.35 * film, cov);

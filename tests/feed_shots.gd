@@ -26,7 +26,7 @@ func _process(_d: float) -> void:
 		get_viewport().get_texture().get_image().save_png(dir.path_join("feed.png"))
 		main.hud.close_panel()
 		main.hud.open_computer()
-		main.hud.comp_tabs.current_tab = 9
+		main.hud.comp_open("Achievements")
 	if stage == 1 and f == 60:
 		get_viewport().get_texture().get_image().save_png(dir.path_join("achievements.png"))
 		print("saved")

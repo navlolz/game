@@ -83,11 +83,16 @@ static func decor(id: String, water_h: float) -> Node3D:
 			Mk.box(root, Vector3(s * 1.02, s * 0.06, s * 0.64), Color(0.8, 0.65, 0.2), Vector3(0, s * 0.3, 0))
 			bubbles(root, Vector3(0, s * 0.6, 0), water_h - s * 0.6, 6, 0.02)
 		"driftwood":
-			var w1 := Mk.cyl(root, s * 0.05, s * 0.1, s * 1.6, c, Vector3(0, s * 0.35, 0), 7)
+			# gnarled, tapering branches with knots, broken twig stubs and weathered grain
+			var wm := wood_mat(c, 0)
+			var w1 := _wood_branch(root, s * 1.6, s * 0.1, s * 0.045, wm, 11)
+			w1.position = Vector3(0, s * 0.35, 0)
 			w1.rotation = Vector3(0.3, 0, 1.1)
-			var w2 := Mk.cyl(root, s * 0.02, s * 0.06, s * 0.9, c.darkened(0.1), Vector3(s * 0.3, s * 0.6, 0.0), 6)
+			var w2 := _wood_branch(root, s * 0.9, s * 0.06, s * 0.02, wm, 23)
+			w2.position = Vector3(s * 0.3, s * 0.6, 0.0)
 			w2.rotation = Vector3(-0.3, 0, -0.5)
-			var w3 := Mk.cyl(root, s * 0.02, s * 0.05, s * 0.7, c, Vector3(-s * 0.35, s * 0.55, s * 0.05), 6)
+			var w3 := _wood_branch(root, s * 0.7, s * 0.05, s * 0.018, wm, 37)
+			w3.position = Vector3(-s * 0.35, s * 0.55, s * 0.05)
 			w3.rotation = Vector3(0.2, 0, 0.7)
 		"cave":
 			Mk.sphere(root, s * 0.5, c, Vector3(-s * 0.45, s * 0.3, 0), Vector3(0.7, 1.2, 1.0), 10)
@@ -569,3 +574,79 @@ static func _leaf(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, w
 					st.set_uv(Vector2(q[1], q[2]))
 					st.add_vertex(q[0])
 		prev = row
+
+const WOOD_SHADER := preload("res://shaders/wood.gdshader")
+
+## Wood material: mode 0 = weathered driftwood, 1 = furniture planks.
+static func wood_mat(c: Color, mode: int, contrast := 1.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = WOOD_SHADER
+	m.set_shader_parameter("color", c)
+	m.set_shader_parameter("mode", mode)
+	m.set_shader_parameter("contrast", contrast)
+	m.set_shader_parameter("seed", randf() * 10.0)
+	return m
+
+## A driftwood branch along local Y (centred like a cylinder): thick at the bottom, tapering,
+## gently bent and twisted, with knobbly knots and a couple of broken-off twig stubs.
+static func _wood_branch(parent: Node, length: float, r_bot: float, r_top: float, mat: Material, sd: int) -> MeshInstance3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sd
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 18
+	var sides := 9
+	var knots := []
+	for k in range(3):
+		knots.append([rng.randf_range(0.15, 0.85), rng.randf() * TAU, rng.randf_range(0.25, 0.5)])
+	var bend := Vector2(rng.randf_range(-0.07, 0.07), rng.randf_range(-0.07, 0.07)) * length
+	var grid := []
+	for j in range(rings + 1):
+		var t := float(j) / rings
+		var c := Vector3(bend.x * sin(t * PI), -length * 0.5 + t * length, bend.y * sin(t * PI * 1.3))
+		var r := lerpf(r_bot, r_top, pow(t, 0.8))
+		if j == rings:
+			r *= 0.55     # snapped-off end
+		var row := []
+		for i in range(sides + 1):
+			var a := TAU * i / sides + t * 1.2          # slight twist
+			var rr := r * (1.0 + 0.12 * sin(a * 3.0 + sd) + 0.06 * sin(a * 5.0 + t * 9.0))
+			for kn in knots:
+				var dt := absf(t - float(kn[0]))
+				var da := absf(wrapf(a - float(kn[1]), -PI, PI))
+				rr += r * float(kn[2]) * maxf(0.0, 1.0 - dt * 14.0) * maxf(0.0, 1.0 - da * 1.2)
+			row.append([c + Vector3(cos(a), 0, sin(a)) * rr, Vector2(float(i) / sides, t * length * 10.0)])
+		grid.append(row)
+	for j in range(rings):
+		for i in range(sides):
+			for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+				var v: Array = grid[q[1]][q[0]]
+				st.set_uv(v[1])
+				st.add_vertex(v[0])
+	# close the ends
+	for j in [0, rings]:
+		var cen := Vector3.ZERO
+		for i in range(sides):
+			cen += grid[j][i][0]
+		cen /= sides
+		for i in range(sides):
+			var a: Vector3 = grid[j][i][0]
+			var b: Vector3 = grid[j][i + 1][0]
+			st.set_uv(Vector2(0.5, 0.0))
+			if j == 0:
+				st.add_vertex(cen); st.add_vertex(b); st.add_vertex(a)
+			else:
+				st.add_vertex(cen); st.add_vertex(a); st.add_vertex(b)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	parent.add_child(mi)
+	# broken twig stubs
+	for k in range(2):
+		var t := rng.randf_range(0.3, 0.75)
+		var a := rng.randf() * TAU
+		var r := lerpf(r_bot, r_top, t)
+		var stub := Mk.cyl(mi, r * 0.18, r * 0.45, r * 2.2, mat, Vector3(cos(a) * r * 1.3, -length * 0.5 + t * length, sin(a) * r * 1.3), 6)
+		stub.rotation = Vector3(sin(a) * 1.1, 0, -cos(a) * 1.1)
+	return mi

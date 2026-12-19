@@ -58,6 +58,10 @@ func _ready() -> void:
 	hud.set_script(HudScript)
 	add_child(hud)
 	hud.setup(self)
+	var dev := CanvasLayer.new()
+	dev.set_script(preload("res://scripts/ui/dev_console.gd"))
+	add_child(dev)
+	dev.setup(self)
 	_build_environment()
 	hud.show_main_menu()
 
@@ -734,6 +738,31 @@ func find_fish_box_task(emp) -> Dictionary:
 		t.set_meta("claimed", emp)
 		return {"kind": "fishbox", "box": b, "tank": t, "label": "Restocking"}
 	return {}
+
+const SiphonGame := preload("res://scripts/world/siphon_game.gd")
+var siphon_game = null
+
+## Hands-on gravel vacuum mini-game on tank `t`.
+func start_siphon(t) -> void:
+	if Game.water_off:
+		Game.emit_signal("notify", "Water is shut off! Pay the water bill.", Color(1, 0.4, 0.4))
+		return
+	hud.close_panel()
+	siphon_game = Node3D.new()
+	siphon_game.set_script(SiphonGame)
+	t.water_root.add_child(siphon_game)
+	siphon_game.setup(t, self)
+
+const FeedGame := preload("res://scripts/world/feed_game.gd")
+var feed_game = null
+
+## Hands-on feeding mini-game on tank `t`.
+func start_feeding(t) -> void:
+	hud.close_panel()
+	feed_game = Node3D.new()
+	feed_game.set_script(FeedGame)
+	t.water_root.add_child(feed_game)
+	feed_game.setup(t, self)
 
 func do_tank_task(task: Dictionary) -> void:
 	var t = task.tank

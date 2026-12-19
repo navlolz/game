@@ -31,8 +31,18 @@ external art assets.
 
 ## How to play
 
-- **Computer (back room):** order supplies, live fish and furniture; set prices; buy licenses, upgrades
-  and expansions; hire staff; pay bills. Orders arrive on a **delivery truck** at the back door.
+- **Computer (back room):** a desktop with apps. **Shop** (category sidebar, search box and cart) for
+  supplies, live fish and furniture; **Prices**; **Upgrades** (licenses, upgrades, expansions); **Staff**;
+  **Bills**; **Decorate**; **FinFeed**; **Achievements**; **Store**. Orders arrive on a **delivery truck**
+  at the back door about 11 game minutes later (4 with Express Delivery).
+- **Dev console:** press **`** (backtick, left of the 1 key) and type **help**. Commands: `money 5000`,
+  `rep 90`, `unlock`, `deliver`, `time 17:30`, `night`, `speed 4`, `spawn neon tetra 6`, `fish tetra` (lists
+  fish ids), `dirty 80`, `algae 50`, `clean`, `hungry`, `feed`, `sick`, `heal`, `info`, `customer 3`, `clear`.
+  Tank commands act on the tank you're looking at (or the nearest one). Up/Down recalls earlier commands.
+- **Tank care mini-games:** **Feed by hand** - hold the mouse to shake flakes in and watch the fish rush up;
+  a "Perfect feed" (full fish, little waste) earns reputation. **Gravel vacuum** - steer the siphon with the
+  mouse and hold to push it into the gravel; the dirty water and gunk flow up the tube into a bucket.
+  Get it spotless for a bonus. The quick one-click versions are still there.
 - **Shelves:** carry a product box to a shelf slot and press E to stock it. Customers take items off shelves.
   With empty hands, E takes one item off a slot into a box and F takes the whole slot, so you can rearrange
   shelves without packing them up. An empty slot takes any product.
