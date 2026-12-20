@@ -191,7 +191,7 @@ corner(comp, 14)
 new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
 -- build number, so screenshots show which version is running
 text(comp, { Size = UDim2.fromOffset(120, 16), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -2),
-	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 5" })
+	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 6" })
 text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
 	TextColor3 = THEME.accent, Text = "AquaSupply - Store Computer" })
 local compMoney = text(comp, { Size = UDim2.new(0, 220, 0, 44), Position = UDim2.new(1, -330, 0, 8), Font = Enum.Font.GothamBold,
@@ -694,7 +694,11 @@ RunService.RenderStepped:Connect(function(frameDt)
 			local speed = f.speed * (f.sick and 0.35 or 1) * (f.fry and 0.8 or 1) * (def.size > 1.2 and 0.7 or 1)
 			local target = f.target
 			if feeding and not def.bottom then
-				target = Vector3.new(top.X + math.sin(f.phase) * 2.5, top.Y, top.Z + math.cos(f.phase) * 1.2)
+				-- crowd the surface where the flakes land (in the tank's own space, so never outside it)
+				local hx = area.Size.X / 2 - 0.4 - def.size * 0.5
+				local hz = area.Size.Z / 2 - 0.3 - def.size * 0.3
+				target = area.CFrame * Vector3.new(math.clamp(math.sin(f.phase * 0.3) * 1.5, -hx, hx), area.Size.Y / 2 - 0.3 - def.size * 0.2,
+					math.clamp(math.cos(f.phase * 0.3) * 0.8, -hz, hz))
 				speed *= 1.8
 			end
 			local to = target - f.pos
@@ -714,6 +718,18 @@ RunService.RenderStepped:Connect(function(frameDt)
 				end
 				f.dir = f.dir.Unit
 				f.pos += f.dir * math.min(speed * dt, to.Magnitude)
+			end
+			-- never leave the tank: keep the fish inside the swim area (allowing for its size)
+			do
+				local lp = area.CFrame:PointToObjectSpace(f.pos)
+				local m = def.size * 0.45
+				local hs = area.Size / 2
+				local cx = math.clamp(lp.X, -hs.X + m, hs.X - m)
+				local cy = math.clamp(lp.Y, -hs.Y + def.size * 0.15, hs.Y - def.size * 0.15)
+				local cz = math.clamp(lp.Z, -hs.Z + m * 0.6, hs.Z - m * 0.6)
+				if cx ~= lp.X or cy ~= lp.Y or cz ~= lp.Z then
+					f.pos = area.CFrame * Vector3.new(cx, cy, cz)
+				end
 			end
 			f.phase += dt * (6 + speed * 4)
 			local flat = Vector3.new(f.dir.X, math.clamp(f.dir.Y, -0.5, 0.5), f.dir.Z)

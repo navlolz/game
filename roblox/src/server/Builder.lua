@@ -346,6 +346,135 @@ function Builder.productModel(parent: Instance, def, cf: CFrame)
 end
 
 -- decoration / plant inside a tank, sitting on the gravel at cf
+-- vertical cylinder (Roblox cylinders run along X, so turn it upright)
+local function vcyl(parent: Instance, height: number, dia: number, cf: CFrame, color: Color3, mat: Enum.Material?, opts)
+	local o = { Shape = Enum.PartType.Cylinder, CanCollide = false, CastShadow = false }
+	if opts then
+		for k, v in opts do
+			o[k] = v
+		end
+	end
+	return P(parent, Vector3.new(height, dia, dia), cf * CFrame.Angles(0, 0, math.pi / 2), color, mat, o)
+end
+
+-- Submersible glass heater: clear tube with a coiled element inside that glows orange while it
+-- heats, a black control cap with a temperature dial and an indicator light, suction cups holding
+-- it to the back glass, and the power cord running up out of the water. `cf` = bottom of the tube.
+function Builder.heater(parent: Instance, cf: CFrame, big: boolean?)
+	local h = big and 3.0 or 2.4
+	local m = Instance.new("Model")
+	m.Name = "Heater"
+	m.Parent = parent
+	vcyl(m, h, 0.36, cf * CFrame.new(0, h / 2, 0), C3(215, 230, 235), Enum.Material.Glass, { Transparency = 0.55 })
+	-- rounded glass bottom
+	P(m, Vector3.new(0.36, 0.36, 0.36), cf, C3(215, 230, 235), Enum.Material.Glass,
+		{ Shape = Enum.PartType.Ball, Transparency = 0.55, CanCollide = false, CastShadow = false })
+	-- ceramic core with the element wound around it
+	vcyl(m, h * 0.78, 0.16, cf * CFrame.new(0, h * 0.45, 0), C3(225, 215, 195), Enum.Material.SmoothPlastic)
+	local coils = {}
+	local n = big and 12 or 9
+	for k = 0, n - 1 do
+		local y = h * 0.1 + (h * 0.7) * k / (n - 1)
+		local c = vcyl(m, 0.035, 0.22, cf * CFrame.new(0, y, 0) * CFrame.Angles(0.18, 0, 0), C3(70, 55, 45), Enum.Material.Metal)
+		table.insert(coils, c)
+	end
+	-- control cap, dial and indicator light
+	vcyl(m, 0.5, 0.42, cf * CFrame.new(0, h + 0.2, 0), C3(25, 25, 28), Enum.Material.SmoothPlastic)
+	vcyl(m, 0.12, 0.34, cf * CFrame.new(0, h + 0.5, 0), C3(45, 45, 50), Enum.Material.SmoothPlastic)
+	P(m, Vector3.new(0.04, 0.05, 0.14), cf * CFrame.new(0, h + 0.57, 0.08), C3(230, 230, 230), Enum.Material.SmoothPlastic,
+		{ CanCollide = false, CastShadow = false })
+	local led = P(m, Vector3.new(0.08, 0.08, 0.05), cf * CFrame.new(0, h + 0.25, 0.21), C3(255, 70, 40), Enum.Material.Neon,
+		{ CanCollide = false, CastShadow = false })
+	-- suction cups on the back glass
+	for _, y in { h * 0.25, h * 0.8 } do
+		P(m, Vector3.new(0.1, 0.3, 0.3), cf * CFrame.new(0, y, -0.25) * CFrame.Angles(0, math.pi / 2, 0), C3(220, 235, 240), Enum.Material.Glass,
+			{ Shape = Enum.PartType.Cylinder, Transparency = 0.4, CanCollide = false, CastShadow = false })
+	end
+	-- power cord up over the rim
+	P(m, Vector3.new(0.07, 2.4, 0.07), cf * CFrame.new(0, h + 1.6, -0.05), C3(20, 20, 20), Enum.Material.SmoothPlastic,
+		{ CanCollide = false, CastShadow = false })
+	local glow = Instance.new("PointLight")
+	glow.Color = C3(255, 120, 40)
+	glow.Range = 3.5
+	glow.Brightness = 1.2
+	glow.Shadows = false
+	glow.Parent = coils[math.ceil(n / 2)]
+	return { coils = coils, led = led, light = glow }
+end
+
+-- Turns a heater's element on (glowing orange, light on, red indicator) or off (dull metal, green).
+function Builder.setHeater(hp, on: boolean)
+	for _, c in hp.coils do
+		c.Material = on and Enum.Material.Neon or Enum.Material.Metal
+		c.Color = on and C3(255, 110, 30) or C3(70, 55, 45)
+	end
+	hp.light.Enabled = on
+	hp.led.Color = on and C3(255, 60, 40) or C3(60, 220, 90)
+end
+
+-- Air-driven sponge filter: a weighted base, a ribbed foam sponge, the clear uplift tube with a
+-- stream of bubbles rising through it, and the black airline running up out of the tank.
+-- `cf` = centre of the base, sitting on the gravel.
+function Builder.spongeFilter(parent: Instance, cf: CFrame)
+	local m = Instance.new("Model")
+	m.Name = "SpongeFilter"
+	m.Parent = parent
+	vcyl(m, 0.15, 1.15, cf * CFrame.new(0, 0.08, 0), C3(40, 40, 44), Enum.Material.SmoothPlastic)
+	local foam = {}
+	-- the sponge, with grooves around it like a real one
+	for k = 0, 4 do
+		local seg = vcyl(m, 0.3, k % 2 == 0 and 1.0 or 0.92, cf * CFrame.new(0, 0.3 + k * 0.29, 0), C3(45, 45, 48), Enum.Material.Fabric)
+		table.insert(foam, seg)
+	end
+	vcyl(m, 0.12, 0.6, cf * CFrame.new(0, 1.82, 0), C3(40, 40, 44), Enum.Material.SmoothPlastic)
+	-- uplift tube, nearly to the surface, with a bent outlet
+	local tubeH = 2.0
+	vcyl(m, tubeH, 0.3, cf * CFrame.new(0, 1.85 + tubeH / 2, 0), C3(225, 235, 240), Enum.Material.Glass,
+		{ Transparency = 0.6 })
+	P(m, Vector3.new(0.6, 0.3, 0.3), cf * CFrame.new(-0.18, 1.85 + tubeH, 0), C3(225, 235, 240), Enum.Material.Glass,
+		{ Shape = Enum.PartType.Cylinder, Transparency = 0.6, CanCollide = false, CastShadow = false })
+	-- airline tubing
+	P(m, Vector3.new(0.06, 2.6, 0.06), cf * CFrame.new(0.2, 3.1, -0.12), C3(15, 15, 15), Enum.Material.SmoothPlastic,
+		{ CanCollide = false, CastShadow = false })
+	-- bubbles: a steady column up the tube, then spilling out at the surface
+	local src = P(m, Vector3.new(0.1, 0.1, 0.1), cf * CFrame.new(0, 1.9, 0), C3(0, 0, 0), Enum.Material.SmoothPlastic,
+		{ Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+	local b = Instance.new("ParticleEmitter")
+	b.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	b.Color = ColorSequence.new(C3(235, 250, 255))
+	b.LightEmission = 0.3
+	b.Rate = 22
+	b.Lifetime = NumberRange.new(0.55, 0.65)
+	b.Speed = NumberRange.new(3.2, 3.6)
+	b.SpreadAngle = Vector2.new(3, 3)
+	b.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(1, 0.14) })
+	b.Transparency = NumberSequence.new(0.2)
+	b.EmissionDirection = Enum.NormalId.Top
+	b.Parent = src
+	local top = P(m, Vector3.new(0.1, 0.1, 0.1), cf * CFrame.new(-0.4, 3.85, 0), C3(0, 0, 0), Enum.Material.SmoothPlastic,
+		{ Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+	local s2 = Instance.new("ParticleEmitter")
+	s2.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	s2.Color = ColorSequence.new(C3(235, 250, 255))
+	s2.Rate = 14
+	s2.Lifetime = NumberRange.new(0.4, 0.8)
+	s2.Speed = NumberRange.new(0.6, 1.2)
+	s2.SpreadAngle = Vector2.new(60, 60)
+	s2.Acceleration = Vector3.new(0, 1, 0)
+	s2.Size = NumberSequence.new(0.1)
+	s2.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	s2.Parent = top
+	return { foam = foam }
+end
+
+-- sponge goes from charcoal to brown as the tank gets dirty
+function Builder.setSpongeDirt(fp, dirt: number)
+	local c = C3(45, 45, 48):Lerp(C3(105, 80, 45), math.clamp(dirt / 80, 0, 1))
+	for _, f in fp.foam do
+		f.Color = c
+	end
+end
+
 function Builder.tankDecor(parent: Instance, id: string, cf: CFrame)
 	local rng = Random.new(#parent:GetChildren() * 31 + #id)
 	if id == "skull" then

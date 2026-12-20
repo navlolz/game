@@ -130,22 +130,33 @@ function Stores.refreshTank(s, i: number)
 	rt.strip.Color = t.light ~= "" and Color3.new(1, 1, 0.97) or Color3.fromRGB(60, 60, 60)
 	rt.light.Enabled = t.light ~= ""
 	rt.light.Brightness = t.light == "led_plant" and 2.4 or 1.6
-	-- equipment on the back glass
-	rt.equip:ClearAllChildren()
-	if t.filter ~= "" then
-		local fc = rt.cf * CFrame.new(3.3, 7.6, -1.6)
-		Builder.part(rt.equip, Vector3.new(1.3, 2.2, 0.8), fc, Color3.fromRGB(35, 40, 45), Enum.Material.SmoothPlastic, { CanCollide = false })
+	-- equipment on the back glass (rebuilt only when it changes)
+	local ekey = t.filter .. "|" .. t.heater
+	if rt.equipKey ~= ekey then
+		rt.equipKey = ekey
+		rt.equip:ClearAllChildren()
+		rt.heaterParts = nil
+		rt.spongeParts = nil
 		if t.filter == "sponge_filter" then
-			rt.equip:ClearAllChildren()
-			Builder.part(rt.equip, Vector3.new(0.8, 1.2, 0.8), rt.cf * CFrame.new(3.6, 5.3, -1.3), Color3.fromRGB(60, 60, 60),
-				Enum.Material.Foil, { CanCollide = false, Shape = Enum.PartType.Cylinder, Orientation = Vector3.new(0, 0, 90) })
+			rt.spongeParts = Builder.spongeFilter(rt.equip, rt.cf * CFrame.new(3.7, 4.72, -1.15))
+		elseif t.filter ~= "" then
+			-- hang-on-back filter: body behind the tank, intake tube down into the water, waterfall lip
+			local fc = rt.cf * CFrame.new(3.2, 8.3, -2.45)
+			Builder.part(rt.equip, Vector3.new(1.8, 2.0, 0.9), fc, Color3.fromRGB(30, 33, 38), Enum.Material.SmoothPlastic, { CanCollide = false })
+			Builder.part(rt.equip, Vector3.new(1.4, 0.1, 0.7), fc * CFrame.new(0, 0.6, 0.75), Color3.fromRGB(40, 44, 50), Enum.Material.SmoothPlastic,
+				{ CanCollide = false })
+			Builder.part(rt.equip, Vector3.new(0.25, 3.2, 0.25), rt.cf * CFrame.new(2.6, 6.6, -1.6), Color3.fromRGB(30, 33, 38),
+				Enum.Material.SmoothPlastic, { CanCollide = false })
+		end
+		if t.heater ~= "" then
+			rt.heaterParts = Builder.heater(rt.equip, rt.cf * CFrame.new(-4.3, 5.2, -1.55), t.heater == "heater_big")
+			rt.heatOn = true
+			rt.heatT = 4 + math.random() * 6
+			Builder.setHeater(rt.heaterParts, true)
 		end
 	end
-	if t.heater ~= "" then
-		Builder.part(rt.equip, Vector3.new(0.3, 2.6, 0.3), rt.cf * CFrame.new(-4.2, 6.4, -1.5), Color3.fromRGB(200, 215, 225), Enum.Material.Glass,
-			{ CanCollide = false, Transparency = 0.3 })
-		Builder.part(rt.equip, Vector3.new(0.12, 0.12, 0.05), rt.cf * CFrame.new(-4.2, 7.5, -1.33), Color3.fromRGB(255, 90, 40), Enum.Material.Neon,
-			{ CanCollide = false })
+	if rt.spongeParts then
+		Builder.setSpongeDirt(rt.spongeParts, t.dirt)
 	end
 	-- decorations and plants spread across the gravel
 	if rt.decorKey ~= table.concat(t.decor, ",") then
@@ -987,6 +998,17 @@ end
 
 -- ------------------------------------------------------------------ simulation (every 2 seconds)
 function Stores.tick(s, dt: number)
+	-- heaters switch on and off by themselves, like a real thermostat
+	for _, rt in s.tanks do
+		if rt.heaterParts then
+			rt.heatT -= dt
+			if rt.heatT <= 0 then
+				rt.heatOn = not rt.heatOn
+				rt.heatT = rt.heatOn and (14 + math.random() * 10) or (10 + math.random() * 10)
+				Builder.setHeater(rt.heaterParts, rt.heatOn)
+			end
+		end
+	end
 	local up = s.data.upgrades
 	local filtration = (up.filtration or 0) > 0 and 0.75 or 1
 	local uv = (up.uv or 0) > 0
@@ -1003,7 +1025,8 @@ function Stores.tick(s, dt: number)
 				end
 			end
 		end
-		local filt = Config.FILTER_POWER[t.filter] or 1
+		-- no filter: the water fouls much faster and fish are more likely to get sick
+		local filt = Config.FILTER_POWER[t.filter] or 1.6
 		local plants = 0
 		for _, id in t.decor do
 			local p = Config.ProductById[id]
@@ -1040,6 +1063,9 @@ function Stores.tick(s, dt: number)
 				end
 				if f.h > 85 then
 					risk += 0.004
+				end
+				if t.filter == "" then
+					risk += 0.0008
 				end
 				if t.heater == "" and not (d and d.coldwater) then
 					risk += 0.0008
