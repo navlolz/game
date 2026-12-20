@@ -61,7 +61,7 @@ C.DEV_PRODUCTS = {
 	{ key = "spa_day", id = 0, name = "Spa Day", desc = "Every tank cleaned, every fish fed and cured instantly.", spa = true },
 }
 C.PREMIUM_BONUS = 0.10        -- Roblox Premium members earn 10% more (and Premium playtime earns you Robux)
-C.DAILY_REWARD = { 150, 250, 400, 600, 900, 1300, 2000 } -- day 1..7 login streak cash
+C.DAILY_REWARD = { 100, 150, 250, 350, 500, 700, 1000 } -- day 1..7 login streak cash
 
 function C.level(xp: number): number
 	return 1 + math.floor(math.sqrt(xp / 250))
@@ -3901,7 +3901,7 @@ corner(comp, 14)
 new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
 -- build number, so screenshots show which version is running
 text(comp, { Size = UDim2.fromOffset(120, 16), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -2),
-	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 13" })
+	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 14" })
 text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
 	TextColor3 = THEME.accent, Text = "AquaSupply - Store Computer" })
 local compMoney = text(comp, { Size = UDim2.new(0, 220, 0, 44), Position = UDim2.new(1, -330, 0, 8), Font = Enum.Font.GothamBold,

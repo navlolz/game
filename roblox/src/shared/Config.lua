@@ -35,7 +35,7 @@ C.DEV_PRODUCTS = {
 	{ key = "spa_day", id = 0, name = "Spa Day", desc = "Every tank cleaned, every fish fed and cured instantly.", spa = true },
 }
 C.PREMIUM_BONUS = 0.10        -- Roblox Premium members earn 10% more (and Premium playtime earns you Robux)
-C.DAILY_REWARD = { 150, 250, 400, 600, 900, 1300, 2000 } -- day 1..7 login streak cash
+C.DAILY_REWARD = { 100, 150, 250, 350, 500, 700, 1000 } -- day 1..7 login streak cash
 
 function C.level(xp: number): number
 	return 1 + math.floor(math.sqrt(xp / 250))
