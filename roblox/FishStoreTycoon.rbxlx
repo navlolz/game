@@ -1079,16 +1079,17 @@ function Builder.store(cf: CFrame, ownerName: string)
 		end
 	end
 	-- floor tiles (checkerboard) inside
-	P(model, Vector3.new(W, 0.6, D), L(0, 0.5, 0), C3(225, 225, 220), Enum.Material.Marble, { Name = "Floor" })
+	P(model, Vector3.new(W, 0.6, D), L(0, 0.5, 0), C3(168, 162, 150), Enum.Material.Marble, { Name = "Floor" })
 	for ix = 0, 8 do
 		for iz = 0, 5 do
 			if (ix + iz) % 2 == 0 then
-				P(model, Vector3.new(8, 0.05, 8), L(-W / 2 + 4 + ix * 8, 0.82, -D / 2 + 4 + iz * 8), C3(70, 120, 160),
+				P(model, Vector3.new(8, 0.05, 8), L(-W / 2 + 4 + ix * 8, 0.82, -D / 2 + 4 + iz * 8), C3(92, 108, 116),
 					Enum.Material.SmoothPlastic, { CanCollide = false })
 			end
 		end
 	end
-	local wallC, trimC = C3(235, 230, 220), C3(40, 95, 140)
+	-- muted sage walls: easy on the eyes, and the tanks stand out against them
+	local wallC, trimC = C3(146, 164, 154), C3(40, 80, 95)
 	-- back and side walls
 	P(model, Vector3.new(W + 2, WALL_H, 1), L(0, WALL_H / 2, -D / 2 - 0.5), wallC, Enum.Material.Plaster)
 	for _, sx in { -1, 1 } do
@@ -1132,11 +1133,11 @@ function Builder.store(cf: CFrame, ownerName: string)
 	-- ceiling lights
 	for _, x in { -24, 0, 24 } do
 		for _, z in { -12, 8 } do
-			local lp = P(model, Vector3.new(10, 0.3, 1.5), L(x, WALL_H - 0.2, z), C3(255, 255, 245), Enum.Material.Neon)
+			local lp = P(model, Vector3.new(10, 0.3, 1.5), L(x, WALL_H - 0.2, z), C3(255, 236, 205), Enum.Material.Neon)
 			local pl = Instance.new("PointLight")
 			pl.Range = 26
-			pl.Brightness = 1.1
-			pl.Color = C3(255, 248, 235)
+			pl.Brightness = 0.85
+			pl.Color = C3(255, 232, 200)
 			pl.Parent = lp
 		end
 	end
@@ -1214,7 +1215,7 @@ function Builder.tank(parent: Instance, cf: CFrame, index: number)
 	local algae = P(m, Vector3.new(9.6, 4.6, 0.05), cf * CFrame.new(0, 6.5, 1.78), C3(80, 140, 50), Enum.Material.SmoothPlastic,
 		{ Name = "Algae", Transparency = 1, CanCollide = false, CastShadow = false })
 	-- background and rim + hood with a light strip
-	P(m, Vector3.new(9.8, 4.8, 0.1), cf * CFrame.new(0, 6.5, -1.98), C3(30, 60, 90), Enum.Material.SmoothPlastic)
+	P(m, Vector3.new(9.8, 4.8, 0.1), cf * CFrame.new(0, 6.5, -1.98), C3(10, 22, 32), Enum.Material.SmoothPlastic, { Name = "Background" })
 	P(m, Vector3.new(10.3, 0.5, 4.3), cf * CFrame.new(0, 9.2, 0), C3(25, 30, 40), Enum.Material.SmoothPlastic, { Name = "Hood" })
 	local strip = P(m, Vector3.new(9, 0.1, 1), cf * CFrame.new(0, 8.92, 0), C3(255, 255, 250), Enum.Material.Neon, { Name = "LightStrip", CanCollide = false })
 	local light = Instance.new("SpotLight")
@@ -1350,20 +1351,17 @@ function Builder.heater(parent: Instance, cf: CFrame, big: boolean?, topY: numbe
 	local m = Instance.new("Model")
 	m.Name = "Heater"
 	m.Parent = parent
-	-- glass tube with a rounded end
-	vcyl(m, h, r * 2, cf * CFrame.new(0, h / 2, 0), CLEAR, Enum.Material.SmoothPlastic, clear(0.5))
-	P(m, Vector3.new(r * 2, r * 2, r * 2), cf, CLEAR, Enum.Material.SmoothPlastic, (function()
-		local o = clear(0.5)
-		o.Shape = Enum.PartType.Ball
-		return o
-	end)())
-	-- ceramic core running the full length, element wound tightly around it
-	vcyl(m, h * 0.95, 0.15, cf * CFrame.new(0, h * 0.5, 0), C3(230, 222, 205), Enum.Material.SmoothPlastic)
+	-- glass tube (only a faint tint, so the element inside is what you see) and a black end cap
+	vcyl(m, h, r * 2, cf * CFrame.new(0, h / 2, 0), C3(200, 215, 210), Enum.Material.SmoothPlastic,
+		{ Transparency = 0.78, Reflectance = 0, CanCollide = false, CastShadow = false })
+	vcyl(m, 0.22, r * 2 + 0.03, cf * CFrame.new(0, 0.05, 0), C3(25, 25, 28), Enum.Material.SmoothPlastic)
+	-- grey core running the full length, copper element wound tightly around it
+	vcyl(m, h * 0.92, 0.14, cf * CFrame.new(0, h * 0.5, 0), C3(110, 105, 98), Enum.Material.SmoothPlastic)
 	local coils = {}
 	local n = big and 16 or 13
 	for k = 0, n - 1 do
 		local y = h * 0.08 + (h * 0.8) * k / (n - 1)
-		table.insert(coils, vcyl(m, 0.04, 0.24, cf * CFrame.new(0, y, 0) * CFrame.Angles(0.15, 0, 0), C3(70, 55, 45), Enum.Material.Metal))
+		table.insert(coils, vcyl(m, 0.05, 0.22, cf * CFrame.new(0, y, 0) * CFrame.Angles(0.15, 0, 0), C3(160, 95, 55), Enum.Material.Metal))
 	end
 	-- control head sitting right on the tube
 	vcyl(m, 0.55, 0.46, cf * CFrame.new(0, h + 0.27, 0), C3(25, 25, 28), Enum.Material.SmoothPlastic)
@@ -1398,7 +1396,7 @@ end
 function Builder.setHeater(hp, on: boolean)
 	for _, c in hp.coils do
 		c.Material = on and Enum.Material.Neon or Enum.Material.Metal
-		c.Color = on and C3(255, 110, 30) or C3(70, 55, 45)
+		c.Color = on and C3(255, 110, 30) or C3(160, 95, 55)
 	end
 	hp.light.Enabled = on
 	hp.led.Color = on and C3(255, 60, 40) or C3(60, 220, 90)
@@ -3896,7 +3894,7 @@ corner(comp, 14)
 new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
 -- build number, so screenshots show which version is running
 text(comp, { Size = UDim2.fromOffset(120, 16), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -2),
-	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 11" })
+	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 12" })
 text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
 	TextColor3 = THEME.accent, Text = "AquaSupply - Store Computer" })
 local compMoney = text(comp, { Size = UDim2.new(0, 220, 0, 44), Position = UDim2.new(1, -330, 0, 8), Font = Enum.Font.GothamBold,
