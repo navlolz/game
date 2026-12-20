@@ -36,7 +36,7 @@ func _build() -> void:
 	Mk.box(self, Vector3(W - 0.032, top, 0.02), pb, Vector3(0, top * 0.5, -DEPTH * 0.5 + 0.012))   # fits between the side panels
 	var slot_mat := Mk.mat(Color(0.12, 0.12, 0.13), 0.8)
 	for sx in [-1, 1]:
-		var x: float = sx * (W * 0.5 - 0.02)
+		var x: float = sx * (W * 0.5 - 0.038)   # just inside the end panel: flush faces would flicker
 		Mk.box(self, Vector3(0.04, top + 0.04, 0.05), metal, Vector3(x, (top + 0.04) * 0.5, -DEPTH * 0.5 + 0.03))
 		for k in range(int(top / 0.05)):
 			Mk.box(self, Vector3(0.008, 0.022, 0.002), slot_mat, Vector3(x, 0.05 + k * 0.05, -DEPTH * 0.5 + 0.056)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -59,11 +59,11 @@ func _build() -> void:
 		n.position = slot_pos(i)
 		add_child(n)
 		slot_nodes.append(n)
-		var lb := Mk.label(self, "", 14, slot_pos(i) + Vector3(0, -0.035, DEPTH * 0.5 + 0.006), Color(0.1, 0.1, 0.1))
+		var lb := Mk.label(self, "", 14, slot_pos(i) + Vector3(0, -0.035, DEPTH * 0.5 + 0.0075), Color(0.1, 0.1, 0.1))
 		lb.outline_size = 0
 		tag_labels.append(lb)
 		Mk.box(self, Vector3(W / cols - 0.06, 0.04, 0.004), Mk.mat(Color(1, 0.98, 0.85), 0.3), slot_pos(i) + Vector3(0, -0.035, DEPTH * 0.5 + 0.002))
-		Mk.box(self, Vector3(W / cols - 0.06, 0.006, 0.0045), Mk.mat(Color(0.85, 0.15, 0.1), 0.4), slot_pos(i) + Vector3(0, -0.017, DEPTH * 0.5 + 0.002))
+		Mk.box(self, Vector3(W / cols - 0.06, 0.006, 0.0045), Mk.mat(Color(0.85, 0.15, 0.1), 0.4), slot_pos(i) + Vector3(0, -0.017, DEPTH * 0.5 + 0.0035))
 	var body := Mk.collider(self, Vector3(W, top, DEPTH), Vector3(0, top * 0.5, 0))
 	body.set_meta("interact", self)
 

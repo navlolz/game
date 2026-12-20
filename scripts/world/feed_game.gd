@@ -13,6 +13,9 @@ var tub: Node3D
 var target := Vector3.ZERO
 var pouring := false
 var tilt := 0.0
+var anchor := Vector3.ZERO
+const MOUTH_H := 0.07             # how high above the water the shaker's lid hangs
+const LID := Vector3(0, 0.056, 0)  # the lid holes, in the shaker's own frame
 var pour_acc := 0.0
 var dropped := 0
 var chunky := false
@@ -41,7 +44,8 @@ func setup(t, m) -> void:
 	cam.transform = Transform3D(Basis.looking_at(c - from, Vector3.UP), from)
 	cam.make_current()
 	target = Vector3(0, tank.water_h, 0)
-	tub.position = target + Vector3(0, 0.1, 0)
+	anchor = target + Vector3(0, MOUTH_H, 0)
+	tub.position = anchor + Vector3(0, 0.05, 0)
 	_update_overlay()
 
 func _avg_hunger() -> float:
@@ -132,7 +136,9 @@ func _aim(mp: Vector2) -> void:
 		return
 	var o := cam.project_ray_origin(mp)
 	var d := cam.project_ray_normal(mp)
-	var plane_y: float = tank.water_root.global_position.y + tank.water_h
+	# the shaker's mouth hangs MOUTH_H above the water right under the cursor, and the flakes drop
+	# straight down from there, so aim at that height (not the water) to keep it under the mouse
+	var plane_y: float = tank.water_root.global_position.y + tank.water_h + MOUTH_H
 	if absf(d.y) < 0.001:
 		return
 	var t := (plane_y - o.y) / d.y
@@ -151,7 +157,7 @@ func _sprinkle(n: int) -> void:
 	var up: Vector3 = tub.global_basis.y.normalized()
 	for i in range(n):
 		var a := randf() * TAU
-		var hole := Vector3(cos(a) * 0.016, 0.056, sin(a) * 0.016) if randf() < 0.85 else Vector3(0, 0.056, 0)
+		var hole := Vector3(cos(a) * 0.016, LID.y, sin(a) * 0.016) if randf() < 0.85 else LID
 		var b := MeshInstance3D.new()
 		if chunky:
 			b.mesh = SphereMesh.new()
@@ -167,7 +173,7 @@ func _sprinkle(n: int) -> void:
 		add_child(b)
 		b.global_position = tub.to_global(hole)
 		b.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
-		var v := up * randf_range(0.12, 0.3) + Vector3(randf_range(-0.05, 0.05), 0, randf_range(-0.05, 0.05))
+		var v := up * randf_range(0.02, 0.06) + Vector3(randf_range(-0.02, 0.02), 0, randf_range(-0.02, 0.02))   # drop, not fling
 		_airborne.append([b, v, Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))])
 		dropped += 1
 	if Time.get_ticks_msec() - _alerted_ms > 1500:
@@ -180,13 +186,13 @@ func _sprinkle(n: int) -> void:
 func _process(delta: float) -> void:
 	if finished:
 		return
-	var p := tub.position
-	var want := target + Vector3(0, 0.1, 0)
-	p = p.lerp(want, clampf(delta * 12.0, 0.0, 1.0))
 	tilt = move_toward(tilt, 1.0 if pouring else 0.0, delta * 5.0)
-	# tip the tub towards the water and give it a little shake while pouring
+	# tip the shaker towards the water and give it a little shake while pouring
 	tub.rotation = Vector3(0, 0, -tilt * 2.1 + (sin(Time.get_ticks_msec() * 0.04) * 0.12 * tilt))
-	tub.position = p + Vector3(0.04 * tilt, 0, 0)
+	# keep the lid (where the flakes come out) on the cursor: upright it hovers just above that spot,
+	# tipped over the lid itself sits there
+	anchor = anchor.lerp(target + Vector3(0, MOUTH_H, 0), clampf(delta * 14.0, 0.0, 1.0))
+	tub.position = anchor - tub.basis * (LID * tilt) + Vector3(0, 0.05 * (1.0 - tilt), 0)
 	_fly(delta)
 	if pouring and tilt > 0.7:
 		pour_acc += delta * (8.0 if chunky else 14.0)

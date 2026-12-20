@@ -14,6 +14,7 @@ var shots := [
 	{"pos": Vector3(-3, 0, 9.5), "yaw": PI * 0.5 + 0.35, "pitch": 0.0, "name": "s_dusk", "time": 20 * 60 + 10},
 	{"pos": Vector3(0, 0, 12.0), "yaw": PI, "pitch": 0.1, "name": "s_across", "time": 11 * 60},
 	{"pos": Vector3(-12.0, 0, 17.5), "yaw": PI, "pitch": 0.45, "name": "s_tree_close", "time": 11 * 60},
+	{"pos": Vector3(0.8, 0, -0.9), "yaw": -2.48, "pitch": -0.25, "name": "s_shelf_end"},
 	{"pos": Vector3(-2.5, 0, 14.0), "yaw": -0.15, "pitch": 0.12, "name": "s_night", "time": 21 * 60 + 30},
 	{"pos": Vector3(4, 0, 9.0), "yaw": -PI * 0.5 - 0.5, "pitch": 0.1, "name": "s_rain", "time": 13 * 60, "weather": "rainy"},
 	{"pos": Vector3(-2, 0, 10.5), "yaw": PI * 0.5 + 0.2, "pitch": -0.35, "name": "s_puddles", "time": 14 * 60, "weather": "storm"},
