@@ -1,0 +1,3482 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+  <Item class="ReplicatedStorage" referent="RBX00000001">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="RBX00000002">
+      <Properties>
+        <string name="Name">FishStore</string>
+      </Properties>
+      <Item class="ModuleScript" referent="RBX00000003">
+        <Properties>
+          <string name="Name">Config</string>
+          <ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Fish Store Tycoon: all game data (fish, products, upgrades, staff, bills, timings).
+-- Edit numbers here to rebalance the game.
+
+local C = {}
+
+-- time: the store is open 8:00-20:00 (DAY_SECONDS real seconds), then night (NIGHT_SECONDS)
+C.DAY_SECONDS = 480
+C.NIGHT_SECONDS = 120
+C.OPEN_HOUR = 8
+C.CLOSE_HOUR = 20
+
+C.START_MONEY = 600
+C.MAX_TANKS = 6
+C.MAX_SHELVES = 3
+C.SHELF_SLOTS = 6
+C.TANK_CAPACITY = 16          -- "fish units" per tank (small fish 1, medium 2, big 3-4)
+C.MAX_CUSTOMERS = 6           -- per store at once
+C.DELIVERY_SECONDS = 25
+C.EXPRESS_SECONDS = 8
+
+-- Optional monetization: put your Game Pass id here (0 = off). Owners get 2x sale money.
+C.DOUBLE_CASH_PASS_ID = 0
+
+function C.level(xp: number): number
+	return 1 + math.floor(math.sqrt(xp / 250))
+end
+function C.xpForLevel(lv: number): number
+	return 250 * (lv - 1) * (lv - 1)
+end
+
+local function rgb(hex: string): Color3
+	return Color3.fromHex(hex)
+end
+
+-- id, name, cost, price, colour 1, colour 2, length (studs), shape, level, flags
+C.FISH = {}
+C.FishById = {}
+local fish = {
+	{ "guppy", "Fancy Guppy", 1.5, 4.5, "4fc3f7", "ff7043", 0.55, "slim", 1, { school = true, breeds = true } },
+	{ "neon", "Neon Tetra", 1.0, 3.5, "29b6f6", "e53935", 0.45, "slim", 1, { school = true } },
+	{ "platy", "Red Platy", 1.5, 4.0, "e53935", "ff8a65", 0.55, "slim", 1, { breeds = true } },
+	{ "molly", "Black Molly", 2.0, 5.0, "212121", "424242", 0.65, "slim", 1, { breeds = true } },
+	{ "zebra", "Zebra Danio", 1.0, 3.0, "cfd8dc", "1a237e", 0.5, "slim", 1, { school = true } },
+	{ "betta", "Betta", 4.0, 12.0, "c62828", "6a1b9a", 0.7, "fancy", 1, {} },
+	{ "goldfish", "Goldfish", 2.0, 6.0, "ff9800", "ffcc80", 0.8, "round", 1, { coldwater = true } },
+	{ "cory", "Panda Cory", 3.0, 7.0, "eeeeee", "212121", 0.5, "flat", 1, { bottom = true, school = true } },
+	{ "swordtail", "Swordtail", 2.0, 6.0, "ff7043", "212121", 0.7, "slim", 2, { breeds = true } },
+	{ "pleco", "Bristlenose Pleco", 5.0, 14.0, "5d4037", "8d6e63", 0.8, "flat", 2, { bottom = true, algae = true } },
+	{ "angelfish", "Angelfish", 6.0, 16.0, "e0e0e0", "212121", 1.0, "tall", 2, {} },
+	{ "gourami", "Dwarf Gourami", 4.0, 11.0, "1e88e5", "e53935", 0.7, "round", 2, {} },
+	{ "rasbora", "Harlequin Rasbora", 1.5, 4.0, "ff8a65", "263238", 0.45, "slim", 2, { school = true } },
+	{ "cherry_barb", "Cherry Barb", 1.5, 4.0, "d32f2f", "ff8a80", 0.5, "slim", 2, { school = true } },
+	{ "shrimp", "Cherry Shrimp", 1.0, 3.0, "e53935", "ff5252", 0.3, "shrimp", 2, { bottom = true, algae = true } },
+	{ "ram", "German Blue Ram", 6.0, 16.0, "fdd835", "1e88e5", 0.6, "round", 3, {} },
+	{ "puffer", "Dwarf Puffer", 5.0, 13.0, "fbc02d", "558b2f", 0.4, "round", 3, {} },
+	{ "oscar", "Oscar", 12.0, 32.0, "455a64", "ff6d00", 1.5, "round", 4, { big = true } },
+	{ "clownfish", "Clownfish", 10.0, 26.0, "ff6f00", "ffffff", 0.6, "round", 4, {} },
+	{ "discus", "Discus", 20.0, 55.0, "26c6da", "8d6e63", 1.1, "tall", 5, {} },
+	{ "blue_tang", "Blue Tang", 18.0, 45.0, "1565c0", "fdd835", 0.9, "tall", 5, {} },
+	{ "lionfish", "Lionfish", 30.0, 80.0, "c62828", "fafafa", 1.2, "fancy", 6, { big = true } },
+	{ "arowana", "Silver Arowana", 40.0, 110.0, "cfd8dc", "90a4ae", 2.0, "long", 6, { big = true } },
+}
+for _, f in fish do
+	local d = {
+		id = f[1], name = f[2], cost = f[3], price = f[4], c1 = rgb(f[5]), c2 = rgb(f[6]),
+		size = f[7], shape = f[8], level = f[9],
+	}
+	for k, v in f[10] do
+		d[k] = v
+	end
+	-- tank space a fish takes up
+	d.units = d.size < 0.6 and 1 or (d.size < 1.0 and 2 or (d.size < 1.6 and 3 or 4))
+	d.batch = d.school and 6 or (d.big and 1 or 2)   -- fish per delivery bag
+	table.insert(C.FISH, d)
+	C.FishById[d.id] = d
+end
+
+-- id, name, cost, price, category, level, colour, per box
+C.PRODUCTS = {}
+C.ProductById = {}
+C.CATEGORIES = { "Food", "Filters", "Heaters", "Lighting", "Substrate", "Plants", "Decor", "Care", "Tanks" }
+local products = {
+	{ "flakes", "Tropical Flakes", 2, 6, "Food", 1, "ffb300", 12 },
+	{ "pellets", "Sinking Pellets", 3, 8, "Food", 1, "8d6e63", 12 },
+	{ "bloodworms", "Frozen Bloodworms", 4, 10, "Food", 2, "c62828", 10 },
+	{ "sponge_filter", "Sponge Filter", 6, 15, "Filters", 1, "37474f", 6 },
+	{ "hob_filter", "Hang-On-Back Filter", 15, 35, "Filters", 1, "263238", 4 },
+	{ "canister", "Canister Filter", 45, 99, "Filters", 3, "212121", 2 },
+	{ "heater", "50W Heater", 8, 19, "Heaters", 1, "90a4ae", 6 },
+	{ "heater_big", "150W Heater", 14, 32, "Heaters", 2, "78909c", 4 },
+	{ "led", "LED Light Bar", 12, 29, "Lighting", 1, "eceff1", 4 },
+	{ "led_plant", "Planted LED", 30, 69, "Lighting", 2, "fff9c4", 3 },
+	{ "gravel", "Natural Gravel", 5, 12, "Substrate", 1, "bcaaa4", 6 },
+	{ "black_sand", "Black Sand", 7, 15, "Substrate", 1, "37474f", 6 },
+	{ "aqua_soil", "Aqua Soil", 12, 28, "Substrate", 2, "4e342e", 6 },
+	{ "java_fern", "Java Fern", 3, 8, "Plants", 1, "2e7d32", 6 },
+	{ "anubias", "Anubias Nana", 3.5, 9, "Plants", 1, "1b5e20", 6 },
+	{ "amazon_sword", "Amazon Sword", 4, 10, "Plants", 1, "43a047", 6 },
+	{ "vallisneria", "Vallisneria", 2.5, 7, "Plants", 1, "7cb342", 6 },
+	{ "java_moss", "Java Moss", 2, 6, "Plants", 2, "33691e", 6 },
+	{ "skull", "Giant Skull", 8, 20, "Decor", 1, "f5f5f5", 4 },
+	{ "castle", "Castle", 10, 25, "Decor", 1, "9e9e9e", 4 },
+	{ "driftwood", "Driftwood", 7, 17, "Decor", 1, "6d4c41", 4 },
+	{ "volcano", "Bubbling Volcano", 9, 22, "Decor", 2, "4e342e", 4 },
+	{ "treasure", "Treasure Chest", 5, 13, "Decor", 1, "8d6e63", 4 },
+	{ "medicine", "Fish Medicine", 4, 10, "Care", 1, "7e57c2", 10 },
+	{ "conditioner", "Water Conditioner", 3, 8, "Care", 1, "29b6f6", 10 },
+	{ "test_kit", "Water Test Kit", 8, 18, "Care", 2, "ffffff", 6 },
+	{ "net", "Fish Net", 1.5, 4, "Care", 1, "00897b", 12 },
+	{ "tank_kit", "10 Gallon Tank Kit", 20, 45, "Tanks", 1, "b3e5fc", 2 },
+	{ "tank_kit_big", "29 Gallon Tank Kit", 45, 99, "Tanks", 3, "81d4fa", 2 },
+}
+for _, p in products do
+	local d = { id = p[1], name = p[2], cost = p[3], price = p[4], cat = p[5], level = p[6], color = rgb(p[7]), box = p[8] }
+	table.insert(C.PRODUCTS, d)
+	C.ProductById[d.id] = d
+end
+
+-- what installing a product into a tank does
+C.FILTER_POWER = { sponge_filter = 0.7, hob_filter = 0.5, canister = 0.35 }
+C.LIGHTS = { led = 1, led_plant = 2 }
+C.HEATERS = { heater = true, heater_big = true }
+
+-- upgrades: costs per level, level needed per level
+C.UPGRADES = {
+	{ id = "tank", name = "Extra Display Tank", desc = "Adds another display tank to your store.",
+		costs = { 300, 600, 1200, 2500, 5000 }, levels = { 1, 2, 3, 4, 5 } },
+	{ id = "shelf", name = "Extra Shelf", desc = "Another shelf for supplies (6 more slots).",
+		costs = { 250, 700 }, levels = { 1, 3 } },
+	{ id = "ads", name = "Advertising", desc = "More customers visit every day.",
+		costs = { 400, 1000, 2500 }, levels = { 1, 3, 5 } },
+	{ id = "music", name = "Store Music", desc = "Customers wait longer in line.", costs = { 250 }, levels = { 1 } },
+	{ id = "auto_feeder", name = "Auto Feeders", desc = "Every tank is fed at 9:00 and 17:00.", costs = { 600 }, levels = { 2 } },
+	{ id = "filtration", name = "Central Filtration", desc = "Tanks get dirty 25% slower.", costs = { 800 }, levels = { 2 } },
+	{ id = "uv", name = "UV Sterilizers", desc = "Half the chance of disease, less algae.", costs = { 1200 }, levels = { 3 } },
+	{ id = "express", name = "Express Delivery", desc = "Deliveries arrive 3x faster.", costs = { 700 }, levels = { 2 } },
+}
+C.UpgradeById = {}
+for _, u in C.UPGRADES do
+	C.UpgradeById[u.id] = u
+end
+
+C.STAFF = {
+	{ id = "cashier", name = "Cashier", desc = "Checks out customers at the register.", wage = 45, level = 2 },
+	{ id = "stocker", name = "Stocker", desc = "Moves boxes to storage and keeps shelves full.", wage = 45, level = 2 },
+	{ id = "aquarist", name = "Aquarist", desc = "Feeds fish, cleans tanks, treats sick fish.", wage = 65, level = 3 },
+}
+C.StaffById = {}
+for _, s in C.STAFF do
+	C.StaffById[s.id] = s
+end
+
+-- nightly bills
+function C.bills(tanks: number, shelves: number, cleans: number)
+	return {
+		{ "Rent", 40 + 15 * (tanks - 1) + 10 * (shelves - 1) },
+		{ "Electricity", 6 * tanks + 2 * shelves },
+		{ "Water", 3 * tanks + 2 * cleans },
+	}
+end
+
+function C.itemName(id: string): string
+	local f = C.FishById[id]
+	if f then
+		return f.name
+	end
+	local p = C.ProductById[id]
+	return p and p.name or id
+end
+
+function C.itemPrice(id: string): number
+	local f = C.FishById[id]
+	if f then
+		return f.price
+	end
+	local p = C.ProductById[id]
+	return p and p.price or 0
+end
+
+return C
+]]></ProtectedString>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="RBX00000004">
+        <Properties>
+          <string name="Name">FishModel</string>
+          <ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Builds a little fish out of parts. Returns the model plus the parts and their offsets from the
+-- body, so the client can swim it around and wag the tail every frame cheaply.
+
+local FishModel = {}
+
+local function part(parent: Instance, size: Vector3, color: Color3, mesh: Enum.MeshType?): BasePart
+	local p = Instance.new("Part")
+	p.Size = size
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if mesh then
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = mesh
+		m.Parent = p
+	end
+	p.Parent = parent
+	return p
+end
+
+-- def: a Config.FISH entry. scale: 1 for adults, smaller for fry.
+-- returns model, list of { part, offsetCFrame, isTail }
+function FishModel.build(def, scale: number)
+	local L = def.size * scale
+	local model = Instance.new("Model")
+	model.Name = def.id
+	local w, h = L * 0.32, L * 0.42
+	if def.shape == "tall" then
+		w, h = L * 0.22, L * 0.95
+	elseif def.shape == "round" then
+		w, h = L * 0.42, L * 0.55
+	elseif def.shape == "flat" then
+		w, h = L * 0.45, L * 0.28
+	elseif def.shape == "long" then
+		w, h = L * 0.18, L * 0.22
+	elseif def.shape == "shrimp" then
+		w, h = L * 0.3, L * 0.35
+	end
+	local pieces = {}
+	local body = part(model, Vector3.new(w, h, L), def.c1, Enum.MeshType.Sphere)
+	body.Name = "Body"
+	model.PrimaryPart = body
+	local function add(p: BasePart, off: CFrame, tail: boolean?)
+		table.insert(pieces, { p, off, tail == true })
+	end
+	-- belly / side stripe in the second colour
+	local belly = part(model, Vector3.new(w * 0.85, h * 0.5, L * 0.7), def.c2, Enum.MeshType.Sphere)
+	add(belly, CFrame.new(0, -h * 0.18, 0.02 * L))
+	if def.shape == "shrimp" then
+		-- curled body segments and feelers
+		for i = 1, 3 do
+			local s = part(model, Vector3.new(w * (1 - i * 0.2), h * (1 - i * 0.2), L * 0.3), def.c1, Enum.MeshType.Sphere)
+			add(s, CFrame.new(0, -i * h * 0.12, L * (0.3 + i * 0.15)), i == 3)
+		end
+		local feel = part(model, Vector3.new(0.02, 0.02, L * 0.8), def.c2)
+		add(feel, CFrame.new(0, h * 0.2, -L * 0.7) * CFrame.Angles(0.4, 0, 0))
+	else
+		-- tail fin: two angled lobes, translucent at the edges
+		local tl = L * (def.shape == "fancy" and 0.7 or 0.38)
+		local th = h * (def.shape == "fancy" and 1.6 or 1.1)
+		for _, sgn in { 1, -1 } do
+			local lobe = part(model, Vector3.new(0.03, th * 0.55, tl), def.c2)
+			lobe.Transparency = def.shape == "fancy" and 0.15 or 0.25
+			add(lobe, CFrame.new(0, sgn * th * 0.18, L * 0.5 + tl * 0.42) * CFrame.Angles(sgn * 0.45, 0, 0), true)
+		end
+		-- dorsal fin
+		local dh = h * (def.shape == "tall" and 0.9 or (def.shape == "fancy" and 0.8 or 0.45))
+		local dorsal = part(model, Vector3.new(0.03, dh, L * 0.35), def.c2)
+		dorsal.Transparency = 0.2
+		add(dorsal, CFrame.new(0, h * 0.42 + dh * 0.3, L * 0.05) * CFrame.Angles(-0.35, 0, 0))
+		-- pectoral fins
+		for _, sgn in { 1, -1 } do
+			local pec = part(model, Vector3.new(0.02, h * 0.3, L * 0.2), def.c2)
+			pec.Transparency = 0.3
+			add(pec, CFrame.new(sgn * w * 0.45, -h * 0.1, -L * 0.1) * CFrame.Angles(0, sgn * 0.6, 0))
+		end
+		if def.shape == "tall" then
+			-- long trailing belly fin of angelfish / discus
+			local anal = part(model, Vector3.new(0.03, h * 0.6, L * 0.3), def.c2)
+			anal.Transparency = 0.2
+			add(anal, CFrame.new(0, -h * 0.55, L * 0.12) * CFrame.Angles(0.35, 0, 0))
+		end
+	end
+	-- eyes
+	for _, sgn in { 1, -1 } do
+		local eye = part(model, Vector3.new(L * 0.08, L * 0.08, L * 0.08), Color3.new(0.05, 0.05, 0.05), Enum.MeshType.Sphere)
+		add(eye, CFrame.new(sgn * w * 0.38, h * 0.12, -L * 0.36))
+		local glint = part(model, Vector3.new(L * 0.03, L * 0.03, L * 0.03), Color3.new(1, 1, 1), Enum.MeshType.Sphere)
+		add(glint, CFrame.new(sgn * w * 0.45, h * 0.15, -L * 0.39))
+	end
+	return model, pieces
+end
+
+-- place the fish: body at cf, tail wagging by `wag` radians
+function FishModel.place(model: Model, pieces, cf: CFrame, wag: number)
+	local body = model.PrimaryPart :: BasePart
+	body.CFrame = cf
+	for _, pc in pieces do
+		local p, off, tail = pc[1], pc[2], pc[3]
+		if tail then
+			p.CFrame = cf * CFrame.new(0, 0, body.Size.Z * 0.45) * CFrame.Angles(0, wag, 0) * CFrame.new(0, 0, -body.Size.Z * 0.45) * off
+		else
+			p.CFrame = cf * off
+		end
+	end
+end
+
+return FishModel
+]]></ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="RBX00000005">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Script" referent="RBX00000006">
+      <Properties>
+        <string name="Name">FishStoreServer</string>
+        <ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Fish Store Tycoon - server entry point. Builds the town, gives every player a store plot,
+-- runs the day/night clock, the tank simulation, customers, staff and saving.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.FishStore.Config)
+local Builder = require(script.Builder)
+local Stores = require(script.Stores)
+local Customers = require(script.Customers)
+local Save = require(script.Save)
+
+-- ------------------------------------------------------------------ remotes
+local remotes = Instance.new("Folder")
+remotes.Name = "FishStoreRemotes"
+for _, n in { "Notify", "State", "Report", "OpenComputer", "Cash", "Drop" } do
+	local e = Instance.new("RemoteEvent")
+	e.Name = n
+	e.Parent = remotes
+end
+for _, n in { "Order", "BuyUpgrade", "Hire" } do
+	local f = Instance.new("RemoteFunction")
+	f.Name = n
+	f.Parent = remotes
+end
+remotes.Parent = ReplicatedStorage
+Stores.remotes = remotes
+
+-- ------------------------------------------------------------------ world
+Builder.world()
+Lighting.Brightness = 2.2
+Lighting.Ambient = Color3.fromRGB(70, 70, 80)
+Lighting.OutdoorAmbient = Color3.fromRGB(120, 120, 130)
+Lighting.EnvironmentDiffuseScale = 0.6
+Lighting.EnvironmentSpecularScale = 0.6
+pcall(function()
+	Lighting.Technology = Enum.Technology.Future
+end)
+local atmo = Instance.new("Atmosphere")
+atmo.Density = 0.28
+atmo.Haze = 1.2
+atmo.Color = Color3.fromRGB(200, 215, 230)
+atmo.Parent = Lighting
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity = 0.4
+bloom.Size = 20
+bloom.Threshold = 1.6
+bloom.Parent = Lighting
+local cc = Instance.new("ColorCorrectionEffect")
+cc.Saturation = 0.08
+cc.Contrast = 0.05
+cc.Parent = Lighting
+
+-- six plots, three on each side of the street, stores facing the road
+local plots = {}
+for i = 1, 6 do
+	local row = (i - 1) % 2
+	local col = math.floor((i - 1) / 2)
+	local x = (col - 1) * 120
+	local cf
+	if row == 0 then
+		cf = CFrame.new(x, 0, -70)
+	else
+		cf = CFrame.new(x, 0, 70) * CFrame.Angles(0, math.pi, 0)
+	end
+	plots[i] = { cf = cf, owner = nil }
+end
+
+-- ------------------------------------------------------------------ players
+local canSave = {}
+
+local function spawnAtStore(player: Player, s)
+	local char = player.Character
+	if char and s then
+		char:PivotTo(s.b.L(0, 4, 40, math.pi))
+	end
+end
+
+Players.PlayerAdded:Connect(function(player)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local money = Instance.new("IntValue")
+	money.Name = "Money"
+	money.Parent = ls
+	local lvl = Instance.new("IntValue")
+	lvl.Name = "Level"
+	lvl.Parent = ls
+	ls.Parent = player
+
+	local idx = nil
+	for i, p in plots do
+		if not p.owner then
+			idx = i
+			break
+		end
+	end
+	if not idx then
+		player:Kick("This server's street is full (6 stores). Please join another server!")
+		return
+	end
+	plots[idx].owner = player
+	local data, ok = Save.load(player)
+	canSave[player] = ok
+	if not player.Parent then
+		plots[idx].owner = nil
+		return
+	end
+	local s = Stores.create(player, data, plots[idx].cf, idx)
+	player.CharacterAdded:Connect(function()
+		task.wait(0.1)
+		spawnAtStore(player, s)
+	end)
+	player.CharacterRemoving:Connect(function()
+		if s.carry then
+			Stores.drop(s)
+		end
+	end)
+	if player.Character then
+		spawnAtStore(player, s)
+	end
+	Stores.sendState(s)
+	task.delay(2, function()
+		Stores.notify(s, "Welcome to your fish store! Use the ORDER computer at the counter to buy fish and supplies.", "good")
+	end)
+end)
+
+local function saveData(player: Player, s)
+	if canSave[player] and s then
+		Save.write(player, s.data)
+	end
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	local s = Stores.byPlayer[player]
+	if s then
+		if s.carry and s.carry.Parent then
+			-- whatever was in the carried box goes to storage so it isn't lost
+			local kind, id, n = s.carry:GetAttribute("Kind"), s.carry:GetAttribute("Item"), s.carry:GetAttribute("Count")
+			if kind == "product" then
+				s.data.storage[id] = (s.data.storage[id] or 0) + n
+			end
+		end
+		saveData(player, s)
+		Stores.destroy(s)
+	end
+	for _, p in plots do
+		if p.owner == player then
+			p.owner = nil
+		end
+	end
+	canSave[player] = nil
+end)
+
+game:BindToClose(function()
+	for player, s in Stores.byPlayer do
+		saveData(player, s)
+	end
+end)
+
+-- autosave every 2 minutes
+task.spawn(function()
+	while true do
+		task.wait(120)
+		for player, s in Stores.byPlayer do
+			task.spawn(saveData, player, s)
+		end
+	end
+end)
+
+-- ------------------------------------------------------------------ client requests
+remotes.Order.OnServerInvoke = function(player, id, qty)
+	local s = Stores.byPlayer[player]
+	if not s or type(id) ~= "string" then
+		return false, "No store"
+	end
+	return Stores.order(s, id, qty)
+end
+remotes.BuyUpgrade.OnServerInvoke = function(player, id)
+	local s = Stores.byPlayer[player]
+	if not s or type(id) ~= "string" then
+		return false, "No store"
+	end
+	return Stores.buyUpgrade(s, id)
+end
+remotes.Hire.OnServerInvoke = function(player, id, on)
+	local s = Stores.byPlayer[player]
+	if not s or type(id) ~= "string" then
+		return false, "No store"
+	end
+	return Stores.hire(s, id, on == true)
+end
+remotes.Drop.OnServerEvent:Connect(function(player)
+	local s = Stores.byPlayer[player]
+	if s and s.carry then
+		Stores.drop(s)
+	end
+end)
+
+-- ------------------------------------------------------------------ clock and simulation
+local dayLen = Config.DAY_SECONDS
+local nightLen = Config.NIGHT_SECONDS
+local t = 0 -- seconds into the current day/night cycle
+local lastHour = 8
+local spawnTimers = {}
+
+local function hourAt(tt: number): number
+	if tt < dayLen then
+		return Config.OPEN_HOUR + (Config.CLOSE_HOUR - Config.OPEN_HOUR) * tt / dayLen
+	end
+	local n = (tt - dayLen) / nightLen
+	return (Config.CLOSE_HOUR + (24 - Config.CLOSE_HOUR + Config.OPEN_HOUR) * n) % 24
+end
+
+local simAcc, staffAcc, stateAcc, doorAcc = 0, 0, 0, 0
+RunService.Heartbeat:Connect(function(dt)
+	t += dt
+	if t >= dayLen + nightLen then
+		t -= dayLen + nightLen
+	end
+	local hour = hourAt(t)
+	Stores.clock = hour
+	Lighting.ClockTime = hour
+	workspace:SetAttribute("Clock", hour)
+	local wasOpen = Stores.open
+	Stores.open = t < dayLen
+	workspace:SetAttribute("Open", Stores.open)
+	if wasOpen and not Stores.open then
+		for _, s in Stores.byPlayer do
+			Stores.closeDay(s)
+		end
+	elseif Stores.open and not wasOpen then
+		for _, s in Stores.byPlayer do
+			Stores.notify(s, "Good morning! Day " .. s.data.day .. " - the store is open.", "good")
+		end
+	end
+	-- auto feeders at 9:00 and 17:00
+	for _, h in { 9, 17 } do
+		if lastHour < h and hour >= h then
+			for _, s in Stores.byPlayer do
+				Stores.autoFeed(s)
+			end
+		end
+	end
+	lastHour = hour
+	-- street lamps and shop signs light up at night
+	local dark = hour >= 19 or hour < 7
+	if workspace:GetAttribute("Dark") ~= dark then
+		workspace:SetAttribute("Dark", dark)
+		for _, lamp in game:GetService("CollectionService"):GetTagged("StreetLamp") do
+			local l = lamp:FindFirstChildOfClass("SpotLight")
+			if l then
+				l.Enabled = dark
+			end
+			lamp.Material = dark and Enum.Material.Neon or Enum.Material.SmoothPlastic
+		end
+	end
+
+	simAcc += dt
+	if simAcc >= 2 then
+		local step = simAcc
+		simAcc = 0
+		for _, s in Stores.byPlayer do
+			local ok, err = pcall(Stores.tick, s, step)
+			if not ok then
+				warn("Fish Store sim error: " .. tostring(err))
+			end
+		end
+	end
+	staffAcc += dt
+	if staffAcc >= 1 then
+		staffAcc = 0
+		for player, s in Stores.byPlayer do
+			pcall(Stores.staffTick, s)
+			-- customers
+			if Stores.open and hour < Config.CLOSE_HOUR - 0.5 then
+				spawnTimers[player] = (spawnTimers[player] or 3) - 1
+				if spawnTimers[player] <= 0 and #s.customers < Config.MAX_CUSTOMERS then
+					spawnTimers[player] = Customers.interval(s) * (0.7 + math.random() * 0.6)
+					Customers.spawn(s)
+				end
+			end
+		end
+	end
+	stateAcc += dt
+	if stateAcc >= 1 then
+		stateAcc = 0
+		for _, s in Stores.byPlayer do
+			Stores.sendState(s)
+		end
+	end
+	doorAcc += dt
+	if doorAcc >= 0.05 then
+		doorAcc = 0
+		for _, s in Stores.byPlayer do
+			Customers.doors(s)
+		end
+	end
+end)
+]]></ProtectedString>
+      </Properties>
+      <Item class="ModuleScript" referent="RBX00000007">
+        <Properties>
+          <string name="Name">Builder</string>
+          <ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Builds the town and each player's store out of parts. Layout is in store-local studs:
+-- the shop floor spans x -36..36, z -24..24, the front wall (with the door) is at z = +24 and
+-- faces the shared street at z = +70.
+
+local Builder = {}
+
+local W, D, WALL_H = 72, 48, 16
+
+function Builder.part(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, opts): BasePart
+	local p = Instance.new("Part")
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if opts then
+		for k, v in opts do
+			(p :: any)[k] = v
+		end
+	end
+	p.Parent = parent
+	return p
+end
+local P = Builder.part
+
+local function label(part: BasePart, face: Enum.NormalId, text: string, color: Color3?, bg: Color3?)
+	local g = Instance.new("SurfaceGui")
+	g.Face = face
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = 40
+	g.LightInfluence = 0.3
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = bg and 0 or 1
+	t.BackgroundColor3 = bg or Color3.new()
+	t.TextScaled = true
+	t.Font = Enum.Font.GothamBold
+	t.TextColor3 = color or Color3.new(1, 1, 1)
+	t.Text = text
+	t.Parent = g
+	g.Parent = part
+	return t
+end
+Builder.label = label
+
+local C3 = Color3.fromRGB
+
+-- ------------------------------------------------------------------ town
+function Builder.world()
+	local town = Instance.new("Folder")
+	town.Name = "Town"
+	town.Parent = workspace
+	P(town, Vector3.new(800, 2, 600), CFrame.new(0, -1, 0), C3(86, 140, 70), Enum.Material.Grass, { Name = "Ground" })
+	-- the street between the two rows of stores
+	P(town, Vector3.new(800, 0.2, 34), CFrame.new(0, 0.1, 0), C3(52, 54, 58), Enum.Material.Asphalt, { Name = "Road" })
+	for x = -380, 380, 16 do
+		P(town, Vector3.new(7, 0.05, 0.5), CFrame.new(x, 0.22, 0), C3(240, 200, 60), Enum.Material.SmoothPlastic, { CanCollide = false })
+	end
+	for _, z in { -19, 19 } do
+		P(town, Vector3.new(800, 0.6, 4), CFrame.new(0, 0.3, z), C3(190, 190, 185), Enum.Material.Concrete, { Name = "Sidewalk" })
+	end
+	-- street lamps
+	for x = -360, 360, 60 do
+		for _, z in { -21.5, 21.5 } do
+			P(town, Vector3.new(0.6, 14, 0.6), CFrame.new(x, 7, z), C3(40, 40, 45), Enum.Material.Metal)
+			local head = P(town, Vector3.new(2.4, 0.6, 1.2), CFrame.new(x, 14, z - math.sign(z) * 1), C3(30, 30, 35), Enum.Material.Metal)
+			local lamp = P(town, Vector3.new(1.8, 0.2, 0.9), head.CFrame * CFrame.new(0, -0.35, 0), C3(255, 240, 200), Enum.Material.Neon)
+			lamp:AddTag("StreetLamp")
+			local l = Instance.new("SpotLight")
+			l.Face = Enum.NormalId.Bottom
+			l.Range = 40
+			l.Angle = 110
+			l.Brightness = 2
+			l.Color = C3(255, 225, 170)
+			l.Parent = lamp
+		end
+	end
+	-- trees along the back of the plots
+	local rng = Random.new(7)
+	for i = 1, 70 do
+		local x = rng:NextNumber(-380, 380)
+		local z = (rng:NextNumber() < 0.5 and -1 or 1) * rng:NextNumber(150, 280)
+		local hgt = rng:NextNumber(10, 18)
+		P(town, Vector3.new(1.6, hgt, 1.6), CFrame.new(x, hgt / 2, z), C3(100, 70, 45), Enum.Material.Wood)
+		for k = 1, 3 do
+			local r = rng:NextNumber(6, 10)
+			P(town, Vector3.new(r, r, r), CFrame.new(x + rng:NextNumber(-2, 2), hgt + rng:NextNumber(-1, 3), z + rng:NextNumber(-2, 2)),
+				C3(50 + k * 10, 110 + k * 12, 50), Enum.Material.Grass, { Shape = Enum.PartType.Ball })
+		end
+	end
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Size = Vector3.new(8, 1, 8)
+	spawn.CFrame = CFrame.new(0, 0.5, 0)
+	spawn.Anchored = true
+	spawn.Transparency = 1
+	spawn.CanCollide = false
+	spawn.Neutral = true
+	spawn.Parent = town
+	return town
+end
+
+-- ------------------------------------------------------------------ store building
+-- Returns a table of handy points (all world CFrames) for the store at plot CFrame `cf`.
+function Builder.store(cf: CFrame, ownerName: string)
+	local model = Instance.new("Model")
+	model.Name = ownerName .. "'s Store"
+	local function L(x, y, z, ry)
+		return cf * CFrame.new(x, y, z) * CFrame.Angles(0, ry or 0, 0)
+	end
+	-- lot, parking and path to the street
+	P(model, Vector3.new(W + 24, 0.4, 95), L(0, 0.2, 1.5), C3(120, 120, 118), Enum.Material.Concrete)
+	P(model, Vector3.new(12, 0.45, 26), L(0, 0.23, 36), C3(180, 175, 165), Enum.Material.Concrete)
+	for x = -30, 30, 10 do
+		if math.abs(x) > 8 then
+			P(model, Vector3.new(0.4, 0.05, 14), L(x, 0.45, 40), C3(240, 240, 240), Enum.Material.SmoothPlastic, { CanCollide = false })
+		end
+	end
+	-- floor tiles (checkerboard) inside
+	P(model, Vector3.new(W, 0.6, D), L(0, 0.5, 0), C3(225, 225, 220), Enum.Material.Marble, { Name = "Floor" })
+	for ix = 0, 8 do
+		for iz = 0, 5 do
+			if (ix + iz) % 2 == 0 then
+				P(model, Vector3.new(8, 0.05, 8), L(-W / 2 + 4 + ix * 8, 0.82, -D / 2 + 4 + iz * 8), C3(70, 120, 160),
+					Enum.Material.SmoothPlastic, { CanCollide = false })
+			end
+		end
+	end
+	local wallC, trimC = C3(235, 230, 220), C3(40, 95, 140)
+	-- back and side walls
+	P(model, Vector3.new(W + 2, WALL_H, 1), L(0, WALL_H / 2, -D / 2 - 0.5), wallC, Enum.Material.Plaster)
+	for _, sx in { -1, 1 } do
+		P(model, Vector3.new(1, WALL_H, D + 2), L(sx * (W / 2 + 0.5), WALL_H / 2, 0), wallC, Enum.Material.Plaster)
+	end
+	-- front: brick pillars, big windows, sliding glass door gap in the middle
+	local brick = C3(150, 80, 60)
+	P(model, Vector3.new(W + 2, 4, 1.2), L(0, WALL_H - 2, D / 2 + 0.5), brick, Enum.Material.Brick)
+	for _, sx in { -1, 1 } do
+		P(model, Vector3.new(30, 2.5, 1.2), L(sx * 22, 1.25, D / 2 + 0.5), brick, Enum.Material.Brick, { Name = "Sill" })
+	end
+	for _, x in { -36.5, -20, 20, 36.5 } do
+		P(model, Vector3.new(2, WALL_H, 1.4), L(x, WALL_H / 2, D / 2 + 0.5), brick, Enum.Material.Brick)
+	end
+	for _, x in { -13, 13 } do
+		P(model, Vector3.new(12, WALL_H, 1.4), L(x, WALL_H / 2, D / 2 + 0.5), brick, Enum.Material.Brick)
+	end
+	for _, seg in { { -28.25, 14.5 }, { 28.25, 14.5 } } do
+		P(model, Vector3.new(seg[2], WALL_H - 6.5, 0.3), L(seg[1], 2.5 + (WALL_H - 6.5) / 2, D / 2 + 0.5), C3(170, 210, 230),
+			Enum.Material.Glass, { Transparency = 0.6, Name = "Window" })
+	end
+	-- door frame and auto-sliding doors
+	P(model, Vector3.new(14, 1, 1.6), L(0, 10.5, D / 2 + 0.5), C3(50, 50, 55), Enum.Material.Metal)
+	local doors = {}
+	for _, sx in { -1, 1 } do
+		local d = P(model, Vector3.new(7, 10, 0.3), L(sx * 3.5, 5, D / 2 + 0.5), C3(170, 210, 230), Enum.Material.Glass,
+			{ Transparency = 0.55, Name = "Door" })
+		d:SetAttribute("ClosedX", sx * 3.5)
+		d:SetAttribute("Side", sx)
+		table.insert(doors, d)
+	end
+	-- roof with a parapet and awning
+	P(model, Vector3.new(W + 2, 1, D + 2), L(0, WALL_H + 0.5, 0), C3(90, 90, 95), Enum.Material.Concrete)
+	P(model, Vector3.new(W + 4, 3, 1), L(0, WALL_H + 1.5, D / 2 + 1.2), trimC, Enum.Material.SmoothPlastic)
+	local awning = P(model, Vector3.new(W, 0.4, 5), L(0, WALL_H - 4.3, D / 2 + 3.2) * CFrame.Angles(-0.25, 0, 0), C3(30, 130, 160),
+		Enum.Material.Fabric)
+	awning.CanCollide = false
+	-- sign
+	local sign = P(model, Vector3.new(36, 4, 0.6), L(0, WALL_H + 2.6, D / 2 + 1.9), C3(20, 60, 90), Enum.Material.SmoothPlastic)
+	local signText = label(sign, Enum.NormalId.Back, ownerName .. "'s Fish Store", C3(140, 230, 255))
+	-- ceiling lights
+	for _, x in { -24, 0, 24 } do
+		for _, z in { -12, 8 } do
+			local lp = P(model, Vector3.new(10, 0.3, 1.5), L(x, WALL_H - 0.2, z), C3(255, 255, 245), Enum.Material.Neon)
+			local pl = Instance.new("PointLight")
+			pl.Range = 26
+			pl.Brightness = 1.1
+			pl.Color = C3(255, 248, 235)
+			pl.Parent = lp
+		end
+	end
+	-- checkout counter with register and the order computer
+	local wood = C3(110, 75, 50)
+	P(model, Vector3.new(14, 3.6, 3), L(-19, 2.6, 15.5), wood, Enum.Material.Wood)
+	P(model, Vector3.new(14.4, 0.3, 3.4), L(-19, 4.5, 15.5), C3(40, 40, 45), Enum.Material.Granite)
+	local register = P(model, Vector3.new(2, 1.2, 1.6), L(-21, 5.2, 15.5), C3(35, 35, 40), Enum.Material.SmoothPlastic, { Name = "Register" })
+	P(model, Vector3.new(1.6, 1, 0.15), register.CFrame * CFrame.new(0, 1, -0.3) * CFrame.Angles(0.4, 0, 0), C3(60, 200, 120), Enum.Material.Neon)
+	local computer = P(model, Vector3.new(2.6, 1.8, 0.2), L(-15, 5.6, 15.2), C3(25, 25, 30), Enum.Material.SmoothPlastic, { Name = "Computer" })
+	P(model, Vector3.new(2.3, 1.5, 0.05), computer.CFrame * CFrame.new(0, 0, -0.12), C3(70, 140, 220), Enum.Material.Neon)
+	P(model, Vector3.new(0.3, 0.8, 0.3), L(-15, 4.9, 15.4), C3(25, 25, 30), Enum.Material.Metal)
+	label(P(model, Vector3.new(2.2, 0.5, 0.06), computer.CFrame * CFrame.new(0, 0.25, -0.15), C3(70, 140, 220), Enum.Material.Neon,
+		{ CanCollide = false }), Enum.NormalId.Front, "ORDER", C3(255, 255, 255))
+	-- storage rack in the back right corner
+	local rack = P(model, Vector3.new(10, 9, 3.5), L(29, 4.8, -21.5), C3(70, 75, 80), Enum.Material.DiamondPlate, { Name = "Storage" })
+	for y = 1, 3 do
+		P(model, Vector3.new(10.2, 0.3, 3.8), L(29, y * 2.8, -21.5), C3(200, 120, 40), Enum.Material.Metal)
+	end
+	label(P(model, Vector3.new(6, 1, 0.1), L(29, 9.8, -19.7), C3(255, 200, 40), Enum.Material.SmoothPlastic, { CanCollide = false }),
+		Enum.NormalId.Back, "STORAGE", C3(30, 30, 30))
+	-- delivery pad out front
+	local pad = P(model, Vector3.new(10, 0.2, 8), L(28, 0.5, 34), C3(230, 190, 40), Enum.Material.SmoothPlastic, { Name = "DeliveryPad" })
+	label(pad, Enum.NormalId.Top, "DELIVERIES", C3(30, 30, 30))
+	-- shared paths: customers walk street -> door -> inside
+	model.Parent = workspace
+	return {
+		model = model,
+		cf = cf,
+		doors = doors,
+		signText = signText,
+		register = register,
+		computer = computer,
+		storage = rack,
+		pad = pad.CFrame,
+		street = { L(-30, 1, 62), L(30, 1, 62) },
+		doorOut = L(0, 1, 30),
+		doorIn = L(0, 1, 19),
+		queue = { L(-21, 1, 19.5), L(-15, 1, 21), L(-9, 1, 21), L(-3, 1, 21), L(3, 1, 21.5), L(9, 1, 21.5) },
+		cashierPost = L(-21, 1, 12.5, math.pi),
+		stockerPost = L(26, 1, -15, math.pi),
+		aquaristPost = L(0, 1, -10),
+		-- display tank spots: 4 along the back wall, 2 along the left wall
+		tankSlots = { L(-26, 0, -20.5), L(-13, 0, -20.5), L(0, 0, -20.5), L(13, 0, -20.5),
+			L(-32.5, 0, -6, math.pi / 2), L(-32.5, 0, 6, math.pi / 2) },
+		-- shelves along the right wall
+		shelfSlots = { L(33, 0, -8, -math.pi / 2), L(33, 0, 2, -math.pi / 2), L(33, 0, 12, -math.pi / 2) },
+		L = L,
+	}
+end
+
+-- ------------------------------------------------------------------ fixtures
+-- Display tank on a wooden stand. Returns { model, water, glass, algae, decorRoot, front (customer spot) }
+function Builder.tank(parent: Instance, cf: CFrame, index: number)
+	local m = Instance.new("Model")
+	m.Name = "Tank" .. index
+	local wood = C3(80, 55, 40)
+	P(m, Vector3.new(10, 3, 4.2), cf * CFrame.new(0, 2.3, 0), wood, Enum.Material.Wood, { Name = "Stand" })
+	P(m, Vector3.new(10.2, 0.2, 4.4), cf * CFrame.new(0, 3.9, 0), C3(30, 30, 30), Enum.Material.SmoothPlastic)
+	local gravel = P(m, Vector3.new(9.6, 0.7, 3.6), cf * CFrame.new(0, 4.35, 0), C3(190, 170, 140), Enum.Material.Pebble, { Name = "Gravel" })
+	local water = P(m, Vector3.new(9.6, 4.1, 3.6), cf * CFrame.new(0, 6.75, 0), C3(90, 170, 220), Enum.Material.Glass,
+		{ Name = "Water", Transparency = 0.82, CanCollide = false, CastShadow = false })
+	local glassC = C3(200, 230, 240)
+	-- glass walls (thin panels so you can see in from every side)
+	local panels = {}
+	for _, d in {
+		{ Vector3.new(10, 5, 0.15), CFrame.new(0, 6.5, 1.9) }, { Vector3.new(10, 5, 0.15), CFrame.new(0, 6.5, -1.9) },
+		{ Vector3.new(0.15, 5, 3.8), CFrame.new(4.95, 6.5, 0) }, { Vector3.new(0.15, 5, 3.8), CFrame.new(-4.95, 6.5, 0) },
+	} do
+		table.insert(panels, P(m, d[1], cf * d[2], glassC, Enum.Material.Glass, { Transparency = 0.75, CastShadow = false }))
+	end
+	-- green algae film on the inside of the front glass (fades in as algae grows)
+	local algae = P(m, Vector3.new(9.6, 4.6, 0.05), cf * CFrame.new(0, 6.5, 1.78), C3(80, 140, 50), Enum.Material.SmoothPlastic,
+		{ Name = "Algae", Transparency = 1, CanCollide = false, CastShadow = false })
+	-- background and rim + hood with a light strip
+	P(m, Vector3.new(9.8, 4.8, 0.1), cf * CFrame.new(0, 6.5, -1.98), C3(30, 60, 90), Enum.Material.SmoothPlastic)
+	P(m, Vector3.new(10.3, 0.5, 4.3), cf * CFrame.new(0, 9.2, 0), C3(25, 30, 40), Enum.Material.SmoothPlastic, { Name = "Hood" })
+	local strip = P(m, Vector3.new(9, 0.1, 1), cf * CFrame.new(0, 8.92, 0), C3(255, 255, 250), Enum.Material.Neon, { Name = "LightStrip", CanCollide = false })
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Range = 8
+	light.Angle = 120
+	light.Brightness = 1.6
+	light.Color = C3(220, 240, 255)
+	light.Parent = strip
+	local info = P(m, Vector3.new(3, 0.8, 0.1), cf * CFrame.new(0, 2.3, 2.12), C3(245, 245, 240), Enum.Material.SmoothPlastic,
+		{ CanCollide = false, Name = "PriceCard" })
+	local infoText = label(info, Enum.NormalId.Back, "", C3(20, 20, 20))
+	local decor = Instance.new("Folder")
+	decor.Name = "Decor"
+	decor.Parent = m
+	local equip = Instance.new("Folder")
+	equip.Name = "Equipment"
+	equip.Parent = m
+	-- the invisible part fish swim inside (the client reads its size)
+	local swim = P(m, Vector3.new(9, 3.4, 3.1), cf * CFrame.new(0, 6.6, 0), C3(0, 0, 0), Enum.Material.SmoothPlastic,
+		{ Name = "SwimArea", Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+	m:AddTag("FishTank")
+	m.Parent = parent
+	return {
+		model = m, water = water, gravel = gravel, algae = algae, strip = strip, light = light, decor = decor, equip = equip,
+		infoText = infoText, swim = swim, front = cf * CFrame.new(0, 1, 5.5), cf = cf, prompt = P(m, Vector3.new(10, 5, 0.2),
+			cf * CFrame.new(0, 6.5, 2.1), C3(0, 0, 0), Enum.Material.SmoothPlastic, { Transparency = 1, CanCollide = false, Name = "PromptPart" }),
+	}
+end
+
+-- Tall metal shelf: 2 levels x 3 slots. Returns { model, slotCFs, front, prompt }
+function Builder.shelf(parent: Instance, cf: CFrame, index: number)
+	local m = Instance.new("Model")
+	m.Name = "Shelf" .. index
+	local metal = C3(200, 205, 210)
+	P(m, Vector3.new(9, 7, 0.3), cf * CFrame.new(0, 4.3, -1.1), C3(230, 230, 225), Enum.Material.SmoothPlastic)
+	for _, sx in { -1, 1 } do
+		P(m, Vector3.new(0.3, 7.4, 2.4), cf * CFrame.new(sx * 4.5, 4.5, 0), metal, Enum.Material.Metal)
+	end
+	local slots = {}
+	for lv = 0, 1 do
+		local y = 1.4 + lv * 3.2
+		P(m, Vector3.new(9, 0.25, 2.4), cf * CFrame.new(0, y, 0), metal, Enum.Material.Metal)
+		P(m, Vector3.new(9, 0.35, 0.08), cf * CFrame.new(0, y + 0.05, 1.22), C3(255, 210, 60), Enum.Material.SmoothPlastic)
+		for c = 0, 2 do
+			table.insert(slots, cf * CFrame.new(-3 + c * 3, y + 0.13, 0))
+		end
+	end
+	P(m, Vector3.new(9, 0.25, 2.4), cf * CFrame.new(0, 7.8, 0), metal, Enum.Material.Metal)
+	local items = Instance.new("Folder")
+	items.Name = "Items"
+	items.Parent = m
+	local tags = {}
+	for i, s in slots do
+		local tag = P(m, Vector3.new(2.6, 0.32, 0.05), s * CFrame.new(0, -0.08, 1.28), C3(255, 255, 255), Enum.Material.SmoothPlastic,
+			{ CanCollide = false })
+		tags[i] = label(tag, Enum.NormalId.Back, "", C3(20, 20, 20))
+	end
+	m.Parent = parent
+	return { model = m, slotCFs = slots, items = items, tags = tags, front = cf * CFrame.new(0, 1, 4.5),
+		prompt = P(m, Vector3.new(9, 6, 0.2), cf * CFrame.new(0, 4, 1.3), C3(0, 0, 0), Enum.Material.SmoothPlastic,
+			{ Transparency = 1, CanCollide = false, Name = "PromptPart" }) }
+end
+
+-- small product model for a shelf slot / a box
+function Builder.productModel(parent: Instance, def, cf: CFrame)
+	local cat = def.cat
+	if cat == "Plants" then
+		-- clear cup with the plant inside
+		P(parent, Vector3.new(0.7, 0.9, 0.7), cf * CFrame.new(0, 0.45, 0), C3(220, 240, 255), Enum.Material.Glass,
+			{ Transparency = 0.6, CanCollide = false, Shape = Enum.PartType.Cylinder, Orientation = Vector3.new(0, 0, 90) })
+		for k = 0, 3 do
+			P(parent, Vector3.new(0.06, 0.6, 0.2), cf * CFrame.new(0, 0.5, 0) * CFrame.Angles(0.2, k * 1.6, 0.25), def.color,
+				Enum.Material.Grass, { CanCollide = false })
+		end
+	elseif cat == "Food" or cat == "Care" then
+		P(parent, Vector3.new(0.5, 0.8, 0.5), cf * CFrame.new(0, 0.4, 0), def.color, Enum.Material.SmoothPlastic,
+			{ CanCollide = false, Shape = Enum.PartType.Cylinder, Orientation = Vector3.new(0, 0, 90) })
+		P(parent, Vector3.new(0.2, 0.52, 0.52), cf * CFrame.new(0, 0.9, 0), C3(250, 250, 250), Enum.Material.SmoothPlastic,
+			{ CanCollide = false, Shape = Enum.PartType.Cylinder, Orientation = Vector3.new(0, 0, 90) })
+	elseif cat == "Substrate" then
+		P(parent, Vector3.new(0.9, 0.7, 0.5), cf * CFrame.new(0, 0.35, 0), def.color, Enum.Material.Fabric, { CanCollide = false })
+		P(parent, Vector3.new(0.6, 0.3, 0.52), cf * CFrame.new(0, 0.45, 0), C3(250, 250, 250), Enum.Material.SmoothPlastic, { CanCollide = false })
+	elseif cat == "Tanks" then
+		P(parent, Vector3.new(1.2, 0.8, 0.7), cf * CFrame.new(0, 0.4, 0), C3(205, 170, 120), Enum.Material.Cardboard, { CanCollide = false })
+		P(parent, Vector3.new(0.8, 0.5, 0.05), cf * CFrame.new(0, 0.45, 0.36), def.color, Enum.Material.SmoothPlastic, { CanCollide = false })
+	else
+		P(parent, Vector3.new(0.8, 0.8, 0.5), cf * CFrame.new(0, 0.4, 0), C3(245, 245, 245), Enum.Material.SmoothPlastic, { CanCollide = false })
+		P(parent, Vector3.new(0.6, 0.5, 0.05), cf * CFrame.new(0, 0.45, 0.26), def.color, Enum.Material.SmoothPlastic, { CanCollide = false })
+	end
+end
+
+-- decoration / plant inside a tank, sitting on the gravel at cf
+function Builder.tankDecor(parent: Instance, id: string, cf: CFrame)
+	local rng = Random.new(#parent:GetChildren() * 31 + #id)
+	if id == "skull" then
+		P(parent, Vector3.new(1.4, 1.2, 1.3), cf * CFrame.new(0, 0.6, 0), C3(240, 235, 225), Enum.Material.SmoothPlastic,
+			{ Shape = Enum.PartType.Ball, CanCollide = false })
+		for _, sx in { -1, 1 } do
+			P(parent, Vector3.new(0.35, 0.35, 0.1), cf * CFrame.new(sx * 0.3, 0.7, 0.62), C3(20, 20, 20), Enum.Material.SmoothPlastic,
+				{ CanCollide = false })
+		end
+		P(parent, Vector3.new(0.7, 0.3, 0.4), cf * CFrame.new(0, 0.15, 0.45), C3(225, 220, 210), Enum.Material.SmoothPlastic, { CanCollide = false })
+	elseif id == "castle" then
+		P(parent, Vector3.new(1.6, 1.6, 1.2), cf * CFrame.new(0, 0.8, 0), C3(160, 160, 160), Enum.Material.Cobblestone, { CanCollide = false })
+		for _, sx in { -1, 1 } do
+			P(parent, Vector3.new(0.6, 2.4, 0.6), cf * CFrame.new(sx * 0.8, 1.2, 0), C3(150, 150, 150), Enum.Material.Cobblestone,
+				{ CanCollide = false })
+			P(parent, Vector3.new(0.4, 0.6, 0.4), cf * CFrame.new(sx * 0.8, 2.7, 0), C3(180, 60, 50), Enum.Material.SmoothPlastic,
+				{ CanCollide = false })
+		end
+		P(parent, Vector3.new(0.5, 0.8, 0.1), cf * CFrame.new(0, 0.4, 0.61), C3(30, 30, 30), Enum.Material.SmoothPlastic, { CanCollide = false })
+	elseif id == "driftwood" then
+		for k = 0, 2 do
+			P(parent, Vector3.new(0.3, 0.3, 2.4 - k * 0.5), cf * CFrame.new(0, 0.3 + k * 0.4, 0) * CFrame.Angles(0.5 + k * 0.3, k * 1.2, 0.2),
+				C3(110, 75, 50), Enum.Material.Wood, { CanCollide = false })
+		end
+	elseif id == "volcano" then
+		-- rocky cone: stacked, slightly twisted basalt discs getting narrower towards the crater
+		local cone
+		for k = 0, 4 do
+			local r = 1.8 - k * 0.32
+			cone = P(parent, Vector3.new(0.36, r, r), cf * CFrame.new(0, 0.18 + k * 0.34, 0) * CFrame.Angles(0, k * 0.7, math.pi / 2),
+				C3(70 - k * 4, 55, 50), Enum.Material.Basalt, { CanCollide = false, Shape = Enum.PartType.Cylinder })
+		end
+		P(parent, Vector3.new(0.4, 0.1, 0.4), cf * CFrame.new(0, 1.62, 0), C3(255, 120, 30), Enum.Material.Neon, { CanCollide = false })
+		local b = Instance.new("ParticleEmitter")
+		b.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		b.Rate = 6
+		b.Lifetime = NumberRange.new(1.2, 1.8)
+		b.Speed = NumberRange.new(2, 3)
+		b.Size = NumberSequence.new(0.15)
+		b.Color = ColorSequence.new(Color3.new(0.9, 0.95, 1))
+		b.SpreadAngle = Vector2.new(8, 8)
+		b.EmissionDirection = Enum.NormalId.Top
+		local a = Instance.new("Attachment")
+		a.Parent = cone
+		a.WorldPosition = (cf * CFrame.new(0, 1.7, 0)).Position
+		b.Parent = a
+	elseif id == "treasure" then
+		P(parent, Vector3.new(1.2, 0.6, 0.8), cf * CFrame.new(0, 0.3, 0), C3(130, 90, 60), Enum.Material.Wood, { CanCollide = false })
+		P(parent, Vector3.new(1.2, 0.4, 0.8), cf * CFrame.new(0, 0.8, -0.2) * CFrame.Angles(-0.6, 0, 0), C3(120, 85, 55), Enum.Material.Wood,
+			{ CanCollide = false })
+		P(parent, Vector3.new(0.9, 0.15, 0.5), cf * CFrame.new(0, 0.62, 0), C3(255, 210, 60), Enum.Material.Neon, { CanCollide = false })
+	else
+		-- live plant: a bunch of leaves
+		local def = require(game:GetService("ReplicatedStorage").FishStore.Config).ProductById[id]
+		local col = def and def.color or C3(60, 150, 60)
+		local tall = (id == "vallisneria" or id == "amazon_sword") and 2.6 or (id == "java_moss" and 0.5 or 1.4)
+		local n = id == "java_moss" and 6 or 7
+		for k = 1, n do
+			local hgt = tall * rng:NextNumber(0.6, 1.0)
+			local leaf = P(parent, Vector3.new(id == "vallisneria" and 0.12 or 0.35, hgt, 0.05),
+				cf * CFrame.Angles(0, k * 2.4, 0) * CFrame.new(0, hgt / 2, 0.1) * CFrame.Angles(rng:NextNumber(0.1, 0.4), 0, 0),
+				col:Lerp(Color3.new(0.6, 0.9, 0.4), rng:NextNumber(0, 0.3)), Enum.Material.Grass, { CanCollide = false })
+			if id == "java_moss" then
+				leaf.Size = Vector3.new(0.6, 0.4, 0.6)
+				leaf.Shape = Enum.PartType.Ball
+			end
+		end
+	end
+end
+
+-- delivery truck that drives up to a store and back
+function Builder.truck(): Model
+	local m = Instance.new("Model")
+	m.Name = "DeliveryTruck"
+	local body = P(m, Vector3.new(8, 7, 14), CFrame.new(0, 4.5, 0), C3(240, 240, 240), Enum.Material.SmoothPlastic, { CanCollide = false })
+	m.PrimaryPart = body
+	P(m, Vector3.new(7.6, 5, 5), CFrame.new(0, 3.5, -9.5), C3(30, 110, 170), Enum.Material.SmoothPlastic, { CanCollide = false })
+	P(m, Vector3.new(7, 2, 0.2), CFrame.new(0, 5, -12.05), C3(150, 200, 230), Enum.Material.Glass, { Transparency = 0.3, CanCollide = false })
+	for _, sx in { -1, 1 } do
+		label(P(m, Vector3.new(0.1, 3, 10), CFrame.new(sx * 4.06, 5, 0), C3(240, 240, 240), Enum.Material.SmoothPlastic, { CanCollide = false }),
+			sx > 0 and Enum.NormalId.Right or Enum.NormalId.Left, "AQUA SUPPLY CO.", C3(30, 110, 170))
+		for _, z in { -9, 4 } do
+			P(m, Vector3.new(3, 3, 1.2), CFrame.new(sx * 3.8, 1.5, z) * CFrame.Angles(0, 0, math.pi / 2), C3(25, 25, 25), Enum.Material.SmoothPlastic,
+				{ Shape = Enum.PartType.Cylinder, CanCollide = false })
+		end
+	end
+	return m
+end
+
+return Builder
+]]></ProtectedString>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="RBX00000008">
+        <Properties>
+          <string name="Name">Npc</string>
+          <ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Shared helpers for customer and staff characters: make a real Roblox avatar rig and walk it around.
+
+local Players = game:GetService("Players")
+local PhysicsService = game:GetService("PhysicsService")
+
+local Npc = {}
+
+local GROUP = "FishStoreNPC"
+pcall(function()
+	PhysicsService:RegisterCollisionGroup(GROUP)
+end)
+pcall(function()
+	PhysicsService:CollisionGroupSetCollidable(GROUP, GROUP, false)
+	PhysicsService:CollisionGroupSetCollidable(GROUP, "Default", true)
+end)
+
+local SKIN = {
+	Color3.fromRGB(255, 220, 190), Color3.fromRGB(234, 192, 150), Color3.fromRGB(198, 150, 110),
+	Color3.fromRGB(160, 110, 75), Color3.fromRGB(110, 75, 50), Color3.fromRGB(80, 55, 40),
+}
+local CLOTHES = {
+	Color3.fromRGB(40, 90, 160), Color3.fromRGB(170, 40, 50), Color3.fromRGB(40, 120, 70), Color3.fromRGB(230, 180, 40),
+	Color3.fromRGB(110, 60, 150), Color3.fromRGB(240, 240, 240), Color3.fromRGB(40, 40, 45), Color3.fromRGB(230, 120, 40),
+	Color3.fromRGB(90, 160, 200), Color3.fromRGB(150, 110, 80),
+}
+
+-- Builds an R15 avatar with random skin and clothing colours. `uniform` gives staff a shirt colour.
+function Npc.make(name: string, cf: CFrame, uniform: Color3?): Model?
+	local desc = Instance.new("HumanoidDescription")
+	local skin = SKIN[math.random(#SKIN)]
+	desc.HeadColor = skin
+	desc.LeftArmColor = skin
+	desc.RightArmColor = skin
+	local top = uniform or CLOTHES[math.random(#CLOTHES)]
+	local legs = CLOTHES[math.random(#CLOTHES)]
+	desc.TorsoColor = top
+	desc.LeftLegColor = legs
+	desc.RightLegColor = legs
+	local ok, rig = pcall(function()
+		return (Players :: any):CreateHumanoidModelFromDescriptionAsync(desc, Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not rig then
+		ok, rig = pcall(function()
+			return (Players :: any):CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+		end)
+	end
+	if not ok or not rig then
+		warn("Fish Store: couldn't make an NPC rig: " .. tostring(rig))
+		return nil
+	end
+	rig.Name = name
+	-- arms/hands keep the torso colour so they look like sleeves on staff
+	if uniform then
+		for _, p in rig:GetDescendants() do
+			if p:IsA("BasePart") and (p.Name:find("UpperArm")) then
+				p.Color = uniform
+			end
+		end
+	end
+	local hum = rig:FindFirstChildOfClass("Humanoid") :: Humanoid
+	hum.WalkSpeed = 10
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	for _, p in rig:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.CollisionGroup = GROUP
+		end
+	end
+	rig:PivotTo(cf + Vector3.new(0, 2.5, 0))
+	rig.Parent = workspace
+	local root = rig:FindFirstChild("HumanoidRootPart") :: BasePart
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+	return rig
+end
+
+-- Walks to a point; returns true if it arrived. Gives up after `timeout` seconds and snaps there.
+function Npc.walk(rig: Model, target: Vector3, timeout: number?): boolean
+	if not rig or not rig.Parent then
+		return false
+	end
+	local hum = rig:FindFirstChildOfClass("Humanoid")
+	local root = rig:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hum or not root then
+		return false
+	end
+	local limit = os.clock() + (timeout or 12)
+	hum:MoveTo(target)
+	while rig.Parent and os.clock() < limit do
+		local flat = Vector3.new(root.Position.X - target.X, 0, root.Position.Z - target.Z)
+		if flat.Magnitude < 1.6 then
+			return true
+		end
+		task.wait(0.15)
+		hum:MoveTo(target) -- MoveTo times out after 8s on its own, so keep re-issuing it
+	end
+	if rig.Parent then
+		rig:PivotTo(CFrame.new(target + Vector3.new(0, 2.5, 0)) * root.CFrame.Rotation)
+	end
+	return false
+end
+
+function Npc.face(rig: Model, point: Vector3)
+	local root = rig and rig:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		local p = root.Position
+		root.CFrame = CFrame.lookAt(p, Vector3.new(point.X, p.Y, point.Z))
+	end
+end
+
+-- a speech bubble above the head for a few seconds
+function Npc.say(rig: Model, text: string, color: Color3?)
+	local head = rig and rig:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local old = head:FindFirstChild("Bubble")
+	if old then
+		old:Destroy()
+	end
+	local g = Instance.new("BillboardGui")
+	g.Name = "Bubble"
+	g.Size = UDim2.fromOffset(220, 46)
+	g.StudsOffset = Vector3.new(0, 2.6, 0)
+	g.AlwaysOnTop = true
+	g.MaxDistance = 70
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundColor3 = Color3.new(1, 1, 1)
+	t.BackgroundTransparency = 0.1
+	t.TextColor3 = color or Color3.fromRGB(30, 30, 30)
+	t.Font = Enum.Font.GothamMedium
+	t.TextScaled = true
+	t.Text = text
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 10)
+	c.Parent = t
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.Parent = t
+	t.Parent = g
+	g.Parent = head
+	task.delay(3, function()
+		if g.Parent then
+			g:Destroy()
+		end
+	end)
+end
+
+-- name tag for staff
+function Npc.tag(rig: Model, text: string)
+	local head = rig and rig:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local g = Instance.new("BillboardGui")
+	g.Size = UDim2.fromOffset(160, 24)
+	g.StudsOffset = Vector3.new(0, 1.8, 0)
+	g.MaxDistance = 50
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0.4
+	t.Font = Enum.Font.GothamBold
+	t.TextScaled = true
+	t.Text = text
+	t.Parent = g
+	g.Parent = head
+end
+
+return Npc
+]]></ProtectedString>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="RBX00000009">
+        <Properties>
+          <string name="Name">Save</string>
+          <ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Saves each player's store with DataStoreService. In Roblox Studio this only works after
+-- Game Settings > Security > "Enable Studio Access to API Services" is turned on; without it the
+-- game still runs, it just starts fresh each time.
+
+local DataStoreService = game:GetService("DataStoreService")
+local Config = require(game:GetService("ReplicatedStorage").FishStore.Config)
+
+local Save = {}
+local VERSION = 1
+local store = nil
+pcall(function()
+	store = DataStoreService:GetDataStore("FishStoreTycoon_v1")
+end)
+
+function Save.fresh()
+	local shelves = {}
+	for i = 1, Config.MAX_SHELVES do
+		local slots = {}
+		for k = 1, Config.SHELF_SLOTS do
+			slots[k] = { id = "", n = 0 }
+		end
+		shelves[i] = { slots = slots }
+	end
+	-- the first shelf starts with a bit of stock so customers have something to buy
+	shelves[1].slots[1] = { id = "flakes", n = 6 }
+	shelves[1].slots[2] = { id = "java_fern", n = 4 }
+	shelves[1].slots[3] = { id = "sponge_filter", n = 3 }
+	local tanks = {}
+	for i = 1, Config.MAX_TANKS do
+		tanks[i] = { fish = {}, dirt = 5, algae = 0, decor = {}, filter = "", heater = "", light = "", substrate = "gravel" }
+	end
+	tanks[1].filter = "sponge_filter"
+	tanks[1].heater = "heater"
+	tanks[1].light = "led"
+	tanks[1].decor = { "java_fern", "vallisneria" }
+	for _ = 1, 6 do
+		table.insert(tanks[1].fish, { id = "neon", h = 20 })
+	end
+	for _ = 1, 3 do
+		table.insert(tanks[1].fish, { id = "guppy", h = 20 })
+	end
+	return {
+		v = VERSION, money = Config.START_MONEY, xp = 0, day = 1, rep = 50,
+		upgrades = {}, staff = {}, storage = { medicine = 2 },
+		tanks = tanks, shelves = shelves,
+		stats = { sales = 0, customers = 0, fish = 0 },
+	}
+end
+
+-- fills in anything missing from an older save
+local function upgrade(data)
+	local base = Save.fresh()
+	for k, v in base do
+		if data[k] == nil then
+			data[k] = v
+		end
+	end
+	for i = 1, Config.MAX_TANKS do
+		data.tanks[i] = data.tanks[i] or base.tanks[i]
+	end
+	for i = 1, Config.MAX_SHELVES do
+		data.shelves[i] = data.shelves[i] or base.shelves[i]
+	end
+	return data
+end
+
+function Save.load(player: Player)
+	if not store then
+		return Save.fresh(), false
+	end
+	local ok, data = pcall(function()
+		return store:GetAsync("p_" .. player.UserId)
+	end)
+	if ok and type(data) == "table" then
+		return upgrade(data), true
+	end
+	if not ok then
+		warn("Fish Store: couldn't load save (" .. tostring(data) .. ") - starting fresh, saving disabled for this session")
+		return Save.fresh(), false
+	end
+	return Save.fresh(), true
+end
+
+function Save.write(player: Player, data)
+	if not store then
+		return
+	end
+	local ok, err = pcall(function()
+		store:SetAsync("p_" .. player.UserId, data)
+	end)
+	if not ok then
+		warn("Fish Store: save failed: " .. tostring(err))
+	end
+end
+
+return Save
+]]></ProtectedString>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="RBX0000000A">
+        <Properties>
+          <string name="Name">Stores</string>
+          <ProtectedString name="Source"><![CDATA[--!nonstrict
+-- One store per player: owns the saved data (`s.data`) and the live objects (tanks, shelves,
+-- boxes, staff). Everything that changes money or stock goes through here.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage.FishStore.Config)
+local Builder = require(script.Parent.Builder)
+local Npc = require(script.Parent.Npc)
+
+local Stores = {}
+Stores.byPlayer = {} -- Player -> store
+Stores.remotes = nil -- set by Main
+Stores.clock = 8
+Stores.open = true
+
+local SLOT_MAX = 8 -- items per shelf slot
+
+-- ------------------------------------------------------------------ helpers
+local function notify(s, text: string, kind: string?)
+	if s.player and s.player.Parent then
+		Stores.remotes.Notify:FireClient(s.player, text, kind or "info")
+	end
+end
+Stores.notify = notify
+
+local function tankCount(s): number
+	return 1 + (s.data.upgrades.tank or 0)
+end
+local function shelfCount(s): number
+	return 1 + (s.data.upgrades.shelf or 0)
+end
+Stores.tankCount = tankCount
+
+function Stores.level(s): number
+	return Config.level(s.data.xp)
+end
+
+local function addStorage(s, id: string, n: number)
+	s.data.storage[id] = (s.data.storage[id] or 0) + n
+	if s.data.storage[id] <= 0 then
+		s.data.storage[id] = nil
+	end
+end
+
+function Stores.earn(s, amount: number)
+	if s.doubleCash then
+		amount *= 2
+	end
+	s.data.money += amount
+	s.data.xp += amount
+	s.today.sales += amount
+	s.data.stats.sales += amount
+	local lv = Stores.level(s)
+	if lv > s.lastLevel then
+		s.lastLevel = lv
+		notify(s, "Level up! Your store is now level " .. lv .. ". New fish and upgrades unlocked.", "good")
+	end
+end
+
+function Stores.changeRep(s, d: number)
+	s.data.rep = math.clamp(s.data.rep + d, 0, 100)
+end
+
+function Stores.sendState(s)
+	if not s.player or not s.player.Parent then
+		return
+	end
+	local carrying = nil
+	if s.carry and s.carry.Parent then
+		carrying = Config.itemName(s.carry:GetAttribute("Item")) .. " x" .. s.carry:GetAttribute("Count")
+	end
+	Stores.remotes.State:FireClient(s.player, {
+		money = s.data.money, xp = s.data.xp, level = Stores.level(s), rep = s.data.rep, day = s.data.day,
+		open = Stores.open, clock = Stores.clock, storage = s.data.storage, upgrades = s.data.upgrades, staff = s.data.staff,
+		tanks = tankCount(s), shelves = shelfCount(s), carrying = carrying, pending = s.pending,
+	})
+	local ls = s.player:FindFirstChild("leaderstats")
+	if ls then
+		ls.Money.Value = math.floor(s.data.money)
+		ls.Level.Value = Stores.level(s)
+	end
+end
+
+-- ------------------------------------------------------------------ tanks
+local function tankUnits(t): number
+	local u = 0
+	for _, f in t.fish do
+		if not f.dead then
+			local d = Config.FishById[f.id]
+			u += f.fry and 0.5 or (d and d.units or 1)
+		end
+	end
+	return u
+end
+
+function Stores.refreshTank(s, i: number)
+	local rt = s.tanks[i]
+	local t = s.data.tanks[i]
+	if not rt then
+		return
+	end
+	-- fish list for the client to animate: id:sick:dead:fry
+	local parts = {}
+	for _, f in t.fish do
+		table.insert(parts, string.format("%s:%d:%d:%d", f.id, f.sick and 1 or 0, f.dead and 1 or 0, f.fry and 1 or 0))
+	end
+	rt.model:SetAttribute("Fish", table.concat(parts, ";"))
+	-- water clouds and greens up as it gets dirty
+	local clean = Color3.fromRGB(90, 170, 220)
+	local murky = Color3.fromRGB(110, 140, 70)
+	local k = math.clamp(math.max(t.dirt, t.algae) / 100, 0, 1)
+	rt.water.Color = clean:Lerp(murky, k)
+	rt.water.Transparency = 0.82 - 0.25 * k
+	rt.algae.Transparency = 1 - math.clamp(t.algae / 100, 0, 1) * 0.75
+	local sub = Config.ProductById[t.substrate]
+	rt.gravel.Color = sub and sub.color or Color3.fromRGB(190, 170, 140)
+	rt.gravel.Material = t.substrate == "black_sand" and Enum.Material.Sand or Enum.Material.Pebble
+	rt.strip.Material = t.light ~= "" and Enum.Material.Neon or Enum.Material.SmoothPlastic
+	rt.strip.Color = t.light ~= "" and Color3.new(1, 1, 0.97) or Color3.fromRGB(60, 60, 60)
+	rt.light.Enabled = t.light ~= ""
+	rt.light.Brightness = t.light == "led_plant" and 2.4 or 1.6
+	-- equipment on the back glass
+	rt.equip:ClearAllChildren()
+	if t.filter ~= "" then
+		local fc = rt.cf * CFrame.new(3.3, 7.6, -1.6)
+		Builder.part(rt.equip, Vector3.new(1.3, 2.2, 0.8), fc, Color3.fromRGB(35, 40, 45), Enum.Material.SmoothPlastic, { CanCollide = false })
+		if t.filter == "sponge_filter" then
+			rt.equip:ClearAllChildren()
+			Builder.part(rt.equip, Vector3.new(0.8, 1.2, 0.8), rt.cf * CFrame.new(3.6, 5.3, -1.3), Color3.fromRGB(60, 60, 60),
+				Enum.Material.Foil, { CanCollide = false, Shape = Enum.PartType.Cylinder, Orientation = Vector3.new(0, 0, 90) })
+		end
+	end
+	if t.heater ~= "" then
+		Builder.part(rt.equip, Vector3.new(0.3, 2.6, 0.3), rt.cf * CFrame.new(-4.2, 6.4, -1.5), Color3.fromRGB(200, 215, 225), Enum.Material.Glass,
+			{ CanCollide = false, Transparency = 0.3 })
+		Builder.part(rt.equip, Vector3.new(0.12, 0.12, 0.05), rt.cf * CFrame.new(-4.2, 7.5, -1.33), Color3.fromRGB(255, 90, 40), Enum.Material.Neon,
+			{ CanCollide = false })
+	end
+	-- decorations and plants spread across the gravel
+	if rt.decorKey ~= table.concat(t.decor, ",") then
+		rt.decorKey = table.concat(t.decor, ",")
+		rt.decor:ClearAllChildren()
+		local n = #t.decor
+		for k2, id in t.decor do
+			local x = -3.6 + 7.2 * ((k2 - 0.5) / math.max(n, 1))
+			local z = (k2 % 2 == 0) and -0.7 or 0.4
+			Builder.tankDecor(rt.decor, id, rt.cf * CFrame.new(x, 4.7, z))
+		end
+	end
+	-- price card on the stand
+	local counts, order = {}, {}
+	for _, f in t.fish do
+		if not f.dead then
+			if not counts[f.id] then
+				table.insert(order, f.id)
+			end
+			counts[f.id] = (counts[f.id] or 0) + 1
+		end
+	end
+	local lines = {}
+	for _, id in order do
+		table.insert(lines, string.format("%s x%d  $%.2f", Config.itemName(id), counts[id], Config.itemPrice(id)))
+	end
+	rt.infoText.Text = #lines > 0 and table.concat(lines, "\n") or "Empty tank"
+	Stores.refreshPrompts(s)
+end
+
+-- the tank's prompts change their wording depending on what you're carrying
+function Stores.refreshPrompts(s)
+	local item = s.carry and s.carry.Parent and s.carry:GetAttribute("Item") or nil
+	local kind = s.carry and s.carry.Parent and s.carry:GetAttribute("Kind") or nil
+	for i, rt in s.tanks do
+		local t = s.data.tanks[i]
+		local a = rt.promptMain
+		if item then
+			local name = Config.itemName(item)
+			if kind == "fish" then
+				a.ActionText = "Release " .. name
+			else
+				local p = Config.ProductById[item]
+				local cat = p and p.cat or ""
+				if cat == "Plants" or cat == "Decor" then
+					a.ActionText = "Add " .. name
+				elseif cat == "Filters" or cat == "Heaters" or cat == "Lighting" then
+					a.ActionText = "Install " .. name
+				elseif cat == "Substrate" then
+					a.ActionText = "Use " .. name
+				elseif cat == "Food" then
+					a.ActionText = "Feed with " .. name
+				elseif item == "medicine" then
+					a.ActionText = "Treat with " .. name
+				else
+					a.ActionText = "Feed fish"
+				end
+			end
+		else
+			a.ActionText = "Feed fish"
+		end
+		local dead, sick, live = 0, 0, 0
+		for _, f in t.fish do
+			if f.dead then
+				dead += 1
+			elseif f.sick then
+				sick += 1
+			else
+				live += 1
+			end
+		end
+		a.ObjectText = string.format("Tank %d - %d fish | dirt %d%% | algae %d%%%s", i, live + sick, t.dirt, t.algae,
+			sick > 0 and (" | " .. sick .. " sick") or "")
+		rt.promptCare.Enabled = dead > 0 or sick > 0
+		rt.promptCare.ActionText = dead > 0 and "Remove dead fish" or "Treat sick fish"
+	end
+	for _, sh in s.shelves do
+		sh.prompt.ActionText = (kind == "product") and ("Stock " .. Config.itemName(item)) or "Restock from storage"
+	end
+	if s.storagePrompt then
+		s.storagePrompt.ActionText = item and "Put box in storage" or "Check storage"
+	end
+end
+
+local function feedTank(s, i: number, silent: boolean?)
+	local t = s.data.tanks[i]
+	for _, f in t.fish do
+		f.h = 0
+	end
+	t.dirt = math.min(100, t.dirt + 2)
+	if not silent then
+		notify(s, "Fed the fish in tank " .. i .. ".")
+	end
+	if s.tanks[i] then
+		s.tanks[i].model:SetAttribute("FedAt", os.clock())
+	end
+	Stores.refreshTank(s, i)
+end
+Stores.feedTank = feedTank
+
+local function cleanTank(s, i: number)
+	local t = s.data.tanks[i]
+	t.dirt = 0
+	t.algae = 0
+	s.today.cleans += 1
+	Stores.refreshTank(s, i)
+end
+Stores.cleanTank = cleanTank
+
+-- remove dead fish (returns how many), or treat the sick ones with medicine from storage
+local function careTank(s, i: number, who: string?): boolean
+	local t = s.data.tanks[i]
+	local dead = 0
+	for k = #t.fish, 1, -1 do
+		if t.fish[k].dead then
+			table.remove(t.fish, k)
+			dead += 1
+		end
+	end
+	if dead > 0 then
+		if not who then
+			notify(s, "Removed " .. dead .. " dead fish.")
+		end
+		Stores.refreshTank(s, i)
+		return true
+	end
+	local sick = 0
+	for _, f in t.fish do
+		if f.sick then
+			sick += 1
+		end
+	end
+	if sick == 0 then
+		return false
+	end
+	if (s.data.storage.medicine or 0) <= 0 then
+		if not who then
+			notify(s, "You need Fish Medicine in storage. Order some on the computer.", "bad")
+		end
+		return false
+	end
+	addStorage(s, "medicine", -1)
+	for _, f in t.fish do
+		f.sick = false
+		f.st = 0
+	end
+	if not who then
+		notify(s, "Treated " .. sick .. " sick fish. They'll be fine.", "good")
+	end
+	Stores.refreshTank(s, i)
+	return true
+end
+Stores.careTank = careTank
+
+-- live fish of a species a customer can take (healthy grown-ups)
+function Stores.takeFish(s, id: string, want: number): number
+	local got = 0
+	for _, i in s.tankOrder do
+		local t = s.data.tanks[i]
+		for k = #t.fish, 1, -1 do
+			local f = t.fish[k]
+			if got < want and f.id == id and not f.dead and not f.sick and not f.fry then
+				table.remove(t.fish, k)
+				got += 1
+			end
+		end
+		if got > 0 then
+			Stores.refreshTank(s, i)
+		end
+		if got >= want then
+			break
+		end
+	end
+	return got
+end
+
+-- ------------------------------------------------------------------ shelves
+function Stores.refreshShelf(s, i: number)
+	local sh = s.shelves[i]
+	if not sh then
+		return
+	end
+	sh.items:ClearAllChildren()
+	for k, slot in s.data.shelves[i].slots do
+		local cf = sh.slotCFs[k]
+		local def = Config.ProductById[slot.id]
+		if def and slot.n > 0 then
+			for j = 0, math.min(slot.n, 6) - 1 do
+				local x = -0.9 + (j % 3) * 0.9
+				local z = 0.5 - math.floor(j / 3) * 0.9
+				Builder.productModel(sh.items, def, cf * CFrame.new(x, 0, z))
+			end
+			sh.tags[k].Text = string.format("%s  $%.2f (%d)", def.name, def.price, slot.n)
+		else
+			sh.tags[k].Text = slot.id ~= "" and (Config.itemName(slot.id) .. "  SOLD OUT") or "(empty)"
+		end
+	end
+end
+
+-- put up to n of `id` on the shelves; returns how many fit
+function Stores.stock(s, id: string, n: number): number
+	local placed = 0
+	for pass = 1, 2 do
+		for i = 1, shelfCount(s) do
+			for _, slot in s.data.shelves[i].slots do
+				if n - placed <= 0 then
+					break
+				end
+				local ok = (pass == 1 and slot.id == id) or (pass == 2 and (slot.id == "" or slot.n <= 0))
+				if ok and slot.n < SLOT_MAX then
+					if slot.n <= 0 then
+						slot.id = id
+					end
+					local k = math.min(SLOT_MAX - slot.n, n - placed)
+					slot.n += k
+					placed += k
+				end
+			end
+		end
+	end
+	if placed > 0 then
+		for i = 1, shelfCount(s) do
+			Stores.refreshShelf(s, i)
+		end
+	end
+	return placed
+end
+
+-- move everything in storage onto free shelf space
+function Stores.restockFromStorage(s): number
+	local moved = 0
+	for id, n in table.clone(s.data.storage) do
+		if Config.ProductById[id] and id ~= "medicine" then
+			local k = Stores.stock(s, id, n)
+			addStorage(s, id, -k)
+			moved += k
+		end
+	end
+	return moved
+end
+
+function Stores.takeProduct(s, id: string, want: number): number
+	for i = 1, shelfCount(s) do
+		for _, slot in s.data.shelves[i].slots do
+			if slot.id == id and slot.n > 0 then
+				local k = math.min(slot.n, want)
+				slot.n -= k
+				Stores.refreshShelf(s, i)
+				return k
+			end
+		end
+	end
+	return 0
+end
+
+-- everything a customer could buy right now
+function Stores.available(s)
+	local out, seen = {}, {}
+	for _, i in s.tankOrder do
+		for _, f in s.data.tanks[i].fish do
+			if not f.dead and not f.sick and not f.fry and not seen[f.id] then
+				seen[f.id] = true
+				table.insert(out, { kind = "fish", id = f.id })
+			end
+		end
+	end
+	for i = 1, shelfCount(s) do
+		for _, slot in s.data.shelves[i].slots do
+			if slot.n > 0 and not seen[slot.id] then
+				seen[slot.id] = true
+				table.insert(out, { kind = "product", id = slot.id })
+			end
+		end
+	end
+	return out
+end
+
+-- where a customer goes to get an item
+function Stores.spotFor(s, want)
+	if want.kind == "fish" then
+		for _, i in s.tankOrder do
+			for _, f in s.data.tanks[i].fish do
+				if f.id == want.id and not f.dead then
+					return s.tanks[i].front, i
+				end
+			end
+		end
+	else
+		for i = 1, shelfCount(s) do
+			for _, slot in s.data.shelves[i].slots do
+				if slot.id == want.id and slot.n > 0 then
+					return s.shelves[i].front, i
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- ------------------------------------------------------------------ boxes
+function Stores.spawnBox(s, kind: string, id: string, count: number, cf: CFrame)
+	local box = Builder.part(s.boxRoot, Vector3.new(2.2, 1.8, 2.2), cf, kind == "fish" and Color3.fromRGB(120, 180, 220) or Color3.fromRGB(196, 160, 112),
+		Enum.Material.Cardboard, { Name = "Box", Anchored = true, CanCollide = true })
+	box:SetAttribute("Kind", kind)
+	box:SetAttribute("Item", id)
+	box:SetAttribute("Count", count)
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Top } do
+		local g = Instance.new("SurfaceGui")
+		g.Name = face == Enum.NormalId.Front and "Label" or "Label" .. face.Name
+		g.Face = face
+		g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		g.PixelsPerStud = 50
+		local t = Instance.new("TextLabel")
+		t.Name = "TextLabel"
+		t.Size = UDim2.fromScale(1, 1)
+		t.BackgroundTransparency = 1
+		t.TextScaled = true
+		t.Font = Enum.Font.GothamBold
+		t.TextColor3 = Color3.fromRGB(40, 30, 20)
+		t.Text = Config.itemName(id) .. "\nx" .. count
+		t.Parent = g
+		g.Parent = box
+	end
+	if kind == "fish" then
+		-- bag of water with fish inside sticking out the top
+		Builder.part(box, Vector3.new(1.2, 1.4, 1.2), cf * CFrame.new(0, 1.2, 0), Color3.fromRGB(180, 220, 255), Enum.Material.Glass,
+			{ Transparency = 0.5, CanCollide = false, Name = "Bag", Shape = Enum.PartType.Ball })
+	end
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = "Pick up"
+	pp.ObjectText = Config.itemName(id)
+	pp.KeyboardKeyCode = Enum.KeyCode.E
+	pp.MaxActivationDistance = 9
+	pp.RequiresLineOfSight = false
+	pp.Parent = box
+	pp.Triggered:Connect(function(plr)
+		if plr ~= s.player then
+			return
+		end
+		Stores.pickUp(s, box)
+	end)
+	return box
+end
+
+function Stores.pickUp(s, box: BasePart)
+	if s.carry and s.carry.Parent then
+		notify(s, "You're already carrying a box. Press G to drop it.", "bad")
+		return
+	end
+	local char = s.player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	box:SetAttribute("Claimed", nil)
+	for _, d in box:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.Massless = true
+		end
+	end
+	box.Anchored = false
+	box.CanCollide = false
+	box.Massless = true
+	local bag = box:FindFirstChild("Bag")
+	if bag then
+		local wb = Instance.new("WeldConstraint")
+		wb.Part0 = box
+		wb.Part1 = bag
+		wb.Parent = bag
+	end
+	box.CFrame = root.CFrame * CFrame.new(0, 0.3, -2.3)
+	local w = Instance.new("WeldConstraint")
+	w.Name = "CarryWeld"
+	w.Part0 = root
+	w.Part1 = box
+	w.Parent = box
+	box:FindFirstChildOfClass("ProximityPrompt").Enabled = false
+	s.carry = box
+	Stores.refreshPrompts(s)
+	Stores.sendState(s)
+end
+
+function Stores.drop(s)
+	local box = s.carry
+	s.carry = nil
+	if box and box.Parent then
+		local w = box:FindFirstChild("CarryWeld")
+		if w then
+			w:Destroy()
+		end
+		local char = s.player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local cf = root and (root.CFrame * CFrame.new(0, 0, -3)) or box.CFrame
+		box.CFrame = CFrame.new(cf.Position.X, 1.7, cf.Position.Z)
+		box.Anchored = true
+		box.CanCollide = true
+		box:FindFirstChildOfClass("ProximityPrompt").Enabled = true
+	end
+	Stores.refreshPrompts(s)
+	Stores.sendState(s)
+end
+
+local function useFromBox(s, box: BasePart, n: number)
+	local left = box:GetAttribute("Count") - n
+	if left <= 0 then
+		if s.carry == box then
+			s.carry = nil
+		end
+		box:Destroy()
+	else
+		box:SetAttribute("Count", left)
+		for _, g in box:GetChildren() do
+			if g:IsA("SurfaceGui") then
+				(g :: any).TextLabel.Text = Config.itemName(box:GetAttribute("Item")) .. "\nx" .. left
+			end
+		end
+	end
+	Stores.refreshPrompts(s)
+	Stores.sendState(s)
+end
+Stores.useFromBox = useFromBox
+
+-- the player pressed E at tank i
+local function tankAction(s, i: number)
+	local t = s.data.tanks[i]
+	local box = s.carry
+	if not (box and box.Parent) then
+		feedTank(s, i)
+		return
+	end
+	local kind, id, n = box:GetAttribute("Kind"), box:GetAttribute("Item"), box:GetAttribute("Count")
+	if kind == "fish" then
+		local def = Config.FishById[id]
+		local added = 0
+		for _ = 1, n do
+			if tankUnits(t) + def.units > Config.TANK_CAPACITY then
+				break
+			end
+			table.insert(t.fish, { id = id, h = 30 })
+			added += 1
+		end
+		if added == 0 then
+			notify(s, "Tank " .. i .. " is full! Buy another tank or sell some fish.", "bad")
+			return
+		end
+		notify(s, string.format("Released %d %s into tank %d.", added, def.name, i), "good")
+		useFromBox(s, box, added)
+	else
+		local def = Config.ProductById[id]
+		if def.cat == "Plants" or def.cat == "Decor" then
+			if #t.decor >= 6 then
+				notify(s, "No room for more decorations in this tank.", "bad")
+				return
+			end
+			table.insert(t.decor, id)
+			notify(s, "Added " .. def.name .. " to tank " .. i .. ". Fish love it!", "good")
+			Stores.changeRep(s, 0.3)
+		elseif def.cat == "Filters" then
+			t.filter = id
+			notify(s, "Installed " .. def.name .. ". The tank will stay cleaner.", "good")
+		elseif def.cat == "Heaters" then
+			t.heater = id
+			notify(s, "Installed " .. def.name .. ". Tropical fish stay healthy.", "good")
+		elseif def.cat == "Lighting" then
+			t.light = id
+			notify(s, "Installed " .. def.name .. ". Customers can see your fish better!", "good")
+		elseif def.cat == "Substrate" then
+			t.substrate = id
+			notify(s, "Swapped the gravel for " .. def.name .. ".", "good")
+		elseif def.cat == "Food" then
+			feedTank(s, i, true)
+			notify(s, "Fed tank " .. i .. " with " .. def.name .. ".")
+		elseif id == "medicine" then
+			local sick = false
+			for _, f in t.fish do
+				if f.sick then
+					f.sick = false
+					f.st = 0
+					sick = true
+				end
+			end
+			if not sick then
+				notify(s, "Nobody in tank " .. i .. " is sick.")
+				return
+			end
+			notify(s, "Treated the sick fish in tank " .. i .. ".", "good")
+		else
+			notify(s, "That doesn't go in a tank. Put it on a shelf to sell it.", "bad")
+			return
+		end
+		useFromBox(s, box, 1)
+	end
+	Stores.refreshTank(s, i)
+end
+
+-- ------------------------------------------------------------------ building the live store
+local function prompt(parent: Instance, action: string, key: Enum.KeyCode, hold: number?, offsetY: number?): ProximityPrompt
+	local a = Instance.new("Attachment")
+	a.Position = Vector3.new(0, offsetY or 0, 0)
+	a.Parent = parent
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = action
+	pp.KeyboardKeyCode = key
+	pp.HoldDuration = hold or 0
+	pp.MaxActivationDistance = 10
+	pp.RequiresLineOfSight = false
+	pp.Parent = a
+	return pp
+end
+
+local function owned(s, plr): boolean
+	return plr == s.player
+end
+
+function Stores.buildTank(s, i: number)
+	if s.tanks[i] then
+		return
+	end
+	local rt = Builder.tank(s.b.model, s.b.tankSlots[i], i)
+	s.tanks[i] = rt
+	rt.promptMain = prompt(rt.prompt, "Feed fish", Enum.KeyCode.E, 0, 0.8)
+	local clean = prompt(rt.prompt, "Clean tank", Enum.KeyCode.F, 1.5, -0.2)
+	rt.promptCare = prompt(rt.prompt, "Treat sick fish", Enum.KeyCode.R, 0.5, -1.2)
+	rt.promptMain.Triggered:Connect(function(plr)
+		if owned(s, plr) then
+			tankAction(s, i)
+		end
+	end)
+	clean.Triggered:Connect(function(plr)
+		if owned(s, plr) then
+			cleanTank(s, i)
+			notify(s, "Scrubbed the algae and vacuumed the gravel in tank " .. i .. ". Sparkling!", "good")
+		end
+	end)
+	rt.promptCare.Triggered:Connect(function(plr)
+		if owned(s, plr) then
+			careTank(s, i)
+		end
+	end)
+	table.insert(s.tankOrder, i)
+	Stores.refreshTank(s, i)
+end
+
+function Stores.buildShelf(s, i: number)
+	if s.shelves[i] then
+		return
+	end
+	local sh = Builder.shelf(s.b.model, s.b.shelfSlots[i], i)
+	s.shelves[i] = sh
+	sh.prompt = prompt(sh.prompt, "Restock from storage", Enum.KeyCode.E, 0)
+	sh.prompt.ObjectText = "Shelf " .. i
+	sh.prompt.Triggered:Connect(function(plr)
+		if not owned(s, plr) then
+			return
+		end
+		local box = s.carry
+		if box and box.Parent and box:GetAttribute("Kind") == "product" then
+			local id = box:GetAttribute("Item")
+			local k = Stores.stock(s, id, box:GetAttribute("Count"))
+			if k == 0 then
+				notify(s, "The shelves are full. Buy another shelf, or put the box in storage.", "bad")
+				return
+			end
+			notify(s, string.format("Put %d %s on the shelf.", k, Config.itemName(id)), "good")
+			useFromBox(s, box, k)
+		elseif box and box.Parent then
+			notify(s, "Fish go in a tank, not on a shelf!", "bad")
+		else
+			local k = Stores.restockFromStorage(s)
+			notify(s, k > 0 and ("Restocked " .. k .. " items from storage.") or "Nothing in storage to restock with.")
+			Stores.sendState(s)
+		end
+	end)
+	Stores.refreshShelf(s, i)
+end
+
+function Stores.create(player: Player, data, plotCF: CFrame, plotIndex: number)
+	local s = {
+		player = player, data = data, plot = plotIndex, tanks = {}, shelves = {}, tankOrder = {},
+		customers = {}, queue = {}, carry = nil, pending = 0, staffRigs = {}, staffBusy = {},
+		today = { sales = 0, customers = 0, fish = 0, items = 0, cleans = 0, complaints = 0, happy = 0 },
+		lastLevel = Config.level(data.xp),
+	}
+	s.b = Builder.store(plotCF, player.DisplayName)
+	s.b.model:SetAttribute("OwnerId", player.UserId)
+	s.boxRoot = Instance.new("Folder")
+	s.boxRoot.Name = "Boxes"
+	s.boxRoot.Parent = s.b.model
+	for i = 1, tankCount(s) do
+		Stores.buildTank(s, i)
+	end
+	for i = 1, shelfCount(s) do
+		Stores.buildShelf(s, i)
+	end
+	-- register
+	local reg = prompt(s.b.register, "Check out customer", Enum.KeyCode.E, 0, 1)
+	reg.ObjectText = "Register"
+	reg.Triggered:Connect(function(plr)
+		if owned(s, plr) then
+			if not Stores.checkout(s) then
+				notify(s, "Nobody is waiting at the register.")
+			end
+		end
+	end)
+	-- computer
+	local comp = prompt(s.b.computer, "Use computer", Enum.KeyCode.E, 0, 0)
+	comp.ObjectText = "Order Computer"
+	comp.Triggered:Connect(function(plr)
+		if owned(s, plr) then
+			Stores.remotes.OpenComputer:FireClient(plr)
+		end
+	end)
+	-- storage rack
+	s.storagePrompt = prompt(s.b.storage, "Check storage", Enum.KeyCode.E, 0, 0)
+	s.storagePrompt.ObjectText = "Storage"
+	s.storagePrompt.Triggered:Connect(function(plr)
+		if not owned(s, plr) then
+			return
+		end
+		local box = s.carry
+		if box and box.Parent then
+			if box:GetAttribute("Kind") == "fish" then
+				notify(s, "Fish can't wait in storage. Release them into a tank!", "bad")
+				return
+			end
+			addStorage(s, box:GetAttribute("Item"), box:GetAttribute("Count"))
+			notify(s, "Stored " .. box:GetAttribute("Count") .. " " .. Config.itemName(box:GetAttribute("Item")) .. ".", "good")
+			useFromBox(s, box, box:GetAttribute("Count"))
+		else
+			local lines = {}
+			for id, n in s.data.storage do
+				table.insert(lines, Config.itemName(id) .. " x" .. n)
+			end
+			notify(s, #lines > 0 and ("Storage: " .. table.concat(lines, ", ")) or "Storage is empty.")
+		end
+	end)
+	-- double cash game pass
+	if Config.DOUBLE_CASH_PASS_ID ~= 0 then
+		task.spawn(function()
+			local ok, has = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, Config.DOUBLE_CASH_PASS_ID)
+			end)
+			s.doubleCash = ok and has
+		end)
+	end
+	Stores.spawnStaff(s)
+	Stores.byPlayer[player] = s
+	Stores.refreshPrompts(s)
+	return s
+end
+
+function Stores.destroy(s)
+	for _, c in s.customers do
+		if c.rig then
+			c.rig:Destroy()
+		end
+	end
+	for _, r in s.staffRigs do
+		r:Destroy()
+	end
+	s.b.model:Destroy()
+	Stores.byPlayer[s.player] = nil
+end
+
+-- ------------------------------------------------------------------ computer actions
+function Stores.order(s, id: string, qty: number): (boolean, string)
+	qty = math.clamp(math.floor(tonumber(qty) or 1), 1, 10)
+	local fdef, pdef = Config.FishById[id], Config.ProductById[id]
+	local def = fdef or pdef
+	if not def then
+		return false, "Unknown item"
+	end
+	if Stores.level(s) < def.level then
+		return false, "Needs store level " .. def.level
+	end
+	local per = fdef and fdef.batch or pdef.box
+	local cost = def.cost * per * qty
+	if s.data.money < cost then
+		return false, "Not enough money"
+	end
+	s.data.money -= cost
+	s.today.spent = (s.today.spent or 0) + cost
+	s.pending += qty
+	local wait = (s.data.upgrades.express or 0) > 0 and Config.EXPRESS_SECONDS or Config.DELIVERY_SECONDS
+	notify(s, string.format("Ordered %d box%s of %s for $%.2f. Truck arrives in %ds.", qty, qty > 1 and "es" or "", def.name, cost, wait))
+	task.delay(wait, function()
+		if not s.b.model.Parent then
+			return
+		end
+		Stores.deliver(s, fdef and "fish" or "product", id, per, qty)
+	end)
+	Stores.sendState(s)
+	return true, "ok"
+end
+
+function Stores.deliver(s, kind: string, id: string, per: number, qty: number)
+	-- the truck pulls up at the curb, then drives off
+	local truck = Builder.truck()
+	local stop = s.b.L(28, 0, 57, -math.pi / 2)
+	truck:PivotTo(stop * CFrame.new(0, 0, 120))
+	truck.Parent = workspace
+	local cfv = Instance.new("CFrameValue")
+	cfv.Value = truck:GetPivot()
+	cfv.Changed:Connect(function(v)
+		truck:PivotTo(v)
+	end)
+	local tw = TweenService:Create(cfv, TweenInfo.new(3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = stop })
+	tw:Play()
+	tw.Completed:Wait()
+	for k = 1, qty do
+		local x = ((k - 1) % 3 - 1) * 2.6
+		local z = (math.floor((k - 1) / 3) % 2 - 0.5) * 2.6
+		local y = 1.6 + math.floor((k - 1) / 6) * 1.9
+		Stores.spawnBox(s, kind, id, per, s.b.pad * CFrame.new(x, y, z))
+	end
+	s.pending = math.max(0, s.pending - qty)
+	notify(s, "Delivery! " .. qty .. " box" .. (qty > 1 and "es" or "") .. " of " .. Config.itemName(id) .. " on the delivery pad.", "good")
+	Stores.sendState(s)
+	task.wait(1.5)
+	local tw2 = TweenService:Create(cfv, TweenInfo.new(3, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Value = stop * CFrame.new(0, 0, -140) })
+	tw2:Play()
+	tw2.Completed:Wait()
+	truck:Destroy()
+	cfv:Destroy()
+end
+
+function Stores.buyUpgrade(s, id: string): (boolean, string)
+	local u = Config.UpgradeById[id]
+	if not u then
+		return false, "Unknown upgrade"
+	end
+	local lv = s.data.upgrades[id] or 0
+	if lv >= #u.costs then
+		return false, "Already maxed"
+	end
+	if Stores.level(s) < u.levels[lv + 1] then
+		return false, "Needs store level " .. u.levels[lv + 1]
+	end
+	local cost = u.costs[lv + 1]
+	if s.data.money < cost then
+		return false, "Not enough money"
+	end
+	s.data.money -= cost
+	s.data.upgrades[id] = lv + 1
+	if id == "tank" then
+		Stores.buildTank(s, tankCount(s))
+		notify(s, "A new display tank is set up. Stock it with fish!", "good")
+	elseif id == "shelf" then
+		Stores.buildShelf(s, shelfCount(s))
+		notify(s, "New shelf installed!", "good")
+	else
+		notify(s, u.name .. " purchased!", "good")
+	end
+	Stores.sendState(s)
+	return true, "ok"
+end
+
+function Stores.hire(s, id: string, on: boolean): (boolean, string)
+	local st = Config.StaffById[id]
+	if not st then
+		return false, "Unknown"
+	end
+	if on and Stores.level(s) < st.level then
+		return false, "Needs store level " .. st.level
+	end
+	s.data.staff[id] = on or nil
+	Stores.spawnStaff(s)
+	notify(s, on and ("Hired a " .. st.name .. "! Wage: $" .. st.wage .. "/day.") or ("Let the " .. st.name .. " go."), on and "good" or "info")
+	Stores.sendState(s)
+	return true, "ok"
+end
+
+-- ------------------------------------------------------------------ checkout
+function Stores.checkout(s): boolean
+	local c = s.queue[1]
+	if not c or not c.atRegister then
+		return false
+	end
+	table.remove(s.queue, 1)
+	local total = 0
+	for _, it in c.cart do
+		total += Config.itemPrice(it.id) * it.qty
+		if it.kind == "fish" then
+			s.today.fish += it.qty
+			s.data.stats.fish += it.qty
+		else
+			s.today.items += it.qty
+		end
+	end
+	Stores.earn(s, total)
+	s.today.customers += 1
+	s.data.stats.customers += 1
+	if c.happy then
+		s.today.happy += 1
+		Stores.changeRep(s, 0.6)
+	end
+	c.paid = true
+	notify(s, string.format("+$%.2f", total), "money")
+	if s.player and s.player.Parent then
+		Stores.remotes.Cash:FireClient(s.player, total, s.b.register.Position)
+	end
+	for k, q in s.queue do
+		q.queueIndex = k
+	end
+	Stores.sendState(s)
+	return true
+end
+
+-- ------------------------------------------------------------------ simulation (every 2 seconds)
+function Stores.tick(s, dt: number)
+	local up = s.data.upgrades
+	local filtration = (up.filtration or 0) > 0 and 0.75 or 1
+	local uv = (up.uv or 0) > 0
+	for _, i in s.tankOrder do
+		local t = s.data.tanks[i]
+		local nfish = 0
+		local cleaners = 0
+		for _, f in t.fish do
+			if not f.dead then
+				nfish += 1
+				local d = Config.FishById[f.id]
+				if d and d.algae then
+					cleaners += 1
+				end
+			end
+		end
+		local filt = Config.FILTER_POWER[t.filter] or 1
+		local plants = 0
+		for _, id in t.decor do
+			local p = Config.ProductById[id]
+			if p and p.cat == "Plants" then
+				plants += 1
+			end
+		end
+		local changed = false
+		local oldD, oldA = math.floor(t.dirt), math.floor(t.algae)
+		t.dirt = math.min(100, t.dirt + dt * (0.03 + 0.012 * nfish) * filt * filtration)
+		local light = Config.LIGHTS[t.light] or 0
+		t.algae = math.min(100, t.algae + dt * (0.015 + 0.02 * light + t.dirt * 0.0004) * math.max(0.3, 1 - plants * 0.12)
+			* math.max(0.25, 1 - cleaners * 0.35) * (uv and 0.7 or 1))
+		if math.floor(t.dirt) ~= oldD or math.floor(t.algae) ~= oldA then
+			changed = true
+		end
+		-- fish: hunger, sickness, death, growing up
+		local livebearers = {}
+		for _, f in t.fish do
+			if not f.dead then
+				local d = Config.FishById[f.id]
+				f.h = math.min(100, (f.h or 0) + dt * 0.18)
+				if f.fry then
+					f.age = (f.age or 0) + dt
+					if f.age > 240 then
+						f.fry = nil
+						f.age = nil
+						changed = true
+					end
+				end
+				local risk = 0
+				if t.dirt > 60 then
+					risk += 0.004 * (t.dirt - 60) / 40 + 0.002
+				end
+				if f.h > 85 then
+					risk += 0.004
+				end
+				if t.heater == "" and not (d and d.coldwater) then
+					risk += 0.0008
+				end
+				if uv then
+					risk *= 0.5
+				end
+				if not f.sick and math.random() < risk * dt then
+					f.sick = true
+					f.st = 0
+					changed = true
+					notify(s, "A " .. Config.itemName(f.id) .. " in tank " .. i .. " looks sick! Clean the tank and treat it.", "bad")
+				end
+				if f.sick then
+					f.st = (f.st or 0) + dt
+					if f.st > 150 then
+						f.dead = true
+						changed = true
+						Stores.changeRep(s, -1)
+						notify(s, "A " .. Config.itemName(f.id) .. " died in tank " .. i .. ". Remove it before customers see!", "bad")
+					end
+				end
+				if d and d.breeds and not f.fry and not f.sick then
+					livebearers[f.id] = (livebearers[f.id] or 0) + 1
+				end
+			end
+		end
+		-- livebearers have babies in clean, fed tanks
+		for id, n in livebearers do
+			if n >= 2 and t.dirt < 50 and math.random() < 0.0015 * dt * math.min(n, 4) and tankUnits(t) < Config.TANK_CAPACITY - 2 then
+				local born = math.random(2, 4)
+				for _ = 1, born do
+					table.insert(t.fish, { id = id, h = 20, fry = true, age = 0 })
+				end
+				changed = true
+				notify(s, string.format("%d baby %s were born in tank %d!", born, Config.itemName(id), i), "good")
+			end
+		end
+		if changed then
+			Stores.refreshTank(s, i)
+		end
+	end
+end
+
+-- auto feeders
+function Stores.autoFeed(s)
+	if (s.data.upgrades.auto_feeder or 0) > 0 then
+		for _, i in s.tankOrder do
+			feedTank(s, i, true)
+		end
+	end
+end
+
+-- ------------------------------------------------------------------ night report
+function Stores.closeDay(s)
+	local bills = Config.bills(tankCount(s), shelfCount(s), s.today.cleans)
+	local wages = {}
+	for id, on in s.data.staff do
+		if on then
+			local st = Config.StaffById[id]
+			table.insert(wages, { st.name .. " wage", st.wage })
+		end
+	end
+	local total = 0
+	for _, b in bills do
+		total += b[2]
+	end
+	for _, w in wages do
+		total += w[2]
+	end
+	s.data.money -= total
+	local report = {
+		day = s.data.day, sales = s.today.sales, customers = s.today.customers, fish = s.today.fish, items = s.today.items,
+		spent = s.today.spent or 0, bills = bills, wages = wages, billTotal = total, profit = s.today.sales - (s.today.spent or 0) - total,
+		complaints = s.today.complaints, happy = s.today.happy, rep = s.data.rep, money = s.data.money,
+	}
+	if s.player and s.player.Parent then
+		Stores.remotes.Report:FireClient(s.player, report)
+	end
+	s.data.day += 1
+	s.today = { sales = 0, customers = 0, fish = 0, items = 0, cleans = 0, complaints = 0, happy = 0, spent = 0 }
+	Stores.sendState(s)
+end
+
+-- ------------------------------------------------------------------ staff
+local STAFF_SHIRT = Color3.fromRGB(30, 130, 160)
+
+function Stores.spawnStaff(s)
+	for id, rig in s.staffRigs do
+		if not s.data.staff[id] then
+			rig:Destroy()
+			s.staffRigs[id] = nil
+		end
+	end
+	for id, on in s.data.staff do
+		if on and not (s.staffRigs[id] and s.staffRigs[id].Parent) then
+			local post = id == "cashier" and s.b.cashierPost or (id == "stocker" and s.b.stockerPost or s.b.aquaristPost)
+			local rig = Npc.make("Staff_" .. id, post, STAFF_SHIRT)
+			if rig then
+				rig.Parent = s.b.model
+				Npc.tag(rig, Config.StaffById[id].name)
+				s.staffRigs[id] = rig
+			end
+		end
+	end
+end
+
+-- called every second: staff look for something to do
+function Stores.staffTick(s)
+	-- cashier: checks out whoever is waiting
+	if s.data.staff.cashier and s.queue[1] and s.queue[1].atRegister and not s.staffBusy.cashier then
+		s.staffBusy.cashier = true
+		task.delay(1.5, function()
+			s.staffBusy.cashier = false
+			if s.b.model.Parent then
+				Stores.checkout(s)
+			end
+		end)
+	end
+	-- stocker: carries boxes from the pad to storage, then fills the shelves
+	local stocker = s.staffRigs.stocker
+	if s.data.staff.stocker and stocker and not s.staffBusy.stocker then
+		local target = nil
+		for _, b in s.boxRoot:GetChildren() do
+			if b:IsA("BasePart") and b.Anchored and b:GetAttribute("Kind") == "product" and not b:GetAttribute("Claimed") and b ~= s.carry then
+				target = b
+				break
+			end
+		end
+		local needsStock = false
+		if not target then
+			for id, n in s.data.storage do
+				if n > 0 and id ~= "medicine" and Config.ProductById[id] then
+					needsStock = true
+					break
+				end
+			end
+		end
+		if target or needsStock then
+			s.staffBusy.stocker = true
+			task.spawn(function()
+				if target then
+					target:SetAttribute("Claimed", true)
+					Npc.walk(stocker, target.Position, 14)
+					if target.Parent and target.Anchored and s.carry ~= target then
+						local id, n = target:GetAttribute("Item"), target:GetAttribute("Count")
+						target:Destroy()
+						Npc.say(stocker, "Taking " .. Config.itemName(id) .. " to storage")
+						Npc.walk(stocker, s.b.L(29, 1, -16).Position, 14)
+						addStorage(s, id, n)
+					end
+				end
+				-- then put things on the shelves
+				local shelf = s.shelves[1]
+				if shelf then
+					Npc.walk(stocker, shelf.front.Position, 14)
+					local k = Stores.restockFromStorage(s)
+					if k > 0 then
+						Npc.say(stocker, "Restocked " .. k .. " items")
+					end
+				end
+				Npc.walk(stocker, s.b.stockerPost.Position, 14)
+				Stores.sendState(s)
+				s.staffBusy.stocker = false
+			end)
+		end
+	end
+	-- aquarist: dead fish first, then sick, hungry, dirty
+	local aq = s.staffRigs.aquarist
+	if s.data.staff.aquarist and aq and not s.staffBusy.aquarist then
+		local best, bestP, job = nil, 0, ""
+		for _, i in s.tankOrder do
+			local t = s.data.tanks[i]
+			local dead, sick, hungry = false, false, 0
+			for _, f in t.fish do
+				if f.dead then
+					dead = true
+				elseif f.sick then
+					sick = true
+				end
+				hungry = math.max(hungry, f.h or 0)
+			end
+			local p, j = 0, ""
+			if dead then
+				p, j = 5, "care"
+			elseif sick and (s.data.storage.medicine or 0) > 0 then
+				p, j = 4, "care"
+			elseif hungry > 55 then
+				p, j = 3, "feed"
+			elseif t.dirt > 45 or t.algae > 40 then
+				p, j = 2, "clean"
+			end
+			if p > bestP then
+				best, bestP, job = i, p, j
+			end
+		end
+		if best then
+			s.staffBusy.aquarist = true
+			task.spawn(function()
+				Npc.walk(aq, s.tanks[best].front.Position, 16)
+				Npc.face(aq, s.tanks[best].cf.Position)
+				Npc.say(aq, job == "feed" and "Feeding time!" or (job == "clean" and "Cleaning this tank..." or "Looking after the fish..."))
+				task.wait(2)
+				if job == "feed" then
+					feedTank(s, best, true)
+				elseif job == "clean" then
+					cleanTank(s, best)
+				else
+					careTank(s, best, "staff")
+				end
+				Stores.sendState(s)
+				task.wait(1)
+				s.staffBusy.aquarist = false
+			end)
+		end
+	end
+end
+
+return Stores
+]]></ProtectedString>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="RBX0000000B">
+        <Properties>
+          <string name="Name">Customers</string>
+          <ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Customers walk in from the street, pick fish out of the tanks and supplies off the shelves,
+-- queue at the register, pay and leave. They complain about dirty tanks, dead fish and empty shelves.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.FishStore.Config)
+local Npc = require(script.Parent.Npc)
+local Stores = require(script.Parent.Stores)
+
+local Customers = {}
+
+local GREET = { "Ooh, nice fish!", "Love this store!", "So pretty!", "Exactly what I needed.", "What a cool tank!" }
+
+local function makeWants(s)
+	local avail = Stores.available(s)
+	local wants = {}
+	local n = math.random() < 0.55 and 1 or (math.random() < 0.7 and 2 or 3)
+	for _ = 1, n do
+		local w
+		if #avail > 0 and math.random() < 0.85 then
+			w = table.clone(avail[math.random(#avail)])
+		else
+			-- something the store might not have (they'll be disappointed)
+			if math.random() < 0.5 then
+				local f = Config.FISH[math.random(#Config.FISH)]
+				w = { kind = "fish", id = f.id }
+			else
+				local p = Config.PRODUCTS[math.random(#Config.PRODUCTS)]
+				w = { kind = "product", id = p.id }
+			end
+		end
+		local dup = false
+		for _, o in wants do
+			if o.id == w.id then
+				dup = true
+			end
+		end
+		if not dup then
+			if w.kind == "fish" then
+				local d = Config.FishById[w.id]
+				w.qty = d.school and math.random(2, 5) or 1
+			else
+				w.qty = math.random() < 0.2 and 2 or 1
+			end
+			table.insert(wants, w)
+		end
+	end
+	return wants
+end
+
+local function complain(s, c, text: string)
+	Npc.say(c.rig, text, Color3.fromRGB(170, 40, 40))
+	c.happy = false
+	s.today.complaints += 1
+	Stores.changeRep(s, -0.8)
+end
+
+local function run(s, c)
+	local b = s.b
+	local start = b.street[math.random(2)]
+	c.rig = Npc.make("Customer", start)
+	if not c.rig then
+		return
+	end
+	c.rig.Parent = s.b.model
+	Npc.walk(c.rig, b.doorOut.Position)
+	Npc.walk(c.rig, b.doorIn.Position)
+	for _, w in c.wants do
+		if not Stores.open then
+			break
+		end
+		local spot, idx = Stores.spotFor(s, w)
+		if not spot then
+			complain(s, c, w.kind == "fish" and ("No " .. Config.itemName(w.id) .. "?") or ("Out of " .. Config.itemName(w.id) .. "..."))
+			task.wait(1)
+			continue
+		end
+		Npc.walk(c.rig, spot.Position + Vector3.new(math.random() * 3 - 1.5, 0, 0))
+		if w.kind == "fish" then
+			Npc.face(c.rig, s.tanks[idx].cf.Position)
+			task.wait(1.5)
+			local t = s.data.tanks[idx]
+			local dead = false
+			for _, f in t.fish do
+				if f.dead then
+					dead = true
+				end
+			end
+			if dead then
+				complain(s, c, "Ew! There's a dead fish in there!")
+			elseif t.dirt > 65 or t.algae > 65 then
+				complain(s, c, "That tank is filthy...")
+			else
+				local got = Stores.takeFish(s, w.id, w.qty)
+				if got > 0 then
+					table.insert(c.cart, { kind = "fish", id = w.id, qty = got })
+					local beauty = #t.decor
+					Npc.say(c.rig, beauty >= 2 and GREET[math.random(#GREET)] or ("I'll take " .. got .. " " .. Config.itemName(w.id) .. "!"))
+				else
+					complain(s, c, "All the " .. Config.itemName(w.id) .. " look sick...")
+				end
+			end
+		else
+			Npc.face(c.rig, s.shelves[idx].model:GetPivot().Position)
+			task.wait(1)
+			local got = Stores.takeProduct(s, w.id, w.qty)
+			if got > 0 then
+				table.insert(c.cart, { kind = "product", id = w.id, qty = got })
+			else
+				complain(s, c, "Someone took the last one!")
+			end
+		end
+		task.wait(0.5)
+	end
+	if #c.cart > 0 then
+		-- line up at the register
+		table.insert(s.queue, c)
+		c.queueIndex = #s.queue
+		local patience = 70 * ((s.data.upgrades.music or 0) > 0 and 1.5 or 1)
+		local waited = 0
+		local lastIndex = -1
+		while not c.paid and waited < patience and c.rig.Parent do
+			if c.queueIndex ~= lastIndex then
+				lastIndex = c.queueIndex
+				local spot = b.queue[math.min(c.queueIndex, #b.queue)]
+				Npc.walk(c.rig, spot.Position, 10)
+				Npc.face(c.rig, b.register.Position)
+				c.atRegister = c.queueIndex == 1
+			end
+			task.wait(0.4)
+			waited += 0.4
+			if waited > patience * 0.6 and not c.grumbled then
+				c.grumbled = true
+				Npc.say(c.rig, "Is anyone working here?", Color3.fromRGB(170, 90, 20))
+			end
+		end
+		if not c.paid then
+			-- gave up: put the fish/items back and leave
+			local i = table.find(s.queue, c)
+			if i then
+				table.remove(s.queue, i)
+				for k, q in s.queue do
+					q.queueIndex = k
+				end
+			end
+			for _, it in c.cart do
+				if it.kind == "fish" then
+					for _, ti in s.tankOrder do
+						local t = s.data.tanks[ti]
+						for _ = 1, it.qty do
+							table.insert(t.fish, { id = it.id, h = 40 })
+						end
+						Stores.refreshTank(s, ti)
+						break
+					end
+				else
+					Stores.stock(s, it.id, it.qty)
+				end
+			end
+			complain(s, c, "I waited forever! I'm leaving.")
+		else
+			Npc.say(c.rig, c.happy and "Thanks, see you again!" or "Bye.")
+			-- a little shopping bag in hand
+			local hand = c.rig:FindFirstChild("RightHand")
+			if hand then
+				local bag = Instance.new("Part")
+				bag.Size = Vector3.new(1.1, 1.2, 0.5)
+				bag.Color = Color3.fromRGB(30, 130, 160)
+				bag.Material = Enum.Material.Fabric
+				bag.CanCollide = false
+				bag.Massless = true
+				bag.CFrame = hand.CFrame * CFrame.new(0, -0.8, 0)
+				local wld = Instance.new("WeldConstraint")
+				wld.Part0 = hand
+				wld.Part1 = bag
+				wld.Parent = bag
+				bag.Parent = c.rig
+			end
+		end
+	end
+	Npc.walk(c.rig, b.doorIn.Position)
+	Npc.walk(c.rig, b.doorOut.Position)
+	Npc.walk(c.rig, b.street[math.random(2)].Position, 14)
+end
+
+function Customers.spawn(s)
+	local c = { wants = makeWants(s), cart = {}, happy = true, paid = false }
+	table.insert(s.customers, c)
+	task.spawn(function()
+		local ok, err = pcall(run, s, c)
+		if not ok then
+			warn("Fish Store customer error: " .. tostring(err))
+		end
+		local i = table.find(s.queue, c)
+		if i then
+			table.remove(s.queue, i)
+		end
+		local j = table.find(s.customers, c)
+		if j then
+			table.remove(s.customers, j)
+		end
+		if c.rig then
+			c.rig:Destroy()
+		end
+	end)
+end
+
+-- seconds between customers: busier with better reputation, more tanks and advertising
+function Customers.interval(s): number
+	local ads = s.data.upgrades.ads or 0
+	local base = 22 - s.data.rep * 0.1 - ads * 3 - (Stores.tankCount(s) - 1) * 1.2
+	return math.clamp(base, 5, 30)
+end
+
+-- doors slide open when someone is near
+function Customers.doors(s)
+	local near = false
+	local doorPos = s.b.doorOut.Position
+	local function close(p: Vector3)
+		return (Vector3.new(p.X, 0, p.Z) - Vector3.new(doorPos.X, 0, doorPos.Z)).Magnitude < 13
+	end
+	for _, c in s.customers do
+		local r = c.rig and c.rig:FindFirstChild("HumanoidRootPart")
+		if r and close(r.Position) then
+			near = true
+		end
+	end
+	for _, plr in game:GetService("Players"):GetPlayers() do
+		local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+		if r and close(r.Position) then
+			near = true
+		end
+	end
+	for _, d in s.b.doors do
+		local side = d:GetAttribute("Side")
+		local want = near and side * 9.5 or side * 3.5
+		local cur = d:GetAttribute("X") or d:GetAttribute("ClosedX")
+		local nx = cur + math.clamp(want - cur, -0.9, 0.9)
+		if nx ~= cur then
+			d:SetAttribute("X", nx)
+			d.CFrame = s.b.L(nx, 5, 24.5)
+			d.CanCollide = math.abs(nx - side * 3.5) < 1
+		end
+	end
+end
+
+return Customers
+]]></ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="RBX0000000C">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="RBX0000000D">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="RBX0000000E">
+        <Properties>
+          <string name="Name">FishStoreClient</string>
+          <ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Fish Store Tycoon - client: HUD, order computer, nightly report, notifications, and the fish
+-- swimming around in every tank (animated locally so it's smooth and costs no network).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage:WaitForChild("FishStore"):WaitForChild("Config"))
+local FishModel = require(ReplicatedStorage.FishStore:WaitForChild("FishModel"))
+local remotes = ReplicatedStorage:WaitForChild("FishStoreRemotes")
+
+local player = Players.LocalPlayer
+local state = { money = 0, xp = 0, level = 1, rep = 50, day = 1, open = true, clock = 8, storage = {}, upgrades = {}, staff = {}, tanks = 1 }
+
+-- ------------------------------------------------------------------ UI helpers
+local THEME = {
+	bg = Color3.fromRGB(16, 28, 40), panel = Color3.fromRGB(24, 42, 58), accent = Color3.fromRGB(40, 170, 210),
+	text = Color3.fromRGB(235, 245, 250), dim = Color3.fromRGB(150, 175, 190), good = Color3.fromRGB(90, 220, 130),
+	bad = Color3.fromRGB(240, 100, 90), money = Color3.fromRGB(120, 230, 120), gold = Color3.fromRGB(255, 205, 80),
+}
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "FishStoreUI"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local function new(class: string, props, parent: Instance?)
+	local o = Instance.new(class)
+	for k, v in props do
+		(o :: any)[k] = v
+	end
+	if parent then
+		o.Parent = parent
+	end
+	return o
+end
+local function corner(o, r)
+	new("UICorner", { CornerRadius = UDim.new(0, r or 10) }, o)
+end
+local function text(parent, props)
+	local t = new("TextLabel", { BackgroundTransparency = 1, TextColor3 = THEME.text, Font = Enum.Font.GothamMedium, TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left }, parent)
+	for k, v in props do
+		(t :: any)[k] = v
+	end
+	return t
+end
+local function button(parent, label: string, color: Color3?, onClick)
+	local b = new("TextButton", { BackgroundColor3 = color or THEME.accent, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold,
+		TextSize = 15, Text = label, AutoButtonColor = true }, parent)
+	corner(b, 8)
+	b.MouseButton1Click:Connect(onClick)
+	return b
+end
+local function money(n: number): string
+	local neg = n < 0
+	n = math.abs(n)
+	local s = string.format("%.2f", n)
+	local int, frac = s:match("(%d+)%.(%d+)")
+	int = int:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+	return (neg and "-$" or "$") .. int .. "." .. frac
+end
+
+-- ------------------------------------------------------------------ HUD
+local hud = new("Frame", { Size = UDim2.fromOffset(300, 96), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = THEME.bg,
+	BackgroundTransparency = 0.15 }, gui)
+corner(hud, 12)
+new("UIStroke", { Color = THEME.accent, Thickness = 1.5, Transparency = 0.3 }, hud)
+local moneyLbl = text(hud, { Size = UDim2.new(1, -20, 0, 32), Position = UDim2.fromOffset(12, 6), Font = Enum.Font.GothamBlack, TextSize = 26,
+	TextColor3 = THEME.money, Text = "$0.00" })
+local timeLbl = text(hud, { Size = UDim2.new(1, -20, 0, 20), Position = UDim2.fromOffset(12, 38), TextSize = 15, Text = "Day 1" })
+local lvlBack = new("Frame", { Size = UDim2.new(1, -24, 0, 18), Position = UDim2.fromOffset(12, 66), BackgroundColor3 = THEME.panel }, hud)
+corner(lvlBack, 6)
+local lvlFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = THEME.gold }, lvlBack)
+corner(lvlFill, 6)
+local lvlLbl = text(lvlBack, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 12,
+	Font = Enum.Font.GothamBold, Text = "Level 1" })
+
+local carryLbl = new("TextButton", { Size = UDim2.fromOffset(340, 40), Position = UDim2.new(0.5, -170, 1, -150), BackgroundColor3 = THEME.bg,
+	BackgroundTransparency = 0.15, TextColor3 = THEME.text, Font = Enum.Font.GothamBold, TextSize = 16, Visible = false, Text = "" }, gui)
+corner(carryLbl, 10)
+carryLbl.MouseButton1Click:Connect(function()
+	remotes.Drop:FireServer()
+end)
+
+local helpLbl = text(gui, { Size = UDim2.fromOffset(420, 60), Position = UDim2.new(1, -432, 0, 12), TextXAlignment = Enum.TextXAlignment.Right,
+	TextYAlignment = Enum.TextYAlignment.Top, TextSize = 14, TextColor3 = THEME.dim, TextWrapped = true,
+	Text = "Order stock at the ORDER computer. Carry boxes to shelves and tanks.\nE: interact   F (hold): clean tank   R: care   G: drop box" })
+helpLbl.TextStrokeTransparency = 0.6
+
+local function fmtClock(h: number): string
+	local hh = math.floor(h)
+	local mm = math.floor((h - hh) * 60 / 10) * 10
+	local ap = hh >= 12 and "PM" or "AM"
+	local h12 = hh % 12
+	if h12 == 0 then
+		h12 = 12
+	end
+	return string.format("%d:%02d %s", h12, mm, ap)
+end
+
+local function refreshHud()
+	moneyLbl.Text = money(state.money)
+	timeLbl.Text = string.format("Day %d   %s   %s   Rep %d%%", state.day, fmtClock(state.clock), state.open and "OPEN" or "CLOSED", state.rep)
+	local lv = state.level
+	local a, b = Config.xpForLevel(lv), Config.xpForLevel(lv + 1)
+	lvlFill.Size = UDim2.fromScale(math.clamp((state.xp - a) / math.max(b - a, 1), 0, 1), 1)
+	lvlLbl.Text = string.format("Level %d   (%s / %s XP)", lv, math.floor(state.xp), b)
+	if state.carrying then
+		carryLbl.Visible = true
+		carryLbl.Text = "Carrying: " .. state.carrying .. "   [G] Drop"
+	else
+		carryLbl.Visible = false
+	end
+end
+
+-- ------------------------------------------------------------------ notifications
+local toastBox = new("Frame", { Size = UDim2.fromOffset(520, 300), Position = UDim2.new(0.5, -260, 1, -470), BackgroundTransparency = 1 }, gui)
+new("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }, toastBox)
+local function toast(msg: string, kind: string?)
+	local col = kind == "good" and THEME.good or (kind == "bad" and THEME.bad or (kind == "money" and THEME.money or THEME.text))
+	local f = new("Frame", { Size = UDim2.fromOffset(500, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = THEME.bg,
+		BackgroundTransparency = 0.12 }, toastBox)
+	corner(f, 8)
+	new("UIStroke", { Color = col, Transparency = 0.4 }, f)
+	new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, f)
+	text(f, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, TextColor3 = col, Text = msg,
+		TextXAlignment = Enum.TextXAlignment.Center })
+	task.delay(5, function()
+		if f.Parent then
+			f:Destroy()
+		end
+	end)
+	local kids = 0
+	for _, k in toastBox:GetChildren() do
+		if k:IsA("Frame") then
+			kids += 1
+		end
+	end
+	if kids > 5 then
+		for _, k in toastBox:GetChildren() do
+			if k:IsA("Frame") then
+				k:Destroy()
+				break
+			end
+		end
+	end
+end
+remotes.Notify.OnClientEvent:Connect(function(msg, kind)
+	if kind ~= "money" then
+		toast(msg, kind)
+	end
+end)
+
+-- "+$12.50" floating up from the register
+remotes.Cash.OnClientEvent:Connect(function(amount: number, pos: Vector3)
+	local a = Instance.new("Part")
+	a.Anchored = true
+	a.CanCollide = false
+	a.CanQuery = false
+	a.Transparency = 1
+	a.Size = Vector3.new(0.2, 0.2, 0.2)
+	a.Position = pos + Vector3.new(0, 2, 0)
+	a.Parent = workspace
+	local bb = new("BillboardGui", { Size = UDim2.fromOffset(160, 40), AlwaysOnTop = true }, a)
+	local l = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true,
+		TextColor3 = THEME.money, TextStrokeTransparency = 0.3, Text = "+" .. money(amount) }, bb)
+	TweenService:Create(a, TweenInfo.new(1.6), { Position = a.Position + Vector3.new(0, 4, 0) }):Play()
+	TweenService:Create(l, TweenInfo.new(1.6), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	game:GetService("Debris"):AddItem(a, 1.7)
+end)
+
+-- ------------------------------------------------------------------ order computer
+local comp = new("Frame", { Size = UDim2.fromScale(0.7, 0.75), Position = UDim2.fromScale(0.15, 0.12), BackgroundColor3 = THEME.bg,
+	Visible = false }, gui)
+new("UISizeConstraint", { MaxSize = Vector2.new(980, 720), MinSize = Vector2.new(560, 380) }, comp)
+corner(comp, 14)
+new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
+text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
+	TextColor3 = THEME.accent, Text = "AquaSupply - Store Computer" })
+local compMoney = text(comp, { Size = UDim2.new(0, 220, 0, 44), Position = UDim2.new(1, -330, 0, 8), Font = Enum.Font.GothamBold,
+	TextSize = 18, TextColor3 = THEME.money, TextXAlignment = Enum.TextXAlignment.Right })
+local closeBtn = button(comp, "Close", THEME.bad, function()
+	comp.Visible = false
+end)
+closeBtn.Size = UDim2.fromOffset(90, 34)
+closeBtn.Position = UDim2.new(1, -102, 0, 12)
+
+local tabsBar = new("Frame", { Size = UDim2.new(1, -36, 0, 36), Position = UDim2.fromOffset(18, 56), BackgroundTransparency = 1 }, comp)
+new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8) }, tabsBar)
+local subBar = new("Frame", { Size = UDim2.new(1, -36, 0, 30), Position = UDim2.fromOffset(18, 98), BackgroundTransparency = 1 }, comp)
+new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, subBar)
+local list = new("ScrollingFrame", { Size = UDim2.new(1, -36, 1, -150), Position = UDim2.fromOffset(18, 136), BackgroundColor3 = THEME.panel,
+	BorderSizePixel = 0, ScrollBarThickness = 8, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new() }, comp)
+corner(list, 10)
+new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 14), PaddingBottom = UDim.new(0, 8) }, list)
+
+local tab, sub = "Fish", "Food"
+local renderList
+
+local function row(order: number, title: string, desc: string, swatch: Color3?)
+	local r = new("Frame", { Size = UDim2.new(1, 0, 0, 58), BackgroundColor3 = THEME.bg, LayoutOrder = order }, list)
+	corner(r, 8)
+	local x = 12
+	if swatch then
+		local sw = new("Frame", { Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = swatch }, r)
+		corner(sw, 17)
+		x = 56
+	end
+	text(r, { Size = UDim2.new(0.5, -x, 0, 24), Position = UDim2.fromOffset(x, 6), Font = Enum.Font.GothamBold, TextSize = 17, Text = title })
+	text(r, { Size = UDim2.new(0.55, -x, 0, 22), Position = UDim2.fromOffset(x, 30), TextSize = 13, TextColor3 = THEME.dim, Text = desc,
+		TextTruncate = Enum.TextTruncate.AtEnd })
+	return r
+end
+
+local function actionButtons(r: Frame, items)
+	local holder = new("Frame", { Size = UDim2.new(0.42, 0, 1, -16), Position = UDim2.new(0.58, -8, 0, 8), BackgroundTransparency = 1 }, r)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		Padding = UDim.new(0, 6) }, holder)
+	for _, it in items do
+		local b = button(holder, it[1], it[3] and Color3.fromRGB(70, 80, 90) or it[4] or THEME.accent, function()
+			if not it[3] then
+				it[2]()
+			end
+		end)
+		b.Size = UDim2.new(0, it[5] or 130, 1, 0)
+		b.AutoButtonColor = not it[3]
+	end
+end
+
+local function call(fn: RemoteFunction, ...)
+	local ok, res, msg = pcall(fn.InvokeServer, fn, ...)
+	if not ok then
+		toast("Couldn't reach the server", "bad")
+	elseif not res then
+		toast(msg or "Couldn't do that", "bad")
+	end
+	task.wait(0.15)
+	renderList()
+end
+
+renderList = function()
+	for _, c in list:GetChildren() do
+		if c:IsA("Frame") then
+			c:Destroy()
+		end
+	end
+	for _, c in subBar:GetChildren() do
+		if c:IsA("TextButton") then
+			c:Destroy()
+		end
+	end
+	compMoney.Text = money(state.money) .. "   Lv " .. state.level
+	local lv = state.level
+	if tab == "Fish" then
+		for i, f in Config.FISH do
+			local per = f.batch
+			local cost = f.cost * per
+			local locked = lv < f.level
+			local r = row(i, f.name, string.format("Bag of %d  -  sells for %s each%s", per, money(f.price),
+				f.school and "  -  schooling" or ""), f.c1)
+			actionButtons(r, {
+				{ locked and ("Need level " .. f.level) or ("Buy " .. money(cost)), function()
+					call(remotes.Order, f.id, 1)
+				end, locked or state.money < cost, nil, 150 },
+				{ "x5", function()
+					call(remotes.Order, f.id, 5)
+				end, locked or state.money < cost * 5, nil, 56 },
+			})
+		end
+	elseif tab == "Supplies" then
+		for _, cat in Config.CATEGORIES do
+			local b = button(subBar, cat, cat == sub and THEME.gold or THEME.panel, function()
+				sub = cat
+				renderList()
+			end)
+			b.Size = UDim2.fromOffset(92, 30)
+			b.TextSize = 13
+			b.TextColor3 = cat == sub and Color3.new(0.1, 0.1, 0.1) or THEME.text
+		end
+		local i = 0
+		for _, p in Config.PRODUCTS do
+			if p.cat == sub then
+				i += 1
+				local cost = p.cost * p.box
+				local locked = lv < p.level
+				local have = state.storage[p.id] or 0
+				local r = row(i, p.name, string.format("Box of %d  -  sells for %s each%s", p.box, money(p.price),
+					have > 0 and ("  -  %d in storage"):format(have) or ""), p.color)
+				actionButtons(r, {
+					{ locked and ("Need level " .. p.level) or ("Buy " .. money(cost)), function()
+						call(remotes.Order, p.id, 1)
+					end, locked or state.money < cost, nil, 150 },
+					{ "x5", function()
+						call(remotes.Order, p.id, 5)
+					end, locked or state.money < cost * 5, nil, 56 },
+				})
+			end
+		end
+	elseif tab == "Upgrades" then
+		for i, u in Config.UPGRADES do
+			local have = state.upgrades[u.id] or 0
+			local maxed = have >= #u.costs
+			local cost = maxed and 0 or u.costs[have + 1]
+			local need = maxed and 0 or u.levels[have + 1]
+			local r = row(i, u.name .. (#u.costs > 1 and string.format("  (%d/%d)", have, #u.costs) or ""), u.desc)
+			local label = maxed and "Owned" or (lv < need and ("Need level " .. need) or ("Buy " .. money(cost)))
+			actionButtons(r, { { label, function()
+				call(remotes.BuyUpgrade, u.id)
+			end, maxed or lv < need or state.money < cost, maxed and THEME.good or nil, 170 } })
+		end
+	elseif tab == "Staff" then
+		for i, st in Config.STAFF do
+			local hired = state.staff[st.id]
+			local r = row(i, st.name, st.desc .. "  Wage " .. money(st.wage) .. "/day")
+			if hired then
+				actionButtons(r, { { "Fire", function()
+					call(remotes.Hire, st.id, false)
+				end, false, THEME.bad, 120 } })
+			else
+				actionButtons(r, { { lv < st.level and ("Need level " .. st.level) or "Hire", function()
+					call(remotes.Hire, st.id, true)
+				end, lv < st.level, THEME.good, 150 } })
+			end
+		end
+	end
+end
+
+for _, name in { "Fish", "Supplies", "Upgrades", "Staff" } do
+	local b
+	b = button(tabsBar, name, THEME.panel, function()
+		tab = name
+		for _, o in tabsBar:GetChildren() do
+			if o:IsA("TextButton") then
+				o.BackgroundColor3 = o.Text == tab and THEME.accent or THEME.panel
+			end
+		end
+		renderList()
+	end)
+	b.Size = UDim2.fromOffset(120, 36)
+	b.BackgroundColor3 = name == tab and THEME.accent or THEME.panel
+end
+
+remotes.OpenComputer.OnClientEvent:Connect(function()
+	comp.Visible = true
+	renderList()
+end)
+
+-- ------------------------------------------------------------------ night report
+local report = new("Frame", { Size = UDim2.fromOffset(460, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.new(0.5, -230, 0.15, 0),
+	BackgroundColor3 = THEME.bg, Visible = false }, gui)
+corner(report, 14)
+new("UIStroke", { Color = THEME.gold, Thickness = 2 }, report)
+new("UIPadding", { PaddingTop = UDim.new(0, 14), PaddingBottom = UDim.new(0, 14), PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 18) }, report)
+new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, report)
+
+remotes.Report.OnClientEvent:Connect(function(r)
+	for _, c in report:GetChildren() do
+		if c:IsA("TextLabel") or c:IsA("TextButton") or c:IsA("Frame") then
+			c:Destroy()
+		end
+	end
+	local n = 0
+	local function line(l: string, rgt: string?, col: Color3?, big: boolean?)
+		n += 1
+		local f = new("Frame", { Size = UDim2.new(1, 0, 0, big and 32 or 22), BackgroundTransparency = 1, LayoutOrder = n }, report)
+		text(f, { Size = UDim2.fromScale(1, 1), Text = l, TextColor3 = col or THEME.text, TextSize = big and 22 or 16,
+			Font = big and Enum.Font.GothamBlack or Enum.Font.GothamMedium })
+		if rgt then
+			text(f, { Size = UDim2.fromScale(1, 1), Text = rgt, TextColor3 = col or THEME.text, TextSize = big and 22 or 16,
+				TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBold })
+		end
+	end
+	line("End of Day " .. r.day, nil, THEME.gold, true)
+	line("Customers served", tostring(r.customers))
+	line("Fish sold", tostring(r.fish))
+	line("Supplies sold", tostring(r.items))
+	line("Happy customers", tostring(r.happy), THEME.good)
+	line("Complaints", tostring(r.complaints), r.complaints > 0 and THEME.bad or THEME.dim)
+	line("Sales", money(r.sales), THEME.money)
+	line("Stock ordered", "-" .. money(r.spent), THEME.dim)
+	for _, b in r.bills do
+		line(b[1], "-" .. money(b[2]), THEME.bad)
+	end
+	for _, w in r.wages do
+		line(w[1], "-" .. money(w[2]), THEME.bad)
+	end
+	line("Profit today", money(r.profit), r.profit >= 0 and THEME.good or THEME.bad, true)
+	line("Reputation", string.format("%d%%", r.rep))
+	line("Cash", money(r.money), THEME.money)
+	n += 1
+	local b = button(report, "Good night!", THEME.accent, function()
+		report.Visible = false
+	end)
+	b.Size = UDim2.new(1, 0, 0, 38)
+	b.LayoutOrder = n
+	report.Visible = true
+end)
+
+-- ------------------------------------------------------------------ state + keys
+remotes.State.OnClientEvent:Connect(function(st)
+	state = st
+	refreshHud()
+	if comp.Visible then
+		compMoney.Text = money(state.money) .. "   Lv " .. state.level
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.G then
+		remotes.Drop:FireServer()
+	elseif input.KeyCode == Enum.KeyCode.M then
+		comp.Visible = false
+		report.Visible = false
+	end
+end)
+
+-- ------------------------------------------------------------------ swimming fish
+local tanks = {} -- model -> { fish = { ... }, area = BasePart }
+
+local function parseFish(s: string?)
+	local out = {}
+	if not s or s == "" then
+		return out
+	end
+	for entry in s:gmatch("[^;]+") do
+		local id, sick, dead, fry = entry:match("([^:]+):(%d):(%d):(%d)")
+		if id then
+			table.insert(out, { id = id, sick = sick == "1", dead = dead == "1", fry = fry == "1" })
+		end
+	end
+	return out
+end
+
+local function randomPoint(area: BasePart, def)
+	local sz = area.Size
+	local y
+	if def.bottom then
+		y = -sz.Y / 2 + def.size * 0.3
+	else
+		y = (math.random() - 0.5) * sz.Y * 0.8
+	end
+	return area.CFrame * Vector3.new((math.random() - 0.5) * (sz.X - 0.8), y, (math.random() - 0.5) * (sz.Z - 0.6))
+end
+
+local function syncTank(model: Model)
+	local rec = tanks[model]
+	if not rec then
+		return
+	end
+	local want = parseFish(model:GetAttribute("Fish"))
+	local keep = {}
+	-- reuse visuals that still match (same species, same fry state)
+	local pool = rec.fish
+	rec.fish = {}
+	for _, w in want do
+		local found = nil
+		for i, f in pool do
+			if f.id == w.id and f.fry == w.fry then
+				found = table.remove(pool, i)
+				break
+			end
+		end
+		if not found then
+			local def = Config.FishById[w.id]
+			if def then
+				local m, pieces = FishModel.build(def, w.fry and 0.4 or 1)
+				m.Parent = rec.folder
+				local p = randomPoint(rec.area, def)
+				found = { id = w.id, fry = w.fry, def = def, model = m, pieces = pieces, pos = p, target = randomPoint(rec.area, def),
+					dir = Vector3.new(1, 0, 0), speed = 1.2 + math.random(), phase = math.random() * 10, wait = 0 }
+			end
+		end
+		if found then
+			found.sick = w.sick
+			found.dead = w.dead
+			table.insert(rec.fish, found)
+			keep[found] = true
+		end
+	end
+	for _, f in pool do
+		f.model:Destroy()
+	end
+end
+
+local function addTank(model: Instance)
+	if not model:IsA("Model") or tanks[model] then
+		return
+	end
+	local area = model:WaitForChild("SwimArea", 10)
+	if not area then
+		return
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "LocalFish"
+	folder.Parent = model
+	tanks[model] = { area = area, fish = {}, folder = folder, fedUntil = 0 }
+	syncTank(model)
+	model:GetAttributeChangedSignal("Fish"):Connect(function()
+		syncTank(model)
+	end)
+	model:GetAttributeChangedSignal("FedAt"):Connect(function()
+		local rec = tanks[model]
+		if rec then
+			rec.fedUntil = os.clock() + 6
+			-- sprinkle of food flakes on the surface
+			for _ = 1, 14 do
+				local fl = new("Part", { Size = Vector3.new(0.12, 0.03, 0.12), Color = Color3.fromRGB(220, 150, 60), Anchored = true,
+					CanCollide = false, CanQuery = false, Material = Enum.Material.SmoothPlastic }, workspace)
+				local a = rec.area
+				fl.CFrame = a.CFrame * CFrame.new((math.random() - 0.5) * 3, a.Size.Y / 2 + 0.2, (math.random() - 0.5) * 2)
+				TweenService:Create(fl, TweenInfo.new(5, Enum.EasingStyle.Linear), { CFrame = fl.CFrame * CFrame.new(0, -a.Size.Y * 0.9, 0),
+					Transparency = 1 }):Play()
+				game:GetService("Debris"):AddItem(fl, 5.1)
+			end
+		end
+	end)
+end
+
+local function removeTank(model: Instance)
+	local rec = tanks[model]
+	if rec then
+		rec.folder:Destroy()
+		tanks[model] = nil
+	end
+end
+
+CollectionService:GetInstanceAddedSignal("FishTank"):Connect(addTank)
+CollectionService:GetInstanceRemovedSignal("FishTank"):Connect(removeTank)
+for _, m in CollectionService:GetTagged("FishTank") do
+	task.spawn(addTank, m)
+end
+
+local camera = workspace.CurrentCamera
+RunService.RenderStepped:Connect(function(dt)
+	dt = math.min(dt, 0.1)
+	local now = os.clock()
+	local camPos = camera.CFrame.Position
+	for model, rec in tanks do
+		local area = rec.area
+		if not area.Parent then
+			continue
+		end
+		-- skip tanks far away from the camera (they're too small to see anyway)
+		if (area.Position - camPos).Magnitude > 160 then
+			continue
+		end
+		local feeding = now < rec.fedUntil
+		local top = area.CFrame * Vector3.new(0, area.Size.Y / 2 - 0.3, 0)
+		for _, f in rec.fish do
+			if f.dead then
+				-- belly-up at the surface, drifting slowly
+				local p = Vector3.new(f.pos.X, top.Y + 0.1, f.pos.Z)
+				f.pos = f.pos:Lerp(p, dt)
+				FishModel.place(f.model, f.pieces, CFrame.lookAt(f.pos, f.pos + f.dir) * CFrame.Angles(0, 0, math.pi), 0)
+				continue
+			end
+			local def = f.def
+			local speed = f.speed * (f.sick and 0.35 or 1) * (f.fry and 0.8 or 1) * (def.size > 1.2 and 0.7 or 1)
+			local target = f.target
+			if feeding and not def.bottom then
+				target = Vector3.new(top.X + math.sin(f.phase) * 2.5, top.Y, top.Z + math.cos(f.phase) * 1.2)
+				speed *= 1.8
+			end
+			local to = target - f.pos
+			if to.Magnitude < 0.25 then
+				if f.wait <= 0 then
+					f.wait = def.bottom and (1 + math.random() * 3) or math.random() * 1.2
+				end
+				f.wait -= dt
+				if f.wait <= 0 then
+					f.target = randomPoint(area, def)
+				end
+			else
+				local want = to.Unit
+				f.dir = f.dir:Lerp(want, math.clamp(dt * 3, 0, 1))
+				if f.dir.Magnitude < 0.01 then
+					f.dir = want
+				end
+				f.dir = f.dir.Unit
+				f.pos += f.dir * math.min(speed * dt, to.Magnitude)
+			end
+			f.phase += dt * (6 + speed * 4)
+			local flat = Vector3.new(f.dir.X, math.clamp(f.dir.Y, -0.5, 0.5), f.dir.Z)
+			if flat.Magnitude < 0.01 then
+				flat = Vector3.new(1, 0, 0)
+			end
+			local cf = CFrame.lookAt(f.pos, f.pos + flat)
+			if f.sick then
+				cf *= CFrame.Angles(0, 0, 0.5) -- sick fish list to one side
+			end
+			FishModel.place(f.model, f.pieces, cf, math.sin(f.phase) * 0.35)
+		end
+	end
+end)
+
+-- only show interaction prompts for your own store
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local function storeOf(inst: Instance): Instance?
+	local m = inst:FindFirstAncestorWhichIsA("Model")
+	while m and m:GetAttribute("OwnerId") == nil do
+		m = m:FindFirstAncestorWhichIsA("Model")
+	end
+	return m
+end
+ProximityPromptService.PromptShown:Connect(function(prompt)
+	local m = storeOf(prompt)
+	if m and m:GetAttribute("OwnerId") ~= player.UserId then
+		prompt.MaxActivationDistance = 0
+	end
+end)
+
+refreshHud()
+]]></ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+</roblox>

@@ -1,0 +1,101 @@
+{
+ "name": "Game",
+ "className": "DataModel",
+ "children": [
+  {
+   "name": "ReplicatedStorage",
+   "className": "ReplicatedStorage",
+   "children": [
+    {
+     "name": "FishStore",
+     "className": "Folder",
+     "children": [
+      {
+       "name": "Config",
+       "className": "ModuleScript",
+       "filePaths": [
+        "src/shared/Config.lua"
+       ]
+      },
+      {
+       "name": "FishModel",
+       "className": "ModuleScript",
+       "filePaths": [
+        "src/shared/FishModel.lua"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "ServerScriptService",
+   "className": "ServerScriptService",
+   "children": [
+    {
+     "name": "FishStoreServer",
+     "className": "Script",
+     "filePaths": [
+      "src/server/init.server.lua"
+     ],
+     "children": [
+      {
+       "name": "Builder",
+       "className": "ModuleScript",
+       "filePaths": [
+        "src/server/Builder.lua"
+       ]
+      },
+      {
+       "name": "Npc",
+       "className": "ModuleScript",
+       "filePaths": [
+        "src/server/Npc.lua"
+       ]
+      },
+      {
+       "name": "Save",
+       "className": "ModuleScript",
+       "filePaths": [
+        "src/server/Save.lua"
+       ]
+      },
+      {
+       "name": "Stores",
+       "className": "ModuleScript",
+       "filePaths": [
+        "src/server/Stores.lua"
+       ]
+      },
+      {
+       "name": "Customers",
+       "className": "ModuleScript",
+       "filePaths": [
+        "src/server/Customers.lua"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "StarterPlayer",
+   "className": "StarterPlayer",
+   "children": [
+    {
+     "name": "StarterPlayerScripts",
+     "className": "StarterPlayerScripts",
+     "children": [
+      {
+       "name": "FishStoreClient",
+       "className": "LocalScript",
+       "filePaths": [
+        "src/client/Client.client.lua"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

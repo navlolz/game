@@ -1,0 +1,23 @@
+{
+  "name": "FishStoreTycoon",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "FishStore": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "FishStoreServer": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "FishStoreClient": {
+          "$path": "src/client"
+        }
+      }
+    }
+  }
+}
