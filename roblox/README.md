@@ -35,12 +35,12 @@ off until you give it an id, so nothing is for sale until you set it up.
 
 | Kind | Key in `Config.lua` | What the buyer gets | Suggested price |
 |---|---|---|---|
-| Game Pass | `double_cash` | 2x money from every sale, forever | 199 R$ |
-| Game Pass | `vip` | +10% money, customers come 25% more often, gold VIP sign and name tag | 149 R$ |
-| Game Pass | `free_cashier` | a free cashier from day 1, no wages | 99 R$ |
-| Game Pass | `instant_delivery` | orders arrive in 3 seconds | 79 R$ |
-| Developer Product | `cash_small` / `cash_medium` / `cash_large` | 1,000 / 6,000 / 30,000 store cash (can be bought again) | 25 / 99 / 299 R$ |
-| Developer Product | `spa_day` | cleans every tank and cures all sick fish | 35 R$ |
+| Game Pass | `double_cash` | 2x money from every sale, forever | 449 R$ |
+| Game Pass | `vip` | +10% money, customers come 25% more often, gold VIP sign and name tag | 349 R$ |
+| Game Pass | `free_cashier` | a free cashier from day 1, no wages | 199 R$ |
+| Game Pass | `instant_delivery` | orders arrive in 3 seconds | 149 R$ |
+| Developer Product | `cash_small` / `cash_medium` / `cash_large` | 1,000 / 6,000 / 30,000 store cash (can be bought again) | 49 / 199 / 599 R$ |
+| Developer Product | `spa_day` | cleans every tank and cures all sick fish | 75 R$ |
 
 Passes: **Passes → Create a Pass**. Products: **Developer Products → Create**. Copy each new id.
 
