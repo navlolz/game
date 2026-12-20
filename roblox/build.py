@@ -17,7 +17,15 @@ def src(path):
     return s
 
 # tree: (class, name, source-path or None, children)
+# extra properties written for some services: phones only load the area around the player
+PROPS = {
+    "Workspace": ['<bool name="StreamingEnabled">true</bool>',
+                  '<int name="StreamingMinRadius">96</int>',
+                  '<int name="StreamingTargetRadius">320</int>'],
+}
+
 TREE = [
+    ("Workspace", "Workspace", None, []),
     ("ReplicatedStorage", "ReplicatedStorage", None, [
         ("Folder", "FishStore", None, [
             ("ModuleScript", "Config", "src/shared/Config.lua", []),
@@ -31,6 +39,7 @@ TREE = [
             ("ModuleScript", "Save", "src/server/Save.lua", []),
             ("ModuleScript", "Stores", "src/server/Stores.lua", []),
             ("ModuleScript", "Customers", "src/server/Customers.lua", []),
+            ("ModuleScript", "Shop", "src/server/Shop.lua", []),
         ]),
     ]),
     ("StarterPlayer", "StarterPlayer", None, [
@@ -45,6 +54,8 @@ def item(node, depth):
     pad = "  " * depth
     out = [f'{pad}<Item class="{cls}" referent="{ref()}">', f'{pad}  <Properties>',
            f'{pad}    <string name="Name">{html.escape(name)}</string>']
+    for pr in PROPS.get(cls, []):
+        out.append(f'{pad}    {pr}')
     if path:
         out.append(f'{pad}    <ProtectedString name="Source"><![CDATA[{src(path)}]]></ProtectedString>')
     out.append(f'{pad}  </Properties>')
@@ -72,6 +83,7 @@ with open(os.path.join(ROOT, "sourcemap.json"), "w") as f:
     json.dump({"name": "Game", "className": "DataModel", "children": [smap(n) for n in TREE]}, f, indent=1)
 
 project = {"name": "FishStoreTycoon", "tree": {"$className": "DataModel",
+    "Workspace": {"$properties": {"StreamingEnabled": True, "StreamingMinRadius": 96, "StreamingTargetRadius": 320}},
     "ReplicatedStorage": {"FishStore": {"$path": "src/shared"}},
     "ServerScriptService": {"FishStoreServer": {"$path": "src/server"}},
     "StarterPlayer": {"StarterPlayerScripts": {"FishStoreClient": {"$path": "src/client"}}}}}

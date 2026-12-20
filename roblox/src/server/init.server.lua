@@ -12,6 +12,7 @@ local Builder = require(script.Builder)
 local Stores = require(script.Stores)
 local Customers = require(script.Customers)
 local Save = require(script.Save)
+local Shop = require(script.Shop)
 
 -- ------------------------------------------------------------------ remotes
 local remotes = Instance.new("Folder")
@@ -109,6 +110,8 @@ Players.PlayerAdded:Connect(function(player)
 		return
 	end
 	local s = Stores.create(player, data, plots[idx].cf, idx)
+	Shop.loadPasses(s)
+	Shop.daily(s)
 	player.CharacterAdded:Connect(function()
 		task.wait(0.1)
 		spawnAtStore(player, s)
@@ -130,6 +133,13 @@ end)
 local function saveData(player: Player, s)
 	if canSave[player] and s then
 		Save.write(player, s.data)
+	end
+end
+
+Shop.save = function(player)
+	local s = Stores.byPlayer[player]
+	if s then
+		saveData(player, s)
 	end
 end
 

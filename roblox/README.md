@@ -23,8 +23,53 @@ Saving uses Roblox DataStores. While testing in Studio, turn on
 
 1. **File > Publish to Roblox**, give it a name, description and icon.
 2. On https://create.roblox.com/dashboard/creations open the experience and set it to **Public**.
-3. Optional: make a "2x Cash" **Game Pass** in the dashboard (Monetization > Passes), then put its
-   id in `Config.lua` → `C.DOUBLE_CASH_PASS_ID` and rebuild (see below).
+3. Set up the shop (next section) so you can earn Robux.
+
+## Making money (Robux → real money)
+
+The game already has a **SHOP** button and a Shop tab on the store computer. Every item is switched
+off until you give it an id, so nothing is for sale until you set it up.
+
+**1. Create the items** at https://create.roblox.com/dashboard/creations → your experience →
+**Monetization**:
+
+| Kind | Key in `Config.lua` | What the buyer gets | Suggested price |
+|---|---|---|---|
+| Game Pass | `double_cash` | 2x money from every sale, forever | 199 R$ |
+| Game Pass | `vip` | +10% money, customers come 25% more often, gold VIP sign and name tag | 149 R$ |
+| Game Pass | `free_cashier` | a free cashier from day 1, no wages | 99 R$ |
+| Game Pass | `instant_delivery` | orders arrive in 3 seconds | 79 R$ |
+| Developer Product | `cash_small` / `cash_medium` / `cash_large` | 1,000 / 6,000 / 30,000 store cash (can be bought again) | 25 / 99 / 299 R$ |
+| Developer Product | `spa_day` | cleans every tank and cures all sick fish | 35 R$ |
+
+Passes: **Passes → Create a Pass**. Products: **Developer Products → Create**. Copy each new id.
+
+**2. Paste the ids** into `src/shared/Config.lua` (`C.GAME_PASSES` and `C.DEV_PRODUCTS`, the `id = 0`
+fields), then run `python3 build.py` and reopen the place (or edit the scripts straight in Studio).
+Prices shown in-game are read from Roblox, so you only set them in the dashboard.
+
+**3. Free extras that also pay you:**
+- **Premium Payouts:** Roblox pays you automatically for time Premium members spend in your game.
+  Premium players also get +10% cash in-game, which encourages them to play.
+- **Private servers:** Monetization → Private Servers → set a monthly price (for example 100 R$).
+- **Daily login reward:** a 7-day streak of free cash keeps players coming back. It's free; players
+  don't pay for it.
+
+**4. Cashing out (DevEx):** Robux become real money through the Developer Exchange
+(https://create.roblox.com/dashboard/devex). Roblox keeps 30% of each sale. To cash out you need
+at least 30,000 earned Robux, to be 13 or older, a verified email and ID, and an account in good
+standing. Check the DevEx page for the current rate and rules.
+
+Keep it fair: sell perks and shortcuts, never anything you can only get by paying, and don't push
+players to buy. Roblox can remove games and stop payouts for manipulative monetization.
+
+## Phones and slow devices
+
+The game is set up to run on phones:
+- **Streaming** is on, so each device only loads the area around its player.
+- **Fish detail:** fish get full detail only in tanks near the camera. Tanks further away use 3-part fish that update every other frame. Distant tanks aren't animated at all. On phones these distances are shorter.
+- **Screen size:** the interface scales down to fit small screens, and the store computer fills most of a phone screen.
+- **Phone controls:** keyboard hints are hidden on phones. Use the on-screen prompt buttons instead.
 
 ## How to play
 

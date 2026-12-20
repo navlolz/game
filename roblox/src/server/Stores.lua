@@ -3,7 +3,6 @@
 -- boxes, staff). Everything that changes money or stock goes through here.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local MarketplaceService = game:GetService("MarketplaceService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.FishStore.Config)
@@ -46,9 +45,17 @@ local function addStorage(s, id: string, n: number)
 end
 
 function Stores.earn(s, amount: number)
-	if s.doubleCash then
-		amount *= 2
+	local mult = 1
+	if s.passes.double_cash then
+		mult *= 2
 	end
+	if s.passes.vip then
+		mult *= 1.1
+	end
+	if s.premium then
+		mult *= 1 + Config.PREMIUM_BONUS
+	end
+	amount *= mult
 	s.data.money += amount
 	s.data.xp += amount
 	s.today.sales += amount
@@ -76,6 +83,7 @@ function Stores.sendState(s)
 		money = s.data.money, xp = s.data.xp, level = Stores.level(s), rep = s.data.rep, day = s.data.day,
 		open = Stores.open, clock = Stores.clock, storage = s.data.storage, upgrades = s.data.upgrades, staff = s.data.staff,
 		tanks = tankCount(s), shelves = shelfCount(s), carrying = carrying, pending = s.pending,
+		passes = s.passes, premium = s.premium, streak = s.data.streak or 0,
 	})
 	local ls = s.player:FindFirstChild("leaderstats")
 	if ls then
@@ -721,6 +729,7 @@ function Stores.create(player: Player, data, plotCF: CFrame, plotIndex: number)
 		player = player, data = data, plot = plotIndex, tanks = {}, shelves = {}, tankOrder = {},
 		customers = {}, queue = {}, carry = nil, pending = 0, staffRigs = {}, staffBusy = {},
 		today = { sales = 0, customers = 0, fish = 0, items = 0, cleans = 0, complaints = 0, happy = 0 },
+		passes = {}, premium = false,
 		lastLevel = Config.level(data.xp),
 	}
 	s.b = Builder.store(plotCF, player.DisplayName)
@@ -776,19 +785,43 @@ function Stores.create(player: Player, data, plotCF: CFrame, plotIndex: number)
 			notify(s, #lines > 0 and ("Storage: " .. table.concat(lines, ", ")) or "Storage is empty.")
 		end
 	end)
-	-- double cash game pass
-	if Config.DOUBLE_CASH_PASS_ID ~= 0 then
-		task.spawn(function()
-			local ok, has = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, Config.DOUBLE_CASH_PASS_ID)
-			end)
-			s.doubleCash = ok and has
-		end)
-	end
 	Stores.spawnStaff(s)
 	Stores.byPlayer[player] = s
 	Stores.refreshPrompts(s)
 	return s
+end
+
+-- VIP pass: gold store sign and a VIP tag over the owner's head
+function Stores.applyVip(s)
+	s.b.signText.TextColor3 = Color3.fromRGB(255, 210, 70)
+	s.b.signText.Text = "VIP  " .. s.player.DisplayName .. "'s Fish Store"
+	local function tagChar(char)
+		local head = char:WaitForChild("Head", 5)
+		if not head or head:FindFirstChild("VipTag") then
+			return
+		end
+		local g = Instance.new("BillboardGui")
+		g.Name = "VipTag"
+		g.Size = UDim2.fromOffset(70, 26)
+		g.StudsOffset = Vector3.new(0, 2.4, 0)
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.fromScale(1, 1)
+		t.BackgroundColor3 = Color3.fromRGB(255, 200, 60)
+		t.TextColor3 = Color3.fromRGB(40, 30, 0)
+		t.Font = Enum.Font.GothamBlack
+		t.TextScaled = true
+		t.Text = "VIP"
+		local c = Instance.new("UICorner")
+		c.Parent = t
+		t.Parent = g
+		g.Parent = head
+	end
+	if s.player.Character then
+		task.spawn(tagChar, s.player.Character)
+	end
+	if not s.vipConn then
+		s.vipConn = s.player.CharacterAdded:Connect(tagChar)
+	end
 end
 
 function Stores.destroy(s)
@@ -824,6 +857,9 @@ function Stores.order(s, id: string, qty: number): (boolean, string)
 	s.today.spent = (s.today.spent or 0) + cost
 	s.pending += qty
 	local wait = (s.data.upgrades.express or 0) > 0 and Config.EXPRESS_SECONDS or Config.DELIVERY_SECONDS
+	if s.passes.instant_delivery then
+		wait = 3
+	end
 	notify(s, string.format("Ordered %d box%s of %s for $%.2f. Truck arrives in %ds.", qty, qty > 1 and "es" or "", def.name, cost, wait))
 	task.delay(wait, function()
 		if not s.b.model.Parent then
@@ -1062,7 +1098,7 @@ function Stores.closeDay(s)
 	local bills = Config.bills(tankCount(s), shelfCount(s), s.today.cleans)
 	local wages = {}
 	for id, on in s.data.staff do
-		if on then
+		if on and not (id == "cashier" and s.passes.free_cashier) then
 			local st = Config.StaffById[id]
 			table.insert(wages, { st.name .. " wage", st.wage })
 		end
@@ -1091,15 +1127,21 @@ end
 -- ------------------------------------------------------------------ staff
 local STAFF_SHIRT = Color3.fromRGB(30, 130, 160)
 
+local function hasStaff(s, id: string): boolean
+	return s.data.staff[id] == true or (id == "cashier" and s.passes.free_cashier == true)
+end
+Stores.hasStaff = hasStaff
+
 function Stores.spawnStaff(s)
 	for id, rig in s.staffRigs do
-		if not s.data.staff[id] then
+		if not hasStaff(s, id) then
 			rig:Destroy()
 			s.staffRigs[id] = nil
 		end
 	end
-	for id, on in s.data.staff do
-		if on and not (s.staffRigs[id] and s.staffRigs[id].Parent) then
+	for _, st in Config.STAFF do
+		local id = st.id
+		if hasStaff(s, id) and not (s.staffRigs[id] and s.staffRigs[id].Parent) then
 			local post = id == "cashier" and s.b.cashierPost or (id == "stocker" and s.b.stockerPost or s.b.aquaristPost)
 			local rig = Npc.make("Staff_" .. id, post, STAFF_SHIRT)
 			if rig then
@@ -1114,7 +1156,7 @@ end
 -- called every second: staff look for something to do
 function Stores.staffTick(s)
 	-- cashier: checks out whoever is waiting
-	if s.data.staff.cashier and s.queue[1] and s.queue[1].atRegister and not s.staffBusy.cashier then
+	if hasStaff(s, "cashier") and s.queue[1] and s.queue[1].atRegister and not s.staffBusy.cashier then
 		s.staffBusy.cashier = true
 		task.delay(1.5, function()
 			s.staffBusy.cashier = false

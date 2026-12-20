@@ -19,8 +19,23 @@ C.MAX_CUSTOMERS = 6           -- per store at once
 C.DELIVERY_SECONDS = 25
 C.EXPRESS_SECONDS = 8
 
--- Optional monetization: put your Game Pass id here (0 = off). Owners get 2x sale money.
-C.DOUBLE_CASH_PASS_ID = 0
+-- ------------------------------------------------------------------ monetization (Robux)
+-- Create these in the Creator Dashboard (your experience > Monetization > Passes / Developer
+-- Products), then paste each id here. Anything left at 0 is hidden from the in-game shop.
+C.GAME_PASSES = {
+	{ key = "double_cash", id = 0, name = "2x Cash", desc = "Every sale pays double, forever." },
+	{ key = "vip", id = 0, name = "VIP Store", desc = "Gold sign, VIP tag, 25% more customers and +10% sale prices." },
+	{ key = "free_cashier", id = 0, name = "Free Cashier", desc = "A cashier who never needs wages, from day one." },
+	{ key = "instant_delivery", id = 0, name = "Instant Delivery", desc = "Every truck arrives in 3 seconds." },
+}
+C.DEV_PRODUCTS = {
+	{ key = "cash_small", id = 0, name = "Cash Bag", desc = "+$1,000 store cash.", cash = 1000 },
+	{ key = "cash_medium", id = 0, name = "Cash Crate", desc = "+$6,000 store cash.", cash = 6000 },
+	{ key = "cash_large", id = 0, name = "Cash Vault", desc = "+$30,000 store cash.", cash = 30000 },
+	{ key = "spa_day", id = 0, name = "Spa Day", desc = "Every tank cleaned, every fish fed and cured instantly.", spa = true },
+}
+C.PREMIUM_BONUS = 0.10        -- Roblox Premium members earn 10% more (and Premium playtime earns you Robux)
+C.DAILY_REWARD = { 150, 250, 400, 600, 900, 1300, 2000 } -- day 1..7 login streak cash
 
 function C.level(xp: number): number
 	return 1 + math.floor(math.sqrt(xp / 250))

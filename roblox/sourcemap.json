@@ -3,6 +3,10 @@
  "className": "DataModel",
  "children": [
   {
+   "name": "Workspace",
+   "className": "Workspace"
+  },
+  {
    "name": "ReplicatedStorage",
    "className": "ReplicatedStorage",
    "children": [
@@ -72,6 +76,13 @@
        "className": "ModuleScript",
        "filePaths": [
         "src/server/Customers.lua"
+       ]
+      },
+      {
+       "name": "Shop",
+       "className": "ModuleScript",
+       "filePaths": [
+        "src/server/Shop.lua"
        ]
       }
      ]

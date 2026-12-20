@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
 local TweenService = game:GetService("TweenService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local Config = require(ReplicatedStorage:WaitForChild("FishStore"):WaitForChild("Config"))
 local FishModel = require(ReplicatedStorage.FishStore:WaitForChild("FishModel"))
@@ -81,6 +82,11 @@ local lvlFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = 
 corner(lvlFill, 6)
 local lvlLbl = text(lvlBack, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 12,
 	Font = Enum.Font.GothamBold, Text = "Level 1" })
+
+local shopBtn = new("TextButton", { Size = UDim2.fromOffset(110, 36), Position = UDim2.fromOffset(12, 116),
+	BackgroundColor3 = Color3.fromRGB(0, 170, 90), TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 16,
+	Text = "SHOP" }, gui)
+corner(shopBtn, 10)
 
 local carryLbl = new("TextButton", { Size = UDim2.fromOffset(340, 40), Position = UDim2.new(0.5, -170, 1, -150), BackgroundColor3 = THEME.bg,
 	BackgroundTransparency = 0.15, TextColor3 = THEME.text, Font = Enum.Font.GothamBold, TextSize = 16, Visible = false, Text = "" }, gui)
@@ -203,6 +209,7 @@ new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.Layou
 new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 14), PaddingBottom = UDim.new(0, 8) }, list)
 
 local tab, sub = "Fish", "Food"
+local priceCache = {}
 local renderList
 
 local function row(order: number, title: string, desc: string, swatch: Color3?)
@@ -316,6 +323,70 @@ renderList = function()
 				call(remotes.BuyUpgrade, u.id)
 			end, maxed or lv < need or state.money < cost, maxed and THEME.good or nil, 170 } })
 		end
+	elseif tab == "Shop" then
+		local i = 0
+		local any = false
+		local function robux(id: number, info): string
+			local key = info .. id
+			if priceCache[key] == nil then
+				priceCache[key] = false
+				task.spawn(function()
+					local kind = info == "pass" and Enum.InfoType.GamePass or Enum.InfoType.Product
+					local ms = MarketplaceService :: any
+					-- newer engines call it GetProductInfoAsync; reading a missing member errors, so try each in pcall
+					local ok, res = pcall(function()
+						return ms:GetProductInfoAsync(id, kind)
+					end)
+					if not ok then
+						ok, res = pcall(function()
+							return ms:GetProductInfo(id, kind)
+						end)
+					end
+					if ok and res and res.PriceInRobux then
+						priceCache[key] = res.PriceInRobux
+						if comp.Visible and tab == "Shop" then
+							renderList()
+						end
+					end
+				end)
+			end
+			local v = priceCache[key]
+			return v and ("R$ " .. v) or "Buy"
+		end
+		for _, gp in Config.GAME_PASSES do
+			if gp.id ~= 0 then
+				any = true
+				i += 1
+				local owned = state.passes and state.passes[gp.key]
+				local r = row(i, gp.name .. "  (Game Pass)", gp.desc, THEME.gold)
+				actionButtons(r, { { owned and "Owned" or robux(gp.id, "pass"), function()
+					MarketplaceService:PromptGamePassPurchase(player, gp.id)
+				end, owned, owned and THEME.good or Color3.fromRGB(0, 170, 90), 150 } })
+			end
+		end
+		for _, dp in Config.DEV_PRODUCTS do
+			if dp.id ~= 0 then
+				any = true
+				i += 1
+				local r = row(i, dp.name, dp.desc, THEME.money)
+				actionButtons(r, { { robux(dp.id, "product"), function()
+					MarketplaceService:PromptProductPurchase(player, dp.id)
+				end, false, Color3.fromRGB(0, 170, 90), 150 } })
+			end
+		end
+		i += 1
+		local perks = {}
+		if state.premium then
+			table.insert(perks, string.format("Premium bonus: +%d%% on every sale", Config.PREMIUM_BONUS * 100))
+		else
+			table.insert(perks, string.format("Roblox Premium members earn +%d%% on every sale", Config.PREMIUM_BONUS * 100))
+		end
+		table.insert(perks, "Daily reward streak: day " .. (state.streak or 0) .. " of " .. #Config.DAILY_REWARD)
+		row(i, "Perks", table.concat(perks, "   -   "))
+		if not any then
+			i += 1
+			row(i, "Shop coming soon", "(Developer: add your Game Pass / Developer Product ids in Config.lua)")
+		end
 	elseif tab == "Staff" then
 		for i, st in Config.STAFF do
 			local hired = state.staff[st.id]
@@ -333,7 +404,7 @@ renderList = function()
 	end
 end
 
-for _, name in { "Fish", "Supplies", "Upgrades", "Staff" } do
+for _, name in { "Fish", "Supplies", "Upgrades", "Staff", "Shop" } do
 	local b
 	b = button(tabsBar, name, THEME.panel, function()
 		tab = name
@@ -347,6 +418,20 @@ for _, name in { "Fish", "Supplies", "Upgrades", "Staff" } do
 	b.Size = UDim2.fromOffset(120, 36)
 	b.BackgroundColor3 = name == tab and THEME.accent or THEME.panel
 end
+
+local function selectTab(name: string)
+	tab = name
+	for _, o in tabsBar:GetChildren() do
+		if o:IsA("TextButton") then
+			o.BackgroundColor3 = o.Text == tab and THEME.accent or THEME.panel
+		end
+	end
+	comp.Visible = true
+	renderList()
+end
+shopBtn.MouseButton1Click:Connect(function()
+	selectTab("Shop")
+end)
 
 remotes.OpenComputer.OnClientEvent:Connect(function()
 	comp.Visible = true
@@ -466,7 +551,7 @@ local function syncTank(model: Model)
 	for _, w in want do
 		local found = nil
 		for i, f in pool do
-			if f.id == w.id and f.fry == w.fry then
+			if f.id == w.id and f.fry == w.fry and f.low == rec.low then
 				found = table.remove(pool, i)
 				break
 			end
@@ -474,10 +559,11 @@ local function syncTank(model: Model)
 		if not found then
 			local def = Config.FishById[w.id]
 			if def then
-				local m, pieces = FishModel.build(def, w.fry and 0.4 or 1)
+				local m, pieces = FishModel.build(def, w.fry and 0.4 or 1, rec.low)
 				m.Parent = rec.folder
-				local p = randomPoint(rec.area, def)
-				found = { id = w.id, fry = w.fry, def = def, model = m, pieces = pieces, pos = p, target = randomPoint(rec.area, def),
+				local old = rec.keepPos and table.remove(rec.keepPos)
+				local p = old or randomPoint(rec.area, def)
+				found = { id = w.id, fry = w.fry, low = rec.low, def = def, model = m, pieces = pieces, pos = p, target = randomPoint(rec.area, def),
 					dir = Vector3.new(1, 0, 0), speed = 1.2 + math.random(), phase = math.random() * 10, wait = 0 }
 			end
 		end
@@ -504,7 +590,7 @@ local function addTank(model: Instance)
 	local folder = Instance.new("Folder")
 	folder.Name = "LocalFish"
 	folder.Parent = model
-	tanks[model] = { area = area, fish = {}, folder = folder, fedUntil = 0 }
+	tanks[model] = { area = area, fish = {}, folder = folder, fedUntil = 0, low = true, lod = 0, skip = 0 }
 	syncTank(model)
 	model:GetAttributeChangedSignal("Fish"):Connect(function()
 		syncTank(model)
@@ -542,18 +628,53 @@ for _, m in CollectionService:GetTagged("FishTank") do
 end
 
 local camera = workspace.CurrentCamera
-RunService.RenderStepped:Connect(function(dt)
-	dt = math.min(dt, 0.1)
+-- Level of detail, so phones keep a good frame rate: tanks near the camera get full fish, tanks
+-- further off get simple 3-part fish moved every other frame, and distant tanks aren't animated.
+local onPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local NEAR = onPhone and 28 or 45
+local FAR = onPhone and 90 or 160
+local function setDetail(model: Model, rec, low: boolean)
+	if rec.low == low then
+		return
+	end
+	rec.low = low
+	rec.keepPos = {}
+	for _, f in rec.fish do
+		table.insert(rec.keepPos, f.pos)
+		f.model:Destroy()
+	end
+	rec.fish = {}
+	syncTank(model)
+	rec.keepPos = nil
+end
+RunService.RenderStepped:Connect(function(frameDt)
+	frameDt = math.min(frameDt, 0.1)
 	local now = os.clock()
 	local camPos = camera.CFrame.Position
+	local parts, cfs = {}, {}
 	for model, rec in tanks do
 		local area = rec.area
 		if not area.Parent then
 			continue
 		end
-		-- skip tanks far away from the camera (they're too small to see anyway)
-		if (area.Position - camPos).Magnitude > 160 then
+		local dist = (area.Position - camPos).Magnitude
+		if now > rec.lod then
+			rec.lod = now + 0.5 + math.random() * 0.3
+			setDetail(model, rec, dist > NEAR + (rec.low and -3 or 3))
+		end
+		-- distant tanks: too small to see, don't animate
+		if dist > FAR then
 			continue
+		end
+		local dt = frameDt
+		if rec.low then
+			rec.skip += frameDt
+			rec.flip = not rec.flip
+			if rec.flip then
+				continue
+			end
+			dt = math.min(rec.skip, 0.2)
+			rec.skip = 0
 		end
 		local feeding = now < rec.fedUntil
 		local top = area.CFrame * Vector3.new(0, area.Size.Y / 2 - 0.3, 0)
@@ -562,7 +683,7 @@ RunService.RenderStepped:Connect(function(dt)
 				-- belly-up at the surface, drifting slowly
 				local p = Vector3.new(f.pos.X, top.Y + 0.1, f.pos.Z)
 				f.pos = f.pos:Lerp(p, dt)
-				FishModel.place(f.model, f.pieces, CFrame.lookAt(f.pos, f.pos + f.dir) * CFrame.Angles(0, 0, math.pi), 0)
+				FishModel.pose(f.model, f.pieces, CFrame.lookAt(f.pos, f.pos + f.dir) * CFrame.Angles(0, 0, math.pi), 0, parts, cfs)
 				continue
 			end
 			local def = f.def
@@ -599,10 +720,46 @@ RunService.RenderStepped:Connect(function(dt)
 			if f.sick then
 				cf *= CFrame.Angles(0, 0, 0.5) -- sick fish list to one side
 			end
-			FishModel.place(f.model, f.pieces, cf, math.sin(f.phase) * 0.35)
+			FishModel.pose(f.model, f.pieces, cf, math.sin(f.phase) * 0.35, parts, cfs)
 		end
 	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
 end)
+
+-- Small screens (phones): shrink the whole UI so it fits, keep the computer window big, and hide
+-- the keyboard hints (phones use the on-screen prompt buttons instead).
+do
+	-- everything goes in one centred frame that is 1/scale the size of the screen, then shrunk by
+	-- the UIScale, so it fills the screen exactly and edge-anchored items stay at the edges
+	local root = Instance.new("Frame")
+	root.Name = "Root"
+	root.BackgroundTransparency = 1
+	root.AnchorPoint = Vector2.new(0.5, 0.5)
+	root.Position = UDim2.fromScale(0.5, 0.5)
+	for _, c in gui:GetChildren() do
+		c.Parent = root
+	end
+	root.Parent = gui
+	local uiScale = Instance.new("UIScale")
+	uiScale.Parent = root
+	local function fit()
+		local v = camera.ViewportSize
+		local sc = math.clamp(math.min(v.X / 1150, v.Y / 720), 0.5, 1)
+		uiScale.Scale = sc
+		root.Size = UDim2.fromScale(1 / sc, 1 / sc)
+		-- the computer window takes more of a small screen
+		local w, h = math.min(0.98, 0.7 / sc), math.min(0.96, 0.75 / sc)
+		comp.Size = UDim2.fromScale(w, h)
+		comp.Position = UDim2.fromScale((1 - w) / 2, (1 - h) / 2)
+	end
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	fit()
+	if onPhone then
+		helpLbl.Visible = false
+	end
+end
 
 -- only show interaction prompts for your own store
 local ProximityPromptService = game:GetService("ProximityPromptService")

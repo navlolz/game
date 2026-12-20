@@ -209,7 +209,10 @@ end
 function Customers.interval(s): number
 	local ads = s.data.upgrades.ads or 0
 	local base = 22 - s.data.rep * 0.1 - ads * 3 - (Stores.tankCount(s) - 1) * 1.2
-	return math.clamp(base, 5, 30)
+	if s.passes.vip then
+		base *= 0.75
+	end
+	return math.clamp(base, 4, 30)
 end
 
 -- doors slide open when someone is near
