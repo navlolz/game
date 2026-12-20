@@ -54,25 +54,87 @@ static func plant_bag(plant_id: String) -> Node3D:
 	_mats()
 	var root := Node3D.new()
 	root.name = "PlantBag"
-	Mk.cyl(root, 0.05, 0.055, 0.17, _bag_mat, Vector3(0, -0.1, 0), 10)
-	Mk.cyl(root, 0.012, 0.045, 0.04, _bag_mat, Vector3(0, -0.005, 0), 10)
-	Mk.cyl(root, 0.013, 0.013, 0.012, Color(0.95, 0.85, 0.2), Vector3(0, 0.012, 0), 8)
-	Mk.cyl(root, 0.03, 0.025, 0.03, Color(0.2, 0.2, 0.2), Vector3(0, -0.17, 0), 8)
-	var pl := AquaBuild.plant(plant_id, 0.4)
-	pl.scale = Vector3.ONE * 0.6
-	pl.position = Vector3(0, -0.155, 0)
+	# tall clear pouch: water in the lower two thirds, an air pocket above, twisted shut at the top
+	Mk.sphere(root, 0.055, _water_mat, Vector3(0, -0.15, 0), Vector3(1, 1.25, 0.8), 12)
+	Mk.sphere(root, 0.06, _bag_mat, Vector3(0, -0.135, 0), Vector3(1, 1.55, 0.85), 12)
+	Mk.cyl(root, 0.012, 0.045, 0.05, _bag_mat, Vector3(0, -0.03, 0), 10)
+	Mk.cyl(root, 0.013, 0.013, 0.012, Color(0.95, 0.85, 0.2), Vector3(0, -0.006, 0), 8)   # twist tie
+	Mk.prism(root, Vector3(0.035, 0.025, 0.004), _bag_mat, Vector3(0, 0.012, 0))
+	# the plant sits in a little mesh cup with rockwool, scaled so it fits inside the bag
+	Mk.cyl(root, 0.022, 0.017, 0.022, Color(0.12, 0.12, 0.12), Vector3(0, -0.21, 0), 10)
+	Mk.cyl(root, 0.02, 0.02, 0.004, Color(0.86, 0.82, 0.68), Vector3(0, -0.198, 0), 10)
+	var pl := AquaBuild.plant(plant_id, 0.7)
+	var box := _aabb(pl, Transform3D.IDENTITY)
+	var fit := 1.0
+	if box.size.y > 0.001:
+		fit = minf(0.15 / box.size.y, 0.08 / maxf(0.001, maxf(box.size.x, box.size.z)))
+	pl.scale = Vector3.ONE * fit
+	pl.position = Vector3(0, -0.197 - box.position.y * fit, 0)
 	root.add_child(pl)
 	return root
+
+static var _cup_mat: StandardMaterial3D
+
+## Clear plastic tissue-culture cup with a lid: the live plant stands in gel, fully visible.
+## Origin = bottom center.
+static func plant_cup(plant_id: String) -> Node3D:
+	if _cup_mat == null:
+		_cup_mat = StandardMaterial3D.new()
+		_cup_mat.albedo_color = Color(0.94, 0.97, 1.0, 0.16)
+		_cup_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_cup_mat.roughness = 0.05
+		_cup_mat.metallic_specular = 1.0
+	var root := Node3D.new()
+	root.name = "PlantCup"
+	var r := 0.04
+	var h := 0.105
+	Mk.cyl(root, r * 0.92, r * 0.92, 0.022, Mk.clear_mat(Color(0.75, 0.92, 0.7, 0.55)), Vector3(0, 0.012, 0), 14)   # growing gel
+	Mk.cyl(root, r, r * 0.86, h, _cup_mat, Vector3(0, h * 0.5, 0), 16)          # cup wall (tapered)
+	Mk.cyl(root, r * 1.06, r * 1.06, 0.008, _cup_mat, Vector3(0, h + 0.004, 0), 16)   # lid
+	Mk.box(root, Vector3(0.03, 0.016, 0.002), Color(0.96, 0.96, 0.94), Vector3(0, 0.03, r * 0.93 + 0.001))   # small front sticker
+	var pl := AquaBuild.plant(plant_id, 0.7)
+	var box := _aabb(pl, Transform3D.IDENTITY)
+	# tissue-culture plants are compact: keep them tall, squeeze the spread to fit the cup
+	var sy := clampf((h - 0.035) / maxf(box.size.y, 0.001), 0.3, 1.6)
+	if Data.PLANTS.has(plant_id) and Data.PLANTS[plant_id].kind == "moss":
+		sy = minf(sy, 1.0)   # moss stays a low clump
+	var sxz := minf(sy, (r * 1.8) / maxf(0.001, maxf(box.size.x, box.size.z)))
+	pl.scale = Vector3(sxz, sy, sxz)
+	var c := box.get_center()
+	pl.position = Vector3(-c.x * sxz, 0.022 - box.position.y * sy, -c.z * sxz)
+	root.add_child(pl)
+	return root
+
+## Bounds of every mesh under n (n's own transform excluded).
+static func _aabb(n: Node, xf: Transform3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for c in n.get_children():
+		if not (c is Node3D):
+			continue
+		var cx: Transform3D = xf * (c as Node3D).transform
+		var b := AABB()
+		var has := false
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
+			b = cx * (c as MeshInstance3D).mesh.get_aabb()
+			has = true
+		elif c is MultiMeshInstance3D and (c as MultiMeshInstance3D).multimesh != null:
+			b = cx * (c as MultiMeshInstance3D).multimesh.get_aabb()
+			has = true
+		var sub := _aabb(c, cx)
+		if sub.size != Vector3.ZERO:
+			b = sub if not has else b.merge(sub)
+			has = true
+		if has:
+			out = b if first else out.merge(b)
+			first = false
+	return out
 
 ## Model of any purchasable product sized for a hand / counter. Origin = bottom center.
 static func product(pid: String) -> Node3D:
 	var p: Dictionary = Data.PRODUCTS[pid]
 	if p.has("plant"):
-		var pb := plant_bag(p.plant)
-		var holder := Node3D.new()
-		holder.add_child(pb)
-		pb.position.y = 0.19
-		return holder
+		return plant_cup(p.plant)
 	var root := Node3D.new()
 	var size := Vector3(0.07, 0.12, 0.07)
 	match p.size:

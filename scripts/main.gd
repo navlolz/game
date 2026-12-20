@@ -1216,6 +1216,8 @@ func find_tank_task(emp) -> Dictionary:
 			p = 3; kind = "water"; label = "Changing water"
 		elif t.td.algae > 20.0:
 			p = 2; kind = "scrub"; label = "Scrubbing algae"
+		elif not t.replant_spot().is_empty():
+			p = 1; kind = "replant"; label = "Replanting"
 		if p > best_p:
 			best_p = p
 			best = {"tank": t, "kind": kind, "label": label}
@@ -1301,6 +1303,10 @@ func do_tank_task(task: Dictionary) -> void:
 			t.water_change()
 		"scrub":
 			t.scrub()
+		"replant":
+			while t.replant_sold() != "":
+				pass
+			refresh_storage_vis()
 
 func find_stock_task(_emp) -> Dictionary:
 	# 1) top up labelled slots that are running low from the storage rack
@@ -1318,8 +1324,10 @@ func find_stock_task(_emp) -> Dictionary:
 				return {"kind": "stock", "shelf": s, "slot": i, "pid": sl.pid, "qty": cap - int(sl.count), "key": key}
 	# 2) delivery boxes left lying around: carry them to the storage rack
 	for b in box_root.get_children():
-		if b.is_queued_for_deletion() or b.has_meta("claimed") or b.content.type != "product" \
-				or not b.content.get("delivery", false):
+		if b.is_queued_for_deletion() or b.has_meta("claimed") or b.content.type != "product":
+			continue
+		# a box the player set down themselves is left alone for a minute (they may be mid-stocking)
+		if not b.content.get("delivery", false) and Time.get_ticks_msec() - int(b.get_meta("dropped_ms", 0)) < 60000:
 			continue
 		if not Data.PRODUCTS.has(b.content.id):
 			continue
@@ -1329,15 +1337,35 @@ func find_stock_task(_emp) -> Dictionary:
 	var on_shelf := {}
 	for s in shelves:
 		for sl in s.sd.slots:
-			if sl.pid != "":
+			if sl.pid != "" and int(sl.count) > 0:
 				on_shelf[sl.pid] = true
 	for pid in Game.backstock:
 		if on_shelf.has(pid) or int(Game.backstock[pid]) <= 0 or not Data.PRODUCTS.has(pid):
 			continue
+		var spot := _free_slot_for(pid)
+		if not spot.is_empty():
+			return spot
+		if not _no_space_warned.has(pid) and stock_claims.is_empty():
+			_no_space_warned[pid] = true
+			Game.emit_signal("notify", "Stocker: no free shelf space for %s. Buy another shelf or clear a slot."
+				% Data.item_name(pid), Color(1, 0.8, 0.45))
+	return {}
+
+var _no_space_warned := {}
+
+## An empty slot for a new product: a truly empty one first, else a sold-out slot whose
+## old product has nothing left in storage (its label gets swapped).
+func _free_slot_for(pid: String) -> Dictionary:
+	for pass_i in 2:
 		for s in shelves:
 			for i in range(s.sd.slots.size()):
 				var key := "%d_%d" % [s.fdata.uid, i]
-				if s.sd.slots[i].pid == "" and not stock_claims.has(key):
+				if stock_claims.has(key):
+					continue
+				var sl: Dictionary = s.sd.slots[i]
+				var ok: bool = sl.pid == "" if pass_i == 0 else \
+						(int(sl.count) <= 0 and int(Game.backstock.get(sl.pid, 0)) <= 0)
+				if ok:
 					stock_claims[key] = true
 					return {"kind": "stock", "shelf": s, "slot": i, "pid": pid, "qty": Data.slot_capacity(pid), "key": key}
 	return {}
@@ -1375,7 +1403,22 @@ func available_items() -> Array:
 			if not seen.has(sp):
 				seen[sp] = true
 				out.append({"kind": "fish", "id": sp})
+		for pl in t.sellable_plants():
+			var pid: String = "plant_" + pl
+			if not seen.has(pid):
+				seen[pid] = true
+				out.append({"kind": "product", "id": pid})
 	return out
+
+## A tank with a grown plant of this product for sale (plants can be bought out of tanks too).
+func find_tank_with_plant(pid: String):
+	if not pid.begins_with("plant_"):
+		return null
+	var opts := []
+	for t in tanks:
+		if t.sellable_plants().has(pid.substr(6)):
+			opts.append(t)
+	return null if opts.is_empty() else opts.pick_random()
 
 func _random_demand() -> Dictionary:
 	if randf() < 0.5:

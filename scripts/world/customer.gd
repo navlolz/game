@@ -51,6 +51,11 @@ func _next_item() -> void:
 	if current.kind == "product":
 		var r = main.find_shelf_with(current.id)
 		if r.is_empty():
+			var pt = main.find_tank_with_plant(current.id)
+			if pt != null:
+				target_node = pt
+				go_to(pt.approach_point())
+				return
 			_complain("Out of stock: %s" % Data.item_name(current.id), "Out of stock", 0.4)
 			_delay_next()
 			return
@@ -92,7 +97,17 @@ func _at_item() -> void:
 		_complain("Too expensive!", "Prices too high", 0.6)
 		_delay_next()
 		return
-	if current.kind == "product":
+	if current.kind == "product" and target_node.has_method("take_plant"):
+		# buying a live plant straight out of a display tank
+		if target_node.td.algae > 60.0 or target_node.quality() < 45.0:
+			_complain("Gross, that tank is filthy!", "Dirty tanks", 1.0)
+		elif target_node.take_plant(current.id.substr(6)):
+			cart.append({"kind": "product", "id": current.id, "qty": 1, "price": price})
+			refresh_hands()
+			say("What a nice %s!" % Data.item_name(current.id), 2.0, Color(0.7, 1, 0.8))
+		else:
+			_complain("Out of stock: %s" % Data.item_name(current.id), "Out of stock", 0.4)
+	elif current.kind == "product":
 		var i: int = target_node.slot_with(current.id)
 		if i < 0:
 			_complain("Out of stock: %s" % Data.item_name(current.id), "Out of stock", 0.4)

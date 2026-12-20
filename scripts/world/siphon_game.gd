@@ -124,17 +124,25 @@ func _make_cells() -> void:
 	start_sum = 0.0
 	for v in cells:
 		start_sum += v
+	start_cells = cells.duplicate()
 
 func _cell_pos(ix: int, iz: int) -> Vector3:
 	return Vector3(-nx * CELL * 0.5 + (ix + 0.5) * CELL, floor_top + 0.001, -nz * CELL * 0.5 + (iz + 0.5) * CELL)
 
+## A patch counts as clean once most of its dirt is gone: no hunting for the last crumbs.
 func cleaned_fraction() -> float:
 	if start_sum <= 0.001:
 		return 1.0
 	var s := 0.0
-	for v in cells:
-		s += v
+	for i in range(cells.size()):
+		if cells[i] > start_cells[i] * CLEAN_AT:
+			s += cells[i]
 	return clampf(1.0 - s / start_sum, 0.0, 1.0)
+
+const CLEAN_AT := 0.25        # a patch below a quarter of its dirt is "clean" (and the rest whisks away)
+var start_cells := PackedFloat32Array()
+var _combo := 0               # patches cleared in quick succession: each "pop" a little higher
+var _combo_t := 0.0
 
 const MULM_PER_CELL := 5
 func _update_mulm() -> void:
@@ -679,25 +687,35 @@ func _process(delta: float) -> void:
 	p.y = floor_top + 0.035 * (1.0 - depth) - 0.022 * depth
 	siphon.position = p
 	var sucking := pressing and depth > 0.6 and bucket_fill < 1.0
+	_combo_t -= delta
 	var removed := 0.0
 	if sucking:
 		var ix := int((p.x + nx * CELL * 0.5) / CELL)
 		var iz := int((p.z + nz * CELL * 0.5) / CELL)
-		for dz in range(-1, 2):
-			for dx in range(-1, 2):
+		for dz in range(-2, 3):
+			for dx in range(-2, 3):
 				var cx := ix + dx
 				var cz := iz + dz
 				if cx < 0 or cz < 0 or cx >= nx or cz >= nz:
 					continue
 				var cp := _cell_pos(cx, cz)
 				var dist := Vector2(cp.x - p.x, cp.z - p.z).length()
-				var reach := 1.0 - smoothstep(TUBE_R, TUBE_R + CELL * 0.8, dist)
+				var reach := 1.0 - smoothstep(TUBE_R + CELL * 0.3, TUBE_R + CELL * 1.5, dist)   # a wide pull
 				if reach <= 0.0:
 					continue
 				var i := cz * nx + cx
-				var take := minf(cells[i], delta * 3.0 * reach)
+				if cells[i] <= 0.0:
+					continue
+				var take := minf(cells[i], delta * 5.5 * reach)
 				cells[i] -= take
 				removed += take
+				if cells[i] <= start_cells[i] * CLEAN_AT:
+					# patch done: the last wisps get sucked away at once, with a little rising "pop"
+					removed += cells[i]
+					cells[i] = 0.0
+					_combo = _combo + 1 if _combo_t > 0.0 else 0
+					_combo_t = 1.2
+					Sfx.play("click", -14.0, 0.9 + minf(_combo, 12) * 0.06)
 		bucket_fill = minf(1.0, bucket_fill + delta * 0.028)
 		var dirt_now := clampf(removed / maxf(delta, 0.001) * 0.9, 0.0, 1.0)
 		bucket_dirt += dirt_now * delta * 0.028
@@ -760,7 +778,7 @@ func _process(delta: float) -> void:
 	var murk := clampf(bucket_dirt / maxf(bucket_fill, 0.01) * 2.2, 0.0, 1.0)
 	bucket_mat.albedo_color = Color(0.62, 0.78, 0.82, 0.25).lerp(Color(0.36, 0.26, 0.1, 0.8), murk)
 	_update_overlay()
-	if not spotless and start_sum > 0.5 and cleaned_fraction() >= 0.95:
+	if not spotless and start_sum > 0.5 and cleaned_fraction() >= 0.92:
 		spotless = true
 		Sfx.play("achievement", -8.0)
 		Game.reputation = minf(100.0, Game.reputation + 0.5)

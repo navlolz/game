@@ -114,10 +114,13 @@ static func decor(id: String, water_h: float) -> Node3D:
 			Mk.box(root, Vector3(s * 0.5, s * 0.08, s * 0.4), Color(0.3, 0.3, 0.3), Vector3(0, s * 0.03, 0))
 			bubbles(root, Vector3(0, s * 0.95, 0), water_h - s, 5, 0.005)
 		"volcano":
-			Mk.cyl(root, s * 0.15, s * 0.6, s * 0.75, c, Vector3(0, s * 0.37, 0), 10)
-			Mk.cyl(root, s * 0.14, s * 0.18, s * 0.06, Color(1.0, 0.35, 0.05), Vector3(0, s * 0.76, 0), 10).material_override = \
-				Mk.mat(Color(1.0, 0.35, 0.05), 0.5, 0.0, 2.0)
-			bubbles(root, Vector3(0, s * 0.8, 0), water_h - s * 0.8, 18, 0.02)
+			var top := _volcano(root, s, c)
+			bubbles(root, Vector3(0, top, 0), water_h - top, 18, 0.02)
+			# a cone isn't a capsule: three stacked balls fit it far better than the automatic shape
+			root.set_meta("solids_fixed", [
+				[Vector3(0, -s * 0.12, 0), Vector3(0, -s * 0.12, 0), s * 0.62],
+				[Vector3(0, s * 0.42, 0), Vector3(0, s * 0.42, 0), s * 0.3],
+				[Vector3(0, s * 0.66, 0), Vector3(0, s * 0.66, 0), s * 0.2]])
 		"log":
 			var lg := Mk.cyl(root, s * 0.24, s * 0.26, s * 1.2, c, Vector3(0, s * 0.24, 0), 10)
 			lg.rotation.z = PI * 0.5
@@ -143,8 +146,95 @@ static func decor(id: String, water_h: float) -> Node3D:
 	root.set_meta("hide", hide)
 	root.set_meta("doors", doors)
 	root.set_meta("size", s)
-	root.set_meta("solids", _solids(root, s))
+	root.set_meta("solids", root.get_meta("solids_fixed") if root.has_meta("solids_fixed") else _solids(root, s))
 	return root
+
+const VOLCANO_SHADER := preload("res://shaders/volcano.gdshader")
+
+## Volcano ornament: a lumpy cone of basalt, steeper towards a sunken crater, with gullies where lava
+## runs down and a few boulders at its foot. Returns the height of the crater floor (for the bubbles).
+static func _volcano(root: Node3D, s: float, c: Color) -> float:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = randi()
+	var nz := FastNoiseLite.new()
+	nz.seed = rng.randi()
+	nz.frequency = 3.0
+	var streams := Vector4(rng.randf(), 0.0, 0.0, 0.0)
+	streams.y = fmod(streams.x + rng.randf_range(0.25, 0.4), 1.0)
+	streams.z = fmod(streams.y + rng.randf_range(0.25, 0.4), 1.0)
+	var H := s * 0.8
+	var base_r := s * 0.62
+	var rim_r := s * 0.17
+	var na := 40
+	var rings := []        # [radius scale, height, v] from the foot up the outside, then into the crater
+	var nv := 16
+	for j in range(nv + 1):
+		var v := float(j) / nv
+		# concave flank: a broad apron that steepens near the top
+		rings.append([lerpf(rim_r, base_r, pow(1.0 - v, 1.7)), H * (1.0 - pow(1.0 - v, 1.25)), v])
+	# the rim lip, then down the inside to the crater floor
+	rings.append([rim_r * 0.88, H + s * 0.01, 1.04])
+	rings.append([rim_r * 0.7, H - s * 0.05, 1.12])
+	rings.append([rim_r * 0.35, H - s * 0.07, 1.25])
+	rings.append([0.0, H - s * 0.075, 1.35])
+	var grid := []
+	var prev_r := []   # each ring may not stick out past the one below it (no overhanging flaps)
+	prev_r.resize(na)
+	prev_r.fill(INF)
+	for j in range(rings.size()):
+		var rr: float = rings[j][0]
+		var y: float = rings[j][1]
+		var v: float = rings[j][2]
+		var row := []
+		for i in range(na):
+			var a := float(i) / na
+			var ang := a * TAU
+			var dir := Vector3(cos(ang), 0, sin(ang))
+			var r := rr
+			if v <= 1.0:
+				# rocky lumps, ridges and the gullies the lava runs down
+				var lump := nz.get_noise_3d(dir.x * 1.3, y / s * 2.0, dir.z * 1.3)
+				var ridge := absf(nz.get_noise_3d(dir.x * 3.0 + 7.0, y / s * 5.0, dir.z * 3.0))
+				r *= 1.0 + 0.13 * lump + 0.06 * ridge * (1.0 - v)
+				for k in range(3):
+					var d := absf(fmod(a - streams[k] + 1.5, 1.0) - 0.5)
+					r -= s * 0.025 * maxf(0.0, 1.0 - d / 0.04) * smoothstep(0.1, 0.9, v)
+				y += s * 0.025 * lump * v * (1.0 - v) * 4.0
+				r = minf(r, prev_r[i])
+				prev_r[i] = r
+			if j == 0:
+				y = -s * 0.03   # the foot is sunk a little into the gravel
+			row.append([Vector3(dir.x * r, y if j == 0 else maxf(y, 0.0), dir.z * r), Vector2(a, v)])
+		grid.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in range(grid.size() - 1):
+		for i in range(na):
+			var q := [[i, j], [i + 1, j + 1], [i + 1, j], [i, j], [i, j + 1], [i + 1, j + 1]]
+			for k in q:
+				var pv: Vector3 = grid[k[1]][k[0]][0] if k[0] < na else grid[k[1]][0][0]
+				var uvv: Vector2 = grid[k[1]][k[0]][1] if k[0] < na else Vector2(1.0, grid[k[1]][0][1].y)
+				st.set_uv(uvv)
+				st.add_vertex(pv)
+	st.generate_normals()
+	var m := ShaderMaterial.new()
+	m.shader = VOLCANO_SHADER
+	m.set_shader_parameter("rock", c)
+	m.set_shader_parameter("streams", streams)
+	m.set_shader_parameter("reach", Vector4(rng.randf_range(0.15, 0.35), rng.randf_range(0.35, 0.55), rng.randf_range(0.5, 0.75), 1.0))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	root.add_child(mi)
+	# loose boulders and lava rocks around the foot
+	for k in range(rng.randi_range(4, 6)):
+		var a := rng.randf() * TAU
+		var br := s * rng.randf_range(0.06, 0.11)
+		var at := Vector3(cos(a), 0, sin(a)) * (base_r * rng.randf_range(0.95, 1.15))
+		var b := Mk.sphere(root, br, c.darkened(rng.randf_range(0.0, 0.3)), at + Vector3(0, br * 0.4, 0),
+			Vector3(1.0, rng.randf_range(0.55, 0.8), rng.randf_range(0.7, 1.0)), 7)
+		b.rotation.y = rng.randf() * TAU
+	return H - s * 0.07
 
 const SKULL_CTR := Vector3(0, 0.47, -0.05)     # x skull size
 const SKULL_RAD := Vector3(0.5, 0.48, 0.56)

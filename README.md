@@ -38,7 +38,7 @@ external art assets.
 - **Looks:** tank lights shine down through the water with rippling caustics on the gravel and soft
   light shafts; the street has neighbouring shops, parked cars, a crosswalk, curved street lights that come
   on at dusk, real grass, a brick store front with striped awnings, a lit sign and automatic glass doors.
-- **Dev console:** press **`** (backtick, left of the 1 key) and type **help**. Commands: `money 5000`,
+- **Dev console:** press **`** (backtick, left of the 1 key) and type **help**. Commands: `money 5000`, `level 5`,
   `rep 90`, `unlock`, `deliver`, `time 17:30`, `night`, `speed 4`, `spawn neon tetra 6`, `fish tetra` (lists
   fish ids), `dirty 80`, `algae 50`, `clean`, `hungry`, `feed`, `sick`, `heal`, `info`, `customer 3`, `clear`.
   Tank commands act on the tank you're looking at (or the nearest one). Up/Down recalls earlier commands.

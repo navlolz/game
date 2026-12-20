@@ -42,7 +42,7 @@ func setup(p_main, p_fdata: Dictionary) -> void:
 	W = spec.w
 	D = spec.d
 	H = spec.h
-	water_h = H * 0.88
+	water_h = H - 0.04   # filled to just under the rim
 	_build()
 	rebuild_contents()
 
@@ -614,6 +614,59 @@ func remove_last_item() -> String:
 		_to_backstock("plant_" + p.id)
 		return Data.PLANTS[p.id].name
 	return ""
+
+## Grown, healthy plants in this tank that a customer could buy (plant ids).
+func sellable_plants() -> Array:
+	var out := []
+	for p in td.plants:
+		if float(p.growth) >= 0.6 and float(p.get("bleach", 0.0)) < 0.5 and not out.has(p.id):
+			out.append(p.id)
+	return out
+
+## A customer takes one grown plant; its spot is remembered so staff can replant it.
+func take_plant(id: String) -> bool:
+	for i in range(td.plants.size()):
+		var p: Dictionary = td.plants[i]
+		if p.id != id or float(p.growth) < 0.6 or float(p.get("bleach", 0.0)) >= 0.5:
+			continue
+		if not td.has("sold_spots"):
+			td["sold_spots"] = []
+		if td.sold_spots.size() < max_items():
+			td.sold_spots.append({"id": p.id, "x": p.x, "z": p.z})
+		if i < plant_nodes.size():
+			var n = plant_nodes[i]
+			plant_nodes.remove_at(i)
+			if is_instance_valid(n):
+				n.queue_free()
+		td.plants.remove_at(i)
+		refresh_visuals()
+		_sfx("splash", -18.0)
+		return true
+	return false
+
+## A sold plant's spot that can be refilled from the storage rack, or {}.
+func replant_spot() -> Dictionary:
+	for sp in td.get("sold_spots", []):
+		if int(Game.backstock.get("plant_" + sp.id, 0)) > 0 and td.plants.size() < max_items():
+			return sp
+	return {}
+
+## Staff replant a sold spot with a young plant from storage. Returns the plant id or "".
+func replant_sold() -> String:
+	var sp := replant_spot()
+	if sp.is_empty():
+		return ""
+	var pid: String = "plant_" + sp.id
+	Game.backstock[pid] = int(Game.backstock[pid]) - 1
+	if Game.backstock[pid] <= 0:
+		Game.backstock.erase(pid)
+	td.sold_spots.erase(sp)
+	var p := {"id": sp.id, "x": sp.x, "z": sp.z, "growth": 0.3}
+	td.plants.append(p)
+	_spawn_plant(p)
+	refresh_visuals()
+	_sfx("splash", -16.0)
+	return sp.id
 
 func _to_backstock(pid: String) -> void:
 	Game.backstock[pid] = Game.backstock.get(pid, 0) + 1

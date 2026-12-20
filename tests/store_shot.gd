@@ -5,6 +5,7 @@ var shots := [
 	{"pos": Vector3(2.0, 0, 1.6), "yaw": 0.0, "pitch": -0.55, "name": "s_boxes"},
 	{"pos": Vector3(-2.5, 0, -4.25), "yaw": 0.0, "pitch": -0.42, "name": "s_tank"},
 	{"pos": Vector3(-2.2, 0, -4.6), "yaw": 0.15, "pitch": -0.6, "name": "s_tank_low"},
+	{"pos": Vector3(-2.2, 0, -3.9), "yaw": 0.15, "pitch": -0.32, "name": "s_tank_front"},
 	{"pos": Vector3(-3.0, 0, -4.4), "yaw": -0.25, "pitch": -0.5, "name": "s_tank_low2"},
 	{"pos": Vector3(-6.1, 0, -8.4), "yaw": 0.15, "pitch": -0.35, "name": "s_desk"},
 	{"pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": -0.1, "name": "s_rack", "rack": true},

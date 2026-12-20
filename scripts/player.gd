@@ -150,6 +150,7 @@ func drop() -> void:
 	var gt: Transform3D = box.global_transform
 	hand.remove_child(box)
 	main.box_root.add_child(box)
+	box.set_meta("dropped_ms", Time.get_ticks_msec())
 	box.global_transform = gt
 	box.collision_layer = 4
 	box.collision_mask = 1 | 4

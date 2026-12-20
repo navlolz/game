@@ -1024,7 +1024,7 @@ func _tab_upgrades(tab: Control) -> void:
 		var l: Dictionary = Data.LICENSES[id]
 		var owned := Game.licenses.has(id)
 		var iid: String = id
-		var b := _btn("Owned" if owned else "Buy %s" % Mk.money(l.cost), func(): Game.buy_license(iid),
+		var b := _btn("Owned" if owned else ("Need level %d" % l.level if Game.level() < l.level else "Buy %s" % Mk.money(l.cost)), func(): Game.buy_license(iid),
 			owned or Game.level() < l.level or not Game.can_afford(l.cost))
 		var lv := "" if Game.level() >= l.level else "  (requires level %d)" % l.level
 		var desc := _lbl(l.desc + lv, 14, Color(0.75, 0.8, 0.85))
@@ -1038,7 +1038,7 @@ func _tab_upgrades(tab: Control) -> void:
 		var maxed: bool = lvl >= u.max
 		var cost := Game.upgrade_cost(id)
 		var iid2: String = id
-		var b2 := _btn("Maxed" if maxed else "Buy %s" % Mk.money(cost), func(): Game.buy_upgrade(iid2),
+		var b2 := _btn("Maxed" if maxed else ("Need level %d" % u.level if Game.level() < u.level else "Buy %s" % Mk.money(cost)), func(): Game.buy_upgrade(iid2),
 			maxed or Game.level() < u.level or not Game.can_afford(cost))
 		var nm: String = u.name + ("  (%d/%d)" % [lvl, u.max] if u.max > 1 else "")
 		var lv2 := "" if Game.level() >= u.level else "  (requires level %d)" % u.level
@@ -1060,7 +1060,7 @@ func _tab_expansion(tab: Control) -> void:
 		if done:
 			row.add_child(_lbl("BUILT", 17, Color(0.5, 1, 0.5)))
 		elif next:
-			row.add_child(_btn("Expand!", func(): Game.buy_expansion(),
+			row.add_child(_btn("Expand!" if Game.level() >= e.level else "Need level %d" % e.level, func(): Game.buy_expansion(),
 				Game.level() < e.level or not Game.can_afford(e.cost)))
 		tab.add_child(row)
 	tab.add_child(_lbl("\nExpansions knock out the east wall and add floor space. Rent goes up with each expansion.", 15,

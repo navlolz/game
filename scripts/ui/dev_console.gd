@@ -141,6 +141,7 @@ func _refresh(t) -> void:
 func _c_help(_a: Array) -> void:
 	_out("""[b]Money & progress[/b]
   money N        give (or take, if negative) N dollars
+  level N        jump to store level N (unlocks licenses/upgrades that need it)
   rep N          set reputation (0-100)
   unlock         unlock every license
   deliver        all ordered deliveries arrive now
@@ -199,6 +200,12 @@ func _c_fps(_a: Array) -> void:
 
 func _c_clear(_a: Array) -> void:
 	log_lbl.clear()
+
+func _c_level(a: Array) -> void:
+	var n := maxi(1, int(_num(a, 0, Game.level() + 1)))
+	Game.xp = 400.0 * (n - 1) * (n - 1)
+	Game.emit_signal("state_changed")
+	_out("Store is now level %d" % Game.level())
 
 func _c_money(a: Array) -> void:
 	var n := _num(a, 0, 1000.0)

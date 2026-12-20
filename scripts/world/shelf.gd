@@ -120,10 +120,12 @@ static func make_item(parent: Node3D, p: Dictionary, size: Vector3, pos: Vector3
 			Mk.box(parent, Vector3(size.x, size.y, size.z * 0.6), c, pos + Vector3(0, size.y * 0.5, 0))
 			Mk.box(parent, Vector3(size.x * 0.7, size.y * 0.35, size.z * 0.62), Color(0.97, 0.97, 0.97), pos + Vector3(0, size.y * 0.6, 0))
 		"pot":
-			Mk.cyl(parent, size.x * 0.35, size.x * 0.28, size.y * 0.35, Color(0.15, 0.15, 0.15), pos + Vector3(0, size.y * 0.17, 0), 8)
-			for k in range(3):
-				var leaf := Mk.box(parent, Vector3(size.x * 0.12, size.y * 0.7, 0.01), c, pos + Vector3(0, size.y * 0.6, 0))
-				leaf.rotation = Vector3(0.25, k * 1.05, 0.2)
+			if p.has("plant"):
+				var pc := ItemVis.plant_cup(p.plant)   # the real plant in a clear lidded cup
+				pc.position = pos
+				parent.add_child(pc)
+			else:
+				Mk.cyl(parent, size.x * 0.35, size.x * 0.28, size.y * 0.35, Color(0.15, 0.15, 0.15), pos + Vector3(0, size.y * 0.17, 0), 8)
 		"tank":
 			Mk.box(parent, size * Vector3(0.95, 0.85, 0.9), Mk.clear_mat(Color(0.7, 0.9, 1.0, 0.35)), pos + Vector3(0, size.y * 0.43, 0))
 			Mk.box(parent, Vector3(size.x * 0.95, size.y * 0.06, size.z * 0.9), Color(0.1, 0.1, 0.1), pos + Vector3(0, size.y * 0.88, 0))

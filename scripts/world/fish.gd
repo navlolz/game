@@ -1016,17 +1016,22 @@ func _update_fold(delta: float) -> void:
 		m.set_shader_parameter("fold", fin_fold)
 
 ## Fry start tiny and grow; pregnant females get a rounder belly.
+var grow_scale := 1.0
+
 func _update_growth() -> void:
 	if Game.is_fry(data):
 		var grow_h: float = Data.BREED.get(data.sp, {}).get("grow", 48.0)
 		# newborns are tiny and pale, and stay small until they're nearly grown
 		var g := clampf(float(data.age) / grow_h, 0.0, 1.0)
-		scale = Vector3.ONE * lerpf(0.15, 0.72, pow(g, 1.6))
+		# newborns are a sliver (about a tenth of an adult), still well under half size until nearly grown
+		grow_scale = lerpf(0.1, 0.6, pow(g, 2.0))
+		scale = Vector3.ONE * grow_scale
 		if body_mat:
 			body_mat.set_shader_parameter("fry", 1.0 - g * 0.7)
 		for e in eye_nodes:
 			e.scale = Vector3(0.3, 1, 1) * lerpf(1.7, 1.0, g)
-	elif scale.x < 0.999:
+	elif grow_scale < 0.999:
+		grow_scale = 1.0
 		scale = Vector3.ONE
 		if body_mat:
 			body_mat.set_shader_parameter("fry", 0.0)
@@ -1072,7 +1077,7 @@ func _do_peck(delta: float) -> void:
 		"line":
 			target = station
 			_peck_speed = maxf(speed * 0.7, 0.04)
-			var facing := -transform.basis.z
+			var facing := -transform.basis.z.normalized()
 			if (position.distance_to(station) < L * 0.15 and facing.dot(-bite_out) > 0.93) or peck_t <= 0.0:
 				peck_phase = "lunge"
 				peck_t = 1.2
@@ -1126,7 +1131,7 @@ func update_look(delta := 1.0) -> void:
 	var b := Basis.looking_at(d.normalized(), Vector3.UP)
 	var turn := 9.0 if look_dir != Vector3.ZERO else 5.0
 	var q := Quaternion(transform.basis.orthonormalized()).slerp(Quaternion(b), clampf(delta * turn, 0, 1))
-	transform.basis = Basis(q)
+	transform.basis = Basis(q).scaled(Vector3.ONE * grow_scale)   # keep fry small while turning
 
 func _process_dead(delta: float) -> void:
 	if crawler:
