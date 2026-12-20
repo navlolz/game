@@ -73,7 +73,14 @@ end
 -- once-a-day login reward with a 7-day streak
 function Shop.daily(s)
 	local today = math.floor(os.time() / 86400)
-	local last = s.data.lastDaily or 0
+	local last = s.data.lastDaily
+	if last == nil then
+		-- brand-new player: no reward on the first visit (they start with exactly START_MONEY);
+		-- the streak begins when they come back tomorrow
+		s.data.lastDaily = today
+		s.data.streak = 0
+		return
+	end
 	if last == today then
 		return
 	end

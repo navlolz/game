@@ -191,7 +191,7 @@ corner(comp, 14)
 new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
 -- build number, so screenshots show which version is running
 text(comp, { Size = UDim2.fromOffset(120, 16), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -2),
-	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 12" })
+	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 13" })
 text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
 	TextColor3 = THEME.accent, Text = "AquaSupply - Store Computer" })
 local compMoney = text(comp, { Size = UDim2.new(0, 220, 0, 44), Position = UDim2.new(1, -330, 0, 8), Font = Enum.Font.GothamBold,

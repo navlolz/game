@@ -52,7 +52,7 @@ Prices shown in-game are read from Roblox, so you only set them in the dashboard
 - **Premium Payouts:** Roblox pays you automatically for time Premium members spend in your game.
   Premium players also get +10% cash in-game, which encourages them to play.
 - **Private servers:** Monetization → Private Servers → set a monthly price (for example 100 R$).
-- **Daily login reward:** a 7-day streak of free cash keeps players coming back. It's free; players
+- **Daily login reward:** a 7-day streak of free cash (starting on the second day you play) keeps players coming back. It's free; players
   don't pay for it.
 
 **4. Cashing out (DevEx):** Robux become real money through the Developer Exchange

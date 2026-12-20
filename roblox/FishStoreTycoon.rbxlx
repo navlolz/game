@@ -3613,7 +3613,14 @@ end
 -- once-a-day login reward with a 7-day streak
 function Shop.daily(s)
 	local today = math.floor(os.time() / 86400)
-	local last = s.data.lastDaily or 0
+	local last = s.data.lastDaily
+	if last == nil then
+		-- brand-new player: no reward on the first visit (they start with exactly START_MONEY);
+		-- the streak begins when they come back tomorrow
+		s.data.lastDaily = today
+		s.data.streak = 0
+		return
+	end
 	if last == today then
 		return
 	end
@@ -3894,7 +3901,7 @@ corner(comp, 14)
 new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
 -- build number, so screenshots show which version is running
 text(comp, { Size = UDim2.fromOffset(120, 16), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -2),
-	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 12" })
+	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 13" })
 text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
 	TextColor3 = THEME.accent, Text = "AquaSupply - Store Computer" })
 local compMoney = text(comp, { Size = UDim2.new(0, 220, 0, 44), Position = UDim2.new(1, -330, 0, 8), Font = Enum.Font.GothamBold,
