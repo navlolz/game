@@ -91,7 +91,24 @@ static func plant_cup(plant_id: String) -> Node3D:
 	Mk.cyl(root, r * 0.92, r * 0.92, 0.022, Mk.clear_mat(Color(0.75, 0.92, 0.7, 0.55)), Vector3(0, 0.012, 0), 14)   # growing gel
 	Mk.cyl(root, r, r * 0.86, h, _cup_mat, Vector3(0, h * 0.5, 0), 16)          # cup wall (tapered)
 	Mk.cyl(root, r * 1.06, r * 1.06, 0.008, _cup_mat, Vector3(0, h + 0.004, 0), 16)   # lid
-	Mk.box(root, Vector3(0.03, 0.016, 0.002), Color(0.96, 0.96, 0.94), Vector3(0, 0.03, r * 0.93 + 0.001))   # small front sticker
+	# printed front sticker: a green stripe and the plant's name
+	var sz := r * 0.93 + 0.001
+	Mk.box(root, Vector3(0.05, 0.024, 0.002), Color(0.97, 0.97, 0.95), Vector3(0, 0.032, sz))
+	Mk.box(root, Vector3(0.05, 0.004, 0.0022), Color(0.2, 0.55, 0.25), Vector3(0, 0.042, sz))
+	if Data.PLANTS.has(plant_id):
+		var t := Label3D.new()
+		t.text = Data.PLANTS[plant_id].name
+		t.font_size = 40
+		t.pixel_size = 0.00018
+		t.modulate = Color(0.08, 0.2, 0.1)
+		t.outline_size = 0
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.width = 260.0
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.line_spacing = -8.0
+		t.double_sided = false
+		t.position = Vector3(0, 0.03, sz + 0.0016)
+		root.add_child(t)
 	var pl := AquaBuild.plant(plant_id, 0.7)
 	var box := _aabb(pl, Transform3D.IDENTITY)
 	# tissue-culture plants are compact: keep them tall, squeeze the spread to fit the cup
