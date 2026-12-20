@@ -4164,8 +4164,9 @@ do
 	local function update()
 		setChat(not ((comp :: any).Visible or (report :: any).Visible))
 	end
-	(comp :: any):GetPropertyChangedSignal("Visible"):Connect(update)
-	(report :: any):GetPropertyChangedSignal("Visible"):Connect(update)
+	local compAny: any, reportAny: any = comp, report
+	compAny:GetPropertyChangedSignal("Visible"):Connect(update)
+	reportAny:GetPropertyChangedSignal("Visible"):Connect(update)
 end
 
 -- only show interaction prompts for your own store
