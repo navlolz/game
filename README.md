@@ -6,6 +6,9 @@ clean, decorate aquariums, check out customers, pay your bills, hire staff and g
 Everything (store, fish, plants, decorations, customers, truck) is generated from code, so there are no
 external art assets.
 
+There is also an **Unreal Engine 5** version of the game in [`unreal/`](unreal/README.md). The Godot version
+below is unchanged and still the main one.
+
 ## Running
 
 1. Install **Godot 4.3** or newer (standard version, not .NET): https://godotengine.org/download
@@ -164,6 +167,8 @@ scripts/world/             tank, fish, shelf, register, box, truck, customer, em
 scripts/ui/hud.gd          HUD and all menus
 shaders/                   fish patterns, swaying plants, floor tiles
 tests/                     headless smoke test and screenshot scripts
+tools/export_catalog.gd    writes the catalog to unreal/ as JSON for the Unreal version
+unreal/                    the Unreal Engine 5 version (Godot ignores this folder)
 ```
 
 Run the automated smoke test (fast-forwards three days):

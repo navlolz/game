@@ -1,0 +1,9 @@
+# Unreal Engine build and editor output
+FishStore/Binaries/
+FishStore/Intermediate/
+FishStore/Saved/
+FishStore/DerivedDataCache/
+FishStore/.vs/
+FishStore/*.sln
+FishStore/.vscode/
+FishStore/*.code-workspace
