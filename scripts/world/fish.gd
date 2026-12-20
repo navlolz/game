@@ -21,6 +21,8 @@ var wag := 0.0
 var focus = null          # plant / food node being interacted with
 var hide_point := Vector3.ZERO
 var hide_door := Vector3.ZERO   # doorway of the decoration being hidden in (enter and leave through it)
+var fin_mats: Array = []        # tail/fin membranes that can fold shut
+var fin_fold := 0.0
 var hide_node = null            # that decoration: the fish may pass inside it, nothing else
 var crawler := false
 var floating := false
@@ -351,6 +353,7 @@ func _fancy_tail(ts: float, ped: float, style: String) -> void:
 	st.generate_normals()
 	var m := ShaderMaterial.new()
 	m.shader = FIN_SHADER
+	fin_mats.append(m)
 	var main_c: Color = sp.c3 if sp.shape == "guppy" else (sp.c2.lerp(sp.c1, 0.3) if sp.shape == "betta" else sp.c1)
 	var accent: Color = sp.c2 if sp.shape == "guppy" else (sp.c1 if sp.shape == "betta" else sp.c2)
 	m.set_shader_parameter("c0", sp.c1.lerp(Color(0.9, 0.9, 0.9), 0.4))
@@ -402,6 +405,7 @@ func _membrane_tail(ts: float, ped: float, style: String, col: Color) -> void:
 	st.generate_normals()
 	var m := ShaderMaterial.new()
 	m.shader = FIN_SHADER
+	fin_mats.append(m)
 	var c := Color(col.r, col.g, col.b, 1.0)
 	m.set_shader_parameter("c0", c.lerp(Color(0.85, 0.85, 0.85), 0.35))
 	m.set_shader_parameter("c1", c)
@@ -970,9 +974,10 @@ func _process(delta: float) -> void:
 	if inside_ok == null:
 		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5), L * 0.3, null, crawler)
 	update_look(delta)
+	_update_fold(delta)
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
 	if tail_pivot:
-		tail_pivot.rotation.y = sin(t * (6.0 + swim * 9.0) + phase) * (0.25 + 0.25 * swim)
+		tail_pivot.rotation.y = sin(t * (6.0 + swim * 9.0) + phase) * (0.25 + 0.25 * swim) * (1.0 - 0.5 * fin_fold)
 		if _bw > 0.0 and sp.shape != "ray":
 			# the back half of the body sways with the tail instead of staying rigid
 			var bend := tail_pivot.rotation.y * 0.22 * L
@@ -989,6 +994,26 @@ func _process(delta: float) -> void:
 	if data.sick:
 		tilt = 0.5 + sin(t * 1.3) * 0.2
 	body_root.rotation.z = lerpf(body_root.rotation.z, tilt, delta * 2.0)
+
+## Fish tuck their fins in to squeeze through a decoration's doorway (the skull's mouth or eye) and
+## keep them folded while inside, spreading them again once out in open water.
+func _update_fold(delta: float) -> void:
+	if fin_mats.is_empty():
+		return
+	var want := 0.0
+	if hide_node != null and is_instance_valid(hide_node) and state in ["go_door", "go_hide", "hiding", "leave_hide"]:
+		var near_door := position.distance_to(hide_door) < L * 1.6
+		want = 1.0 if (near_door or state in ["go_hide", "hiding"]) else 0.0
+		if state == "hiding" and hide_node.has_meta("roam"):
+			want = 0.7          # roomy inside (the hollow skull): half-spread, but still clear of the walls
+		if state == "leave_hide" and not near_door:
+			want = 1.0
+	var f := move_toward(fin_fold, want, delta * (3.0 if want > fin_fold else 1.5))
+	if f == fin_fold:
+		return
+	fin_fold = f
+	for m in fin_mats:
+		m.set_shader_parameter("fold", fin_fold)
 
 ## Fry start tiny and grow; pregnant females get a rounder belly.
 func _update_growth() -> void:

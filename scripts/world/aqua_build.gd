@@ -46,8 +46,9 @@ static func decor(id: String, water_h: float) -> Node3D:
 			_skull_shell(root, s, c)
 			_skull_teeth(root, s, c)
 			for sx in [-1.0, 1.0]:
-				hide.append(Vector3(0, s * 0.44, -s * 0.05))
-				doors.append(Vector3(sx * s * 0.16, s * 0.51, s * 0.8))    # through the middle of an eye socket
+				# straight and level through the middle of an eye socket, so the body clears its rim
+				hide.append(Vector3(sx * s * 0.1, s * 0.5, -s * 0.05))
+				doors.append(Vector3(sx * s * 0.16, s * 0.51, s * 0.8))
 			hide.append(Vector3(0, s * 0.47, -s * 0.05))
 			doors.append(Vector3(0, s * 1.0, -s * 0.8))                  # through the broken back
 			root.set_meta("roam", Vector3(s * 0.19, s * 0.07, s * 0.2))   # room to swim around inside

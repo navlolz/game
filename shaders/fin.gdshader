@@ -10,6 +10,7 @@ uniform vec4 c2 : source_color = vec4(0.9, 0.9, 1.0, 1.0);      // accent / spot
 uniform float ripple = 0.06;
 uniform float spots = 1.0;
 uniform float seed = 0.0;
+uniform float fold = 0.0;   // 0 = spread, 1 = folded shut like a closed fan (squeezing through a gap)
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + seed) * 43758.5453); }
 float noise(vec2 p) {
@@ -22,10 +23,15 @@ float noise(vec2 p) {
 void vertex() {
 	float v = UV.y;
 	float u = UV.x * 2.0 - 1.0;
+	// folding: the rays draw together towards the middle and the fin trails a little shorter and flatter
+	VERTEX.y *= 1.0 - 0.78 * fold;
+	VERTEX.z *= 1.0 - 0.18 * fold;
+	VERTEX.x *= 1.0 - 0.6 * fold;
 	// main undulation travelling back, plus a smaller flutter across the width
-	VERTEX.x += sin(TIME * 6.0 + seed - v * 4.5 + u * 1.2) * ripple * v * v;
-	VERTEX.x += sin(TIME * 11.0 + seed * 2.0 + u * 6.0) * ripple * 0.25 * v * v * v;
-	VERTEX.y += sin(TIME * 4.0 + seed + v * 3.0) * ripple * 0.15 * v * v * u;
+	float rp = ripple * (1.0 - 0.6 * fold);
+	VERTEX.x += sin(TIME * 6.0 + seed - v * 4.5 + u * 1.2) * rp * v * v;
+	VERTEX.x += sin(TIME * 11.0 + seed * 2.0 + u * 6.0) * rp * 0.25 * v * v * v;
+	VERTEX.y += sin(TIME * 4.0 + seed + v * 3.0) * rp * 0.15 * v * v * u;
 }
 
 void fragment() {

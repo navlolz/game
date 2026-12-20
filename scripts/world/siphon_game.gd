@@ -136,6 +136,7 @@ func cleaned_fraction() -> float:
 		s += v
 	return clampf(1.0 - s / start_sum, 0.0, 1.0)
 
+const MULM_PER_CELL := 5
 func _update_mulm() -> void:
 	var mm := mulm.multimesh
 	var rng := RandomNumberGenerator.new()
@@ -143,16 +144,22 @@ func _update_mulm() -> void:
 		var ix := i % nx
 		var iz := i / nx
 		var d := cells[i]
-		for k in range(2):
+		for k in range(MULM_PER_CELL):
 			rng.seed = i * 7919 + k * 131
-			var p := _cell_pos(ix, iz) + Vector3(rng.randf_range(-0.016, 0.016), k * 0.0004, rng.randf_range(-0.016, 0.016))
-			var r := CELL * rng.randf_range(0.28, 0.45) * sqrt(d)
-			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(maxf(r, 0.0001), 0.0015 + 0.003 * d,
-				maxf(r, 0.0001) * rng.randf_range(0.45, 0.9)))
-			mm.set_instance_transform(i * 2 + k, Transform3D(b, p))
-			var c := Color(0.2, 0.14, 0.07).lerp(Color(0.3, 0.22, 0.1), rng.randf())
-			c.a = clampf(d * 1.3, 0.0, 0.85)
-			mm.set_instance_color(i * 2 + k, c)
+			# two big fluffy mounds and a scatter of darker debris crumbs per patch: dark brown on the
+			# pale gravel so you can see at a glance what still needs vacuuming
+			var crumb := k >= 2
+			var p := _cell_pos(ix, iz) + Vector3(rng.randf_range(-0.02, 0.02), 0.001 + k * 0.0004, rng.randf_range(-0.02, 0.02))
+			var r := CELL * (rng.randf_range(0.08, 0.14) if crumb else rng.randf_range(0.32, 0.55)) * sqrt(d)
+			var hgt := (0.002 + 0.003 * d) if crumb else (0.0025 + 0.006 * d)
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(maxf(r, 0.0001), hgt,
+				maxf(r, 0.0001) * rng.randf_range(0.5, 0.95)))
+			mm.set_instance_transform(i * MULM_PER_CELL + k, Transform3D(b, p))
+			var c := Color(0.11, 0.075, 0.035).lerp(Color(0.24, 0.16, 0.06), rng.randf())
+			if crumb:
+				c = Color(0.07, 0.06, 0.04).lerp(Color(0.2, 0.17, 0.08), rng.randf())   # leaf bits, waste
+			c.a = clampf(d * 1.9, 0.0, 0.95)
+			mm.set_instance_color(i * MULM_PER_CELL + k, c)
 
 # ------------------------------------------------------------------ scene
 func _build_scene() -> void:
@@ -171,7 +178,7 @@ func _build_scene() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = cm
-	mm.instance_count = cells.size() * 2
+	mm.instance_count = cells.size() * MULM_PER_CELL
 	mulm = MultiMeshInstance3D.new()
 	mulm.multimesh = mm
 	mulm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
