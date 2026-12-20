@@ -237,7 +237,7 @@ function Builder.tank(parent: Instance, cf: CFrame, index: number)
 	P(m, Vector3.new(10, 3, 4.2), cf * CFrame.new(0, 2.3, 0), wood, Enum.Material.Wood, { Name = "Stand" })
 	P(m, Vector3.new(10.2, 0.2, 4.4), cf * CFrame.new(0, 3.9, 0), C3(30, 30, 30), Enum.Material.SmoothPlastic)
 	local gravel = P(m, Vector3.new(9.6, 0.7, 3.6), cf * CFrame.new(0, 4.35, 0), C3(190, 170, 140), Enum.Material.Pebble, { Name = "Gravel" })
-	local water = P(m, Vector3.new(9.6, 4.1, 3.6), cf * CFrame.new(0, 6.75, 0), C3(90, 170, 220), Enum.Material.Glass,
+	local water = P(m, Vector3.new(9.6, 4.1, 3.6), cf * CFrame.new(0, 6.75, 0), C3(90, 170, 220), Enum.Material.SmoothPlastic,
 		{ Name = "Water", Transparency = 0.82, CanCollide = false, CastShadow = false })
 	local glassC = C3(200, 230, 240)
 	-- glass walls (thin panels so you can see in from every side)
@@ -246,7 +246,9 @@ function Builder.tank(parent: Instance, cf: CFrame, index: number)
 		{ Vector3.new(10, 5, 0.15), CFrame.new(0, 6.5, 1.9) }, { Vector3.new(10, 5, 0.15), CFrame.new(0, 6.5, -1.9) },
 		{ Vector3.new(0.15, 5, 3.8), CFrame.new(4.95, 6.5, 0) }, { Vector3.new(0.15, 5, 3.8), CFrame.new(-4.95, 6.5, 0) },
 	} do
-		table.insert(panels, P(m, d[1], cf * d[2], glassC, Enum.Material.Glass, { Transparency = 0.75, CastShadow = false }))
+		-- plain see-through plastic, not Glass: Glass stops bubbles and clear parts behind it from showing
+		table.insert(panels, P(m, d[1], cf * d[2], glassC, Enum.Material.SmoothPlastic,
+			{ Transparency = 0.85, Reflectance = 0.15, CastShadow = false }))
 	end
 	-- green algae film on the inside of the front glass (fades in as algae grows)
 	local algae = P(m, Vector3.new(9.6, 4.6, 0.05), cf * CFrame.new(0, 6.5, 1.78), C3(80, 140, 50), Enum.Material.SmoothPlastic,
@@ -322,7 +324,7 @@ function Builder.productModel(parent: Instance, def, cf: CFrame)
 	local cat = def.cat
 	if cat == "Plants" then
 		-- clear cup with the plant inside
-		P(parent, Vector3.new(0.7, 0.9, 0.7), cf * CFrame.new(0, 0.45, 0), C3(220, 240, 255), Enum.Material.Glass,
+		P(parent, Vector3.new(0.7, 0.9, 0.7), cf * CFrame.new(0, 0.45, 0), C3(220, 240, 255), Enum.Material.SmoothPlastic,
 			{ Transparency = 0.6, CanCollide = false, Shape = Enum.PartType.Cylinder, Orientation = Vector3.new(0, 0, 90) })
 		for k = 0, 3 do
 			P(parent, Vector3.new(0.06, 0.6, 0.2), cf * CFrame.new(0, 0.5, 0) * CFrame.Angles(0.2, k * 1.6, 0.25), def.color,
@@ -357,42 +359,72 @@ local function vcyl(parent: Instance, height: number, dia: number, cf: CFrame, c
 	return P(parent, Vector3.new(height, dia, dia), cf * CFrame.Angles(0, 0, math.pi / 2), color, mat, o)
 end
 
+local CLEAR = C3(225, 238, 242)
+local function clear(t: number?)
+	return { Transparency = t or 0.55, Reflectance = 0.2, CanCollide = false, CastShadow = false }
+end
+
+-- power cord from a point inside the tank up the back glass, over the back rim (under the hood)
+-- and down behind the tank, so nothing pokes out of the top
+local function cord(m: Instance, from: CFrame, topY: number, backZ: number)
+	local up = topY - from.Position.Y
+	if up > 0.05 then
+		P(m, Vector3.new(0.07, up, 0.07), from * CFrame.new(0, up / 2, 0), C3(20, 20, 20), Enum.Material.SmoothPlastic,
+			{ CanCollide = false, CastShadow = false })
+	end
+	local top = from * CFrame.new(0, up, 0)
+	local back = backZ -- local z offset to behind the back glass
+	P(m, Vector3.new(0.07, 0.07, math.abs(back) + 0.07), top * CFrame.new(0, 0, back / 2), C3(20, 20, 20), Enum.Material.SmoothPlastic,
+		{ CanCollide = false, CastShadow = false })
+	P(m, Vector3.new(0.07, 2.5, 0.07), top * CFrame.new(0, -1.25, back), C3(20, 20, 20), Enum.Material.SmoothPlastic,
+		{ CanCollide = false, CastShadow = false })
+end
+
 -- Submersible glass heater: clear tube with a coiled element inside that glows orange while it
--- heats, a black control cap with a temperature dial and an indicator light, suction cups holding
--- it to the back glass, and the power cord running up out of the water. `cf` = bottom of the tube.
-function Builder.heater(parent: Instance, cf: CFrame, big: boolean?)
-	local h = big and 3.0 or 2.4
+-- heats, a black control head with a temperature dial and an indicator light, suction cups holding
+-- it to the back glass, and the power cord running up the back and over the rim.
+-- `cf` = bottom of the tube; `topY` = world height of the water surface.
+function Builder.heater(parent: Instance, cf: CFrame, big: boolean?, topY: number)
+	local h = big and 2.6 or 2.1
+	local r = 0.2
 	local m = Instance.new("Model")
 	m.Name = "Heater"
 	m.Parent = parent
-	vcyl(m, h, 0.36, cf * CFrame.new(0, h / 2, 0), C3(215, 230, 235), Enum.Material.Glass, { Transparency = 0.55 })
-	-- rounded glass bottom
-	P(m, Vector3.new(0.36, 0.36, 0.36), cf, C3(215, 230, 235), Enum.Material.Glass,
-		{ Shape = Enum.PartType.Ball, Transparency = 0.55, CanCollide = false, CastShadow = false })
-	-- ceramic core with the element wound around it
-	vcyl(m, h * 0.78, 0.16, cf * CFrame.new(0, h * 0.45, 0), C3(225, 215, 195), Enum.Material.SmoothPlastic)
+	-- glass tube with a rounded end
+	vcyl(m, h, r * 2, cf * CFrame.new(0, h / 2, 0), CLEAR, Enum.Material.SmoothPlastic, clear(0.5))
+	P(m, Vector3.new(r * 2, r * 2, r * 2), cf, CLEAR, Enum.Material.SmoothPlastic, (function()
+		local o = clear(0.5)
+		o.Shape = Enum.PartType.Ball
+		return o
+	end)())
+	-- ceramic core running the full length, element wound tightly around it
+	vcyl(m, h * 0.95, 0.15, cf * CFrame.new(0, h * 0.5, 0), C3(230, 222, 205), Enum.Material.SmoothPlastic)
 	local coils = {}
-	local n = big and 12 or 9
+	local n = big and 16 or 13
 	for k = 0, n - 1 do
-		local y = h * 0.1 + (h * 0.7) * k / (n - 1)
-		local c = vcyl(m, 0.035, 0.22, cf * CFrame.new(0, y, 0) * CFrame.Angles(0.18, 0, 0), C3(70, 55, 45), Enum.Material.Metal)
-		table.insert(coils, c)
+		local y = h * 0.08 + (h * 0.8) * k / (n - 1)
+		table.insert(coils, vcyl(m, 0.04, 0.24, cf * CFrame.new(0, y, 0) * CFrame.Angles(0.15, 0, 0), C3(70, 55, 45), Enum.Material.Metal))
 	end
-	-- control cap, dial and indicator light
-	vcyl(m, 0.5, 0.42, cf * CFrame.new(0, h + 0.2, 0), C3(25, 25, 28), Enum.Material.SmoothPlastic)
-	vcyl(m, 0.12, 0.34, cf * CFrame.new(0, h + 0.5, 0), C3(45, 45, 50), Enum.Material.SmoothPlastic)
-	P(m, Vector3.new(0.04, 0.05, 0.14), cf * CFrame.new(0, h + 0.57, 0.08), C3(230, 230, 230), Enum.Material.SmoothPlastic,
+	-- control head sitting right on the tube
+	vcyl(m, 0.55, 0.46, cf * CFrame.new(0, h + 0.27, 0), C3(25, 25, 28), Enum.Material.SmoothPlastic)
+	vcyl(m, 0.14, 0.36, cf * CFrame.new(0, h + 0.6, 0), C3(50, 50, 56), Enum.Material.SmoothPlastic)
+	P(m, Vector3.new(0.04, 0.05, 0.15), cf * CFrame.new(0, h + 0.68, 0.08), C3(235, 235, 235), Enum.Material.SmoothPlastic,
 		{ CanCollide = false, CastShadow = false })
-	local led = P(m, Vector3.new(0.08, 0.08, 0.05), cf * CFrame.new(0, h + 0.25, 0.21), C3(255, 70, 40), Enum.Material.Neon,
+	-- indicator light set into the front of the head
+	local led = P(m, Vector3.new(0.09, 0.09, 0.06), cf * CFrame.new(0, h + 0.3, 0.22), C3(255, 70, 40), Enum.Material.Neon,
 		{ CanCollide = false, CastShadow = false })
-	-- suction cups on the back glass
-	for _, y in { h * 0.25, h * 0.8 } do
-		P(m, Vector3.new(0.1, 0.3, 0.3), cf * CFrame.new(0, y, -0.25) * CFrame.Angles(0, math.pi / 2, 0), C3(220, 235, 240), Enum.Material.Glass,
-			{ Shape = Enum.PartType.Cylinder, Transparency = 0.4, CanCollide = false, CastShadow = false })
+	-- suction-cup clips onto the back glass
+	for _, y in { h * 0.2, h * 0.75 } do
+		P(m, Vector3.new(0.12, 0.1, 0.12), cf * CFrame.new(0, y, -0.24), C3(230, 240, 245), Enum.Material.SmoothPlastic,
+			{ Transparency = 0.3, CanCollide = false, CastShadow = false })
+		P(m, Vector3.new(0.06, 0.34, 0.34), cf * CFrame.new(0, y, -0.32) * CFrame.Angles(0, math.pi / 2, 0), CLEAR, Enum.Material.SmoothPlastic,
+			(function()
+				local o = clear(0.3)
+				o.Shape = Enum.PartType.Cylinder
+				return o
+			end)())
 	end
-	-- power cord up over the rim
-	P(m, Vector3.new(0.07, 2.4, 0.07), cf * CFrame.new(0, h + 1.6, -0.05), C3(20, 20, 20), Enum.Material.SmoothPlastic,
-		{ CanCollide = false, CastShadow = false })
+	cord(m, cf * CFrame.new(0, h + 0.67, -0.12), topY + 0.05, -0.45)
 	local glow = Instance.new("PointLight")
 	glow.Color = C3(255, 120, 40)
 	glow.Range = 3.5
@@ -412,58 +444,37 @@ function Builder.setHeater(hp, on: boolean)
 	hp.led.Color = on and C3(255, 60, 40) or C3(60, 220, 90)
 end
 
--- Air-driven sponge filter: a weighted base, a ribbed foam sponge, the clear uplift tube with a
--- stream of bubbles rising through it, and the black airline running up out of the tank.
--- `cf` = centre of the base, sitting on the gravel.
-function Builder.spongeFilter(parent: Instance, cf: CFrame)
+-- Air-driven sponge filter: a weighted base, a ribbed foam sponge, the clear uplift tube and the
+-- black airline running up out of the tank. The rising bubbles are animated by the client: it
+-- looks for parts tagged "Bubbler" (attributes Rise = height to the surface, Out = outlet side).
+-- `cf` = centre of the base, sitting on the gravel; `topY` = world height of the water surface.
+function Builder.spongeFilter(parent: Instance, cf: CFrame, topY: number)
 	local m = Instance.new("Model")
 	m.Name = "SpongeFilter"
 	m.Parent = parent
-	vcyl(m, 0.15, 1.15, cf * CFrame.new(0, 0.08, 0), C3(40, 40, 44), Enum.Material.SmoothPlastic)
+	vcyl(m, 0.1, 0.72, cf * CFrame.new(0, 0.05, 0), C3(40, 40, 44), Enum.Material.SmoothPlastic)
 	local foam = {}
-	-- the sponge, with grooves around it like a real one
 	for k = 0, 4 do
-		local seg = vcyl(m, 0.3, k % 2 == 0 and 1.0 or 0.92, cf * CFrame.new(0, 0.3 + k * 0.29, 0), C3(45, 45, 48), Enum.Material.Fabric)
-		table.insert(foam, seg)
+		table.insert(foam, vcyl(m, 0.2, k % 2 == 0 and 0.62 or 0.56, cf * CFrame.new(0, 0.2 + k * 0.19, 0), C3(45, 45, 48), Enum.Material.Fabric))
 	end
-	vcyl(m, 0.12, 0.6, cf * CFrame.new(0, 1.82, 0), C3(40, 40, 44), Enum.Material.SmoothPlastic)
-	-- uplift tube, nearly to the surface, with a bent outlet
-	local tubeH = 2.0
-	vcyl(m, tubeH, 0.3, cf * CFrame.new(0, 1.85 + tubeH / 2, 0), C3(225, 235, 240), Enum.Material.Glass,
-		{ Transparency = 0.6 })
-	P(m, Vector3.new(0.6, 0.3, 0.3), cf * CFrame.new(-0.18, 1.85 + tubeH, 0), C3(225, 235, 240), Enum.Material.Glass,
-		{ Shape = Enum.PartType.Cylinder, Transparency = 0.6, CanCollide = false, CastShadow = false })
-	-- airline tubing
-	P(m, Vector3.new(0.06, 2.6, 0.06), cf * CFrame.new(0.2, 3.1, -0.12), C3(15, 15, 15), Enum.Material.SmoothPlastic,
-		{ CanCollide = false, CastShadow = false })
-	-- bubbles: a steady column up the tube, then spilling out at the surface
-	local src = P(m, Vector3.new(0.1, 0.1, 0.1), cf * CFrame.new(0, 1.9, 0), C3(0, 0, 0), Enum.Material.SmoothPlastic,
-		{ Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
-	local b = Instance.new("ParticleEmitter")
-	b.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	b.Color = ColorSequence.new(C3(235, 250, 255))
-	b.LightEmission = 0.3
-	b.Rate = 22
-	b.Lifetime = NumberRange.new(0.55, 0.65)
-	b.Speed = NumberRange.new(3.2, 3.6)
-	b.SpreadAngle = Vector2.new(3, 3)
-	b.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(1, 0.14) })
-	b.Transparency = NumberSequence.new(0.2)
-	b.EmissionDirection = Enum.NormalId.Top
-	b.Parent = src
-	local top = P(m, Vector3.new(0.1, 0.1, 0.1), cf * CFrame.new(-0.4, 3.85, 0), C3(0, 0, 0), Enum.Material.SmoothPlastic,
-		{ Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
-	local s2 = Instance.new("ParticleEmitter")
-	s2.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	s2.Color = ColorSequence.new(C3(235, 250, 255))
-	s2.Rate = 14
-	s2.Lifetime = NumberRange.new(0.4, 0.8)
-	s2.Speed = NumberRange.new(0.6, 1.2)
-	s2.SpreadAngle = Vector2.new(60, 60)
-	s2.Acceleration = Vector3.new(0, 1, 0)
-	s2.Size = NumberSequence.new(0.1)
-	s2.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
-	s2.Parent = top
+	vcyl(m, 0.08, 0.36, cf * CFrame.new(0, 1.12, 0), C3(40, 40, 44), Enum.Material.SmoothPlastic)
+	-- clear uplift tube to just under the surface, then a short elbow outlet
+	local base = cf.Position.Y + 1.16
+	local tubeH = math.max(0.5, topY - 0.15 - base)
+	vcyl(m, tubeH, 0.18, cf * CFrame.new(0, 1.16 + tubeH / 2, 0), CLEAR, Enum.Material.SmoothPlastic, clear(0.5))
+	P(m, Vector3.new(0.32, 0.18, 0.18), cf * CFrame.new(-0.12, 1.16 + tubeH, 0), CLEAR, Enum.Material.SmoothPlastic, (function()
+		local o = clear(0.5)
+		o.Shape = Enum.PartType.Cylinder
+		return o
+	end)())
+	-- airline from the top of the tube, up the back and out
+	cord(m, cf * CFrame.new(0.12, 1.16 + tubeH, -0.05), topY + 0.05, -0.8)
+	-- where the bubbles start (inside the tube, just above the sponge)
+	local src = P(m, Vector3.new(0.1, 0.1, 0.1), cf * CFrame.new(0, 1.2, 0), C3(0, 0, 0), Enum.Material.SmoothPlastic,
+		{ Name = "BubbleSrc", Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+	src:SetAttribute("Rise", tubeH)
+	src:SetAttribute("Out", -1)
+	src:AddTag("Bubbler")
 	return { foam = foam }
 end
 

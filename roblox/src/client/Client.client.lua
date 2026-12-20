@@ -191,7 +191,7 @@ corner(comp, 14)
 new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
 -- build number, so screenshots show which version is running
 text(comp, { Size = UDim2.fromOffset(120, 16), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -2),
-	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 6" })
+	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 7" })
 text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
 	TextColor3 = THEME.accent, Text = "AquaSupply - Store Computer" })
 local compMoney = text(comp, { Size = UDim2.new(0, 220, 0, 44), Position = UDim2.new(1, -330, 0, 8), Font = Enum.Font.GothamBold,
@@ -631,6 +631,92 @@ for _, m in CollectionService:GetTagged("FishTank") do
 	task.spawn(addTank, m)
 end
 
+-- Sponge-filter bubbles: little clear balls streaming up the uplift tube and spilling out at the
+-- surface. Built only for filters near the camera.
+local bubblers = {}
+local function addBubbler(src: Instance)
+	if src:IsA("BasePart") and not bubblers[src] then
+		bubblers[src] = { src = src, balls = nil }
+	end
+end
+local function removeBubbler(src: Instance)
+	local b = bubblers[src]
+	if b then
+		if b.balls then
+			for _, ball in b.balls do
+				ball.part:Destroy()
+			end
+		end
+		bubblers[src] = nil
+	end
+end
+CollectionService:GetInstanceAddedSignal("Bubbler"):Connect(addBubbler)
+CollectionService:GetInstanceRemovedSignal("Bubbler"):Connect(removeBubbler)
+for _, b in CollectionService:GetTagged("Bubbler") do
+	addBubbler(b)
+end
+local bubbleFolder = Instance.new("Folder")
+bubbleFolder.Name = "LocalBubbles"
+bubbleFolder.Parent = workspace
+local function updateBubbles(dt: number, camPos: Vector3, maxDist: number, parts, cfs)
+	for src, b in bubblers do
+		if not src.Parent then
+			continue
+		end
+		local near = (src.Position - camPos).Magnitude < maxDist
+		if not near then
+			if b.balls then
+				for _, ball in b.balls do
+					ball.part:Destroy()
+				end
+				b.balls = nil
+			end
+			continue
+		end
+		local rise = src:GetAttribute("Rise") or 2
+		local out = src:GetAttribute("Out") or -1
+		if not b.balls then
+			b.balls = {}
+			for k = 1, 10 do
+				local sz = 0.06 + math.random() * 0.06
+				local part = Instance.new("Part")
+				part.Shape = Enum.PartType.Ball
+				part.Size = Vector3.new(sz, sz, sz)
+				part.Color = Color3.fromRGB(235, 248, 255)
+				part.Material = Enum.Material.SmoothPlastic
+				part.Reflectance = 0.35
+				part.Transparency = 0.3
+				part.Anchored = true
+				part.CanCollide = false
+				part.CanQuery = false
+				part.CanTouch = false
+				part.CastShadow = false
+				part.Parent = bubbleFolder
+				table.insert(b.balls, { part = part, p = (k - 1) / 10 * 1.3, w = math.random() * 6, sp = 2.2 + math.random() * 0.8 })
+			end
+		end
+		for _, ball in b.balls do
+			ball.p += dt * ball.sp / rise
+			if ball.p > 1.3 then
+				ball.p -= 1.3
+			end
+			local x, y
+			if ball.p <= 1 then
+				-- inside the tube: rise with a little wobble
+				x = math.sin(ball.w + ball.p * 20) * 0.03
+				y = ball.p * rise
+			else
+				-- out of the outlet, drifting along the surface
+				local q = ball.p - 1
+				x = out * (0.15 + q * 1.6) + math.sin(ball.w + q * 15) * 0.05
+				y = rise + q * 0.15
+			end
+			table.insert(parts, ball.part)
+			table.insert(cfs, src.CFrame * CFrame.new(x, y, math.cos(ball.w + ball.p * 17) * 0.03))
+		end
+	end
+end
+
 local camera = workspace.CurrentCamera
 -- Level of detail, so phones keep a good frame rate: tanks near the camera get full fish, tanks
 -- further off get simple 3-part fish moved every other frame, and distant tanks aren't animated.
@@ -743,6 +829,7 @@ RunService.RenderStepped:Connect(function(frameDt)
 			FishModel.pose(f.model, f.pieces, cf, math.sin(f.phase) * 0.35, parts, cfs)
 		end
 	end
+	updateBubbles(frameDt, camPos, NEAR * 1.6, parts, cfs)
 	if #parts > 0 then
 		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 	end

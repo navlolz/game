@@ -137,8 +137,9 @@ function Stores.refreshTank(s, i: number)
 		rt.equip:ClearAllChildren()
 		rt.heaterParts = nil
 		rt.spongeParts = nil
+		local topY = (rt.cf * CFrame.new(0, 8.8, 0)).Position.Y -- water surface
 		if t.filter == "sponge_filter" then
-			rt.spongeParts = Builder.spongeFilter(rt.equip, rt.cf * CFrame.new(3.7, 4.72, -1.15))
+			rt.spongeParts = Builder.spongeFilter(rt.equip, rt.cf * CFrame.new(3.9, 4.72, -1.3), topY)
 		elseif t.filter ~= "" then
 			-- hang-on-back filter: body behind the tank, intake tube down into the water, waterfall lip
 			local fc = rt.cf * CFrame.new(3.2, 8.3, -2.45)
@@ -149,7 +150,7 @@ function Stores.refreshTank(s, i: number)
 				Enum.Material.SmoothPlastic, { CanCollide = false })
 		end
 		if t.heater ~= "" then
-			rt.heaterParts = Builder.heater(rt.equip, rt.cf * CFrame.new(-4.3, 5.2, -1.55), t.heater == "heater_big")
+			rt.heaterParts = Builder.heater(rt.equip, rt.cf * CFrame.new(-4.3, 5.3, -1.5), t.heater == "heater_big", topY)
 			rt.heatOn = true
 			rt.heatT = 4 + math.random() * 6
 			Builder.setHeater(rt.heaterParts, true)
