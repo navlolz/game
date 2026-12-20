@@ -25,6 +25,58 @@ local CLOTHES = {
 	Color3.fromRGB(90, 160, 200), Color3.fromRGB(150, 110, 80),
 }
 
+-- Roblox's own default R15 animations (usable in any game)
+local ANIM = {
+	walk = "rbxassetid://507777826",
+	idle = "rbxassetid://507766388",
+}
+
+-- Plays a walk cycle while the character moves (sped up or slowed to match its speed) and the
+-- idle breathing animation while it stands. Script-made rigs have no Animate script, so do it here;
+-- animations played by the server's Animator show for every player.
+function Npc.animate(hum: Humanoid)
+	local animator = hum:FindFirstChildOfClass("Animator")
+	if not animator then
+		animator = Instance.new("Animator")
+		animator.Parent = hum
+	end
+	local function load(id: string, prio: Enum.AnimationPriority)
+		local a = Instance.new("Animation")
+		a.AnimationId = id
+		local ok, track = pcall(function()
+			return (animator :: Animator):LoadAnimation(a)
+		end)
+		if ok and track then
+			track.Priority = prio
+			track.Looped = true
+			return track
+		end
+		return nil
+	end
+	local walk = load(ANIM.walk, Enum.AnimationPriority.Movement)
+	local idle = load(ANIM.idle, Enum.AnimationPriority.Idle)
+	if idle then
+		idle:Play(0.2)
+	end
+	local moving = false
+	hum.Running:Connect(function(speed: number)
+		if not walk then
+			return
+		end
+		if speed > 0.5 then
+			if not moving then
+				moving = true
+				walk:Play(0.15)
+			end
+			-- the default walk is made for 16 studs/s; match the feet to the real speed
+			walk:AdjustSpeed(speed / 14.5)
+		elseif moving then
+			moving = false
+			walk:Stop(0.2)
+		end
+	end)
+end
+
 -- Builds an R15 avatar with random skin and clothing colours. `uniform` gives staff a shirt colour.
 function Npc.make(name: string, cf: CFrame, uniform: Color3?): Model?
 	local desc = Instance.new("HumanoidDescription")
@@ -72,6 +124,7 @@ function Npc.make(name: string, cf: CFrame, uniform: Color3?): Model?
 	pcall(function()
 		root:SetNetworkOwner(nil)
 	end)
+	Npc.animate(hum)
 	return rig
 end
 
