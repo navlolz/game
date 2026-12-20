@@ -1523,15 +1523,27 @@ function Builder.truck(): Model
 	local body = P(m, Vector3.new(8, 7, 14), CFrame.new(0, 4.5, 0), C3(240, 240, 240), Enum.Material.SmoothPlastic, { CanCollide = false })
 	m.PrimaryPart = body
 	P(m, Vector3.new(7.6, 5, 5), CFrame.new(0, 3.5, -9.5), C3(30, 110, 170), Enum.Material.SmoothPlastic, { CanCollide = false })
-	P(m, Vector3.new(7, 2, 0.2), CFrame.new(0, 5, -12.05), C3(150, 200, 230), Enum.Material.Glass, { Transparency = 0.3, CanCollide = false })
+	P(m, Vector3.new(7, 2, 0.2), CFrame.new(0, 5, -12.05), C3(150, 200, 230), Enum.Material.SmoothPlastic,
+		{ Transparency = 0.3, Reflectance = 0.3, CanCollide = false })
 	for _, sx in { -1, 1 } do
 		label(P(m, Vector3.new(0.1, 3, 10), CFrame.new(sx * 4.06, 5, 0), C3(240, 240, 240), Enum.Material.SmoothPlastic, { CanCollide = false }),
 			sx > 0 and Enum.NormalId.Right or Enum.NormalId.Left, "AQUA SUPPLY CO.", C3(30, 110, 170))
 		for _, z in { -9, 4 } do
-			P(m, Vector3.new(3, 3, 1.2), CFrame.new(sx * 3.8, 1.5, z) * CFrame.Angles(0, 0, math.pi / 2), C3(25, 25, 25), Enum.Material.SmoothPlastic,
+			-- tyre (cylinder axis runs sideways) and a grey hub cap
+			P(m, Vector3.new(1.2, 3, 3), CFrame.new(sx * 3.7, 1.5, z), C3(25, 25, 25), Enum.Material.SmoothPlastic,
+				{ Shape = Enum.PartType.Cylinder, CanCollide = false })
+			P(m, Vector3.new(1.25, 1.6, 1.6), CFrame.new(sx * 3.72, 1.5, z), C3(150, 150, 155), Enum.Material.Metal,
 				{ Shape = Enum.PartType.Cylinder, CanCollide = false })
 		end
 	end
+	-- headlights and bumper
+	for _, sx in { -1, 1 } do
+		P(m, Vector3.new(1, 0.6, 0.2), CFrame.new(sx * 2.8, 2.4, -12.05), C3(255, 250, 220), Enum.Material.Neon, { CanCollide = false })
+	end
+	P(m, Vector3.new(7.8, 0.6, 0.5), CFrame.new(0, 1.4, -12.1), C3(60, 60, 65), Enum.Material.Metal, { CanCollide = false })
+	-- the truck is placed by the road surface under its wheels (road top is 0.2 above the plot)
+	-- (the model's pivot follows its PrimaryPart, the body at y 4.5)
+	body.PivotOffset = CFrame.new(0, -4.7, 0)
 	return m
 end
 
@@ -2043,8 +2055,11 @@ function Stores.refreshPrompts(s)
 					a.ActionText = "Feed fish"
 				end
 			end
-		else
-			a.ActionText = "Feed fish"
+		end
+		-- E only uses what you're carrying; feeding has its own key (Q), so they can't both happen
+		a.Enabled = item ~= nil
+		if rt.promptFeed then
+			rt.promptFeed.Enabled = item == nil
 		end
 		local dead, sick, live = 0, 0, 0
 		for _, f in t.fish do
@@ -2507,12 +2522,23 @@ function Stores.buildTank(s, i: number)
 	end
 	local rt = Builder.tank(s.b.model, s.b.tankSlots[i], i)
 	s.tanks[i] = rt
-	rt.promptMain = prompt(rt.prompt, "Feed fish", Enum.KeyCode.E, 0, 0.8)
+	rt.promptMain = prompt(rt.prompt, "Release fish", Enum.KeyCode.E, 0, 0.8)
+	rt.promptMain.Enabled = false
+	rt.promptFeed = prompt(rt.prompt, "Feed fish", Enum.KeyCode.Q, 0, 1.8)
 	local clean = prompt(rt.prompt, "Clean tank", Enum.KeyCode.F, 1.5, -0.2)
 	rt.promptCare = prompt(rt.prompt, "Treat sick fish", Enum.KeyCode.R, 0.5, -1.2)
+	local lastAct = 0
 	rt.promptMain.Triggered:Connect(function(plr)
-		if owned(s, plr) then
+		-- only with a box in hand, and never twice from one key press
+		if owned(s, plr) and s.carry and s.carry.Parent and os.clock() - lastAct > 0.4 then
+			lastAct = os.clock()
 			tankAction(s, i)
+		end
+	end)
+	rt.promptFeed.Triggered:Connect(function(plr)
+		if owned(s, plr) and not (s.carry and s.carry.Parent) and os.clock() - lastAct > 0.4 then
+			lastAct = os.clock()
+			feedTank(s, i)
 		end
 	end)
 	clean.Triggered:Connect(function(plr)
@@ -3643,7 +3669,7 @@ end)
 
 local helpLbl = text(gui, { Size = UDim2.fromOffset(420, 60), Position = UDim2.new(1, -432, 0, 12), TextXAlignment = Enum.TextXAlignment.Right,
 	TextYAlignment = Enum.TextYAlignment.Top, TextSize = 14, TextColor3 = THEME.dim, TextWrapped = true,
-	Text = "Order stock at the ORDER computer. Carry boxes to shelves and tanks.\nE: interact   F (hold): clean tank   R: care   G: drop box" })
+	Text = "Order stock at the ORDER computer. Carry boxes to shelves and tanks.\nE: interact / use box   Q: feed fish   F (hold): clean tank   R: care   G: drop box" })
 helpLbl.TextStrokeTransparency = 0.6
 
 local function fmtClock(h: number): string
@@ -3737,7 +3763,7 @@ corner(comp, 14)
 new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
 -- build number, so screenshots show which version is running
 text(comp, { Size = UDim2.fromOffset(120, 16), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -2),
-	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 7" })
+	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 8" })
 text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
 	TextColor3 = THEME.accent, Text = "AquaSupply - Store Computer" })
 local compMoney = text(comp, { Size = UDim2.new(0, 220, 0, 44), Position = UDim2.new(1, -330, 0, 8), Font = Enum.Font.GothamBold,

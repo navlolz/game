@@ -75,11 +75,11 @@ The game is set up to run on phones:
 
 - **Order stock** at the ORDER computer on the counter (fish, supplies, upgrades, staff).
 - A truck brings your order; boxes appear on the yellow **delivery pad** out front.
-- **E** to pick up a box, carry it to a **shelf** (supplies) or a **tank** (fish, plants, decorations,
-  filters, heaters, lights, gravel). **G** drops it. Spare boxes go in **storage** at the back.
+- **E** to pick up a box, carry it to a **shelf** (supplies) or a **tank** and press **E** there to use it (fish, plants,
+  decorations, filters, heaters, lights, gravel). **G** drops it. Spare boxes go in **storage** at the back.
 - Customers pick fish from tanks and items from shelves, then queue at the **register**: press E there
   to check them out (or hire a Cashier).
-- Look after tanks: **E** feed, hold **F** to clean, **R** to remove dead fish or treat sick ones
+- Look after tanks: **Q** feed, hold **F** to clean, **R** to remove dead fish or treat sick ones
   (needs Fish Medicine). Dirty tanks make fish sick; sick fish die; customers hate dead fish.
 - Livebearers (guppies, platies, mollies, swordtails) have babies in clean, fed tanks.
 - The store closes at 8 PM: you get a report of sales, bills (rent, electricity, water) and wages.

@@ -97,7 +97,7 @@ end)
 
 local helpLbl = text(gui, { Size = UDim2.fromOffset(420, 60), Position = UDim2.new(1, -432, 0, 12), TextXAlignment = Enum.TextXAlignment.Right,
 	TextYAlignment = Enum.TextYAlignment.Top, TextSize = 14, TextColor3 = THEME.dim, TextWrapped = true,
-	Text = "Order stock at the ORDER computer. Carry boxes to shelves and tanks.\nE: interact   F (hold): clean tank   R: care   G: drop box" })
+	Text = "Order stock at the ORDER computer. Carry boxes to shelves and tanks.\nE: interact / use box   Q: feed fish   F (hold): clean tank   R: care   G: drop box" })
 helpLbl.TextStrokeTransparency = 0.6
 
 local function fmtClock(h: number): string
@@ -191,7 +191,7 @@ corner(comp, 14)
 new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
 -- build number, so screenshots show which version is running
 text(comp, { Size = UDim2.fromOffset(120, 16), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -2),
-	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 7" })
+	TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11, TextColor3 = THEME.dim, Text = "build 8" })
 text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
 	TextColor3 = THEME.accent, Text = "AquaSupply - Store Computer" })
 local compMoney = text(comp, { Size = UDim2.new(0, 220, 0, 44), Position = UDim2.new(1, -330, 0, 8), Font = Enum.Font.GothamBold,

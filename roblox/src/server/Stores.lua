@@ -216,8 +216,11 @@ function Stores.refreshPrompts(s)
 					a.ActionText = "Feed fish"
 				end
 			end
-		else
-			a.ActionText = "Feed fish"
+		end
+		-- E only uses what you're carrying; feeding has its own key (Q), so they can't both happen
+		a.Enabled = item ~= nil
+		if rt.promptFeed then
+			rt.promptFeed.Enabled = item == nil
 		end
 		local dead, sick, live = 0, 0, 0
 		for _, f in t.fish do
@@ -680,12 +683,23 @@ function Stores.buildTank(s, i: number)
 	end
 	local rt = Builder.tank(s.b.model, s.b.tankSlots[i], i)
 	s.tanks[i] = rt
-	rt.promptMain = prompt(rt.prompt, "Feed fish", Enum.KeyCode.E, 0, 0.8)
+	rt.promptMain = prompt(rt.prompt, "Release fish", Enum.KeyCode.E, 0, 0.8)
+	rt.promptMain.Enabled = false
+	rt.promptFeed = prompt(rt.prompt, "Feed fish", Enum.KeyCode.Q, 0, 1.8)
 	local clean = prompt(rt.prompt, "Clean tank", Enum.KeyCode.F, 1.5, -0.2)
 	rt.promptCare = prompt(rt.prompt, "Treat sick fish", Enum.KeyCode.R, 0.5, -1.2)
+	local lastAct = 0
 	rt.promptMain.Triggered:Connect(function(plr)
-		if owned(s, plr) then
+		-- only with a box in hand, and never twice from one key press
+		if owned(s, plr) and s.carry and s.carry.Parent and os.clock() - lastAct > 0.4 then
+			lastAct = os.clock()
 			tankAction(s, i)
+		end
+	end)
+	rt.promptFeed.Triggered:Connect(function(plr)
+		if owned(s, plr) and not (s.carry and s.carry.Parent) and os.clock() - lastAct > 0.4 then
+			lastAct = os.clock()
+			feedTank(s, i)
 		end
 	end)
 	clean.Triggered:Connect(function(plr)
