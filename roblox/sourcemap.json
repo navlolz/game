@@ -7,6 +7,10 @@
    "className": "Workspace"
   },
   {
+   "name": "TextChatService",
+   "className": "TextChatService"
+  },
+  {
    "name": "ReplicatedStorage",
    "className": "ReplicatedStorage",
    "children": [

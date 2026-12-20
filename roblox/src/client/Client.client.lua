@@ -183,9 +183,10 @@ remotes.Cash.OnClientEvent:Connect(function(amount: number, pos: Vector3)
 end)
 
 -- ------------------------------------------------------------------ order computer
-local comp = new("Frame", { Size = UDim2.fromScale(0.7, 0.75), Position = UDim2.fromScale(0.15, 0.12), BackgroundColor3 = THEME.bg,
+local comp = new("Frame", { Size = UDim2.fromScale(0.7, 0.75), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+	BackgroundColor3 = THEME.bg,
 	Visible = false }, gui)
-new("UISizeConstraint", { MaxSize = Vector2.new(980, 720), MinSize = Vector2.new(560, 380) }, comp)
+new("UISizeConstraint", { MaxSize = Vector2.new(980, 720), MinSize = Vector2.new(320, 240) }, comp)
 corner(comp, 14)
 new("UIStroke", { Color = THEME.accent, Thickness = 2 }, comp)
 text(comp, { Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(18, 8), Font = Enum.Font.GothamBlack, TextSize = 24,
@@ -752,13 +753,40 @@ do
 		-- the computer window takes more of a small screen
 		local w, h = math.min(0.98, 0.7 / sc), math.min(0.96, 0.75 / sc)
 		comp.Size = UDim2.fromScale(w, h)
-		comp.Position = UDim2.fromScale((1 - w) / 2, (1 - h) / 2)
 	end
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	fit()
 	if onPhone then
 		helpLbl.Visible = false
 	end
+end
+
+-- Chat: keep it in the bottom-left corner, away from the money panel, and hide it while the store
+-- computer or the night report is open so it never covers them.
+do
+	local TextChatService = game:GetService("TextChatService")
+	local StarterGui = game:GetService("StarterGui")
+	pcall(function()
+		local w = TextChatService.ChatWindowConfiguration
+		w.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		w.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	end)
+	local function setChat(on: boolean)
+		pcall(function()
+			TextChatService.ChatWindowConfiguration.Enabled = on
+			TextChatService.ChatInputBarConfiguration.Enabled = on
+		end)
+		if TextChatService.ChatVersion == Enum.ChatVersion.LegacyChatService then
+			pcall(function()
+				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, on)
+			end)
+		end
+	end
+	local function update()
+		setChat(not ((comp :: any).Visible or (report :: any).Visible))
+	end
+	(comp :: any):GetPropertyChangedSignal("Visible"):Connect(update)
+	(report :: any):GetPropertyChangedSignal("Visible"):Connect(update)
 end
 
 -- only show interaction prompts for your own store

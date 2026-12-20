@@ -22,10 +22,13 @@ PROPS = {
     "Workspace": ['<bool name="StreamingEnabled">true</bool>',
                   '<int name="StreamingMinRadius">96</int>',
                   '<int name="StreamingTargetRadius">320</int>'],
+    # the modern chat, which the game can move and hide (legacy chat can't be moved)
+    "TextChatService": ['<token name="ChatVersion">1</token>'],
 }
 
 TREE = [
     ("Workspace", "Workspace", None, []),
+    ("TextChatService", "TextChatService", None, []),
     ("ReplicatedStorage", "ReplicatedStorage", None, [
         ("Folder", "FishStore", None, [
             ("ModuleScript", "Config", "src/shared/Config.lua", []),
@@ -84,6 +87,7 @@ with open(os.path.join(ROOT, "sourcemap.json"), "w") as f:
 
 project = {"name": "FishStoreTycoon", "tree": {"$className": "DataModel",
     "Workspace": {"$properties": {"StreamingEnabled": True, "StreamingMinRadius": 96, "StreamingTargetRadius": 320}},
+    "TextChatService": {"$properties": {"ChatVersion": "TextChatService"}},
     "ReplicatedStorage": {"FishStore": {"$path": "src/shared"}},
     "ServerScriptService": {"FishStoreServer": {"$path": "src/server"}},
     "StarterPlayer": {"StarterPlayerScripts": {"FishStoreClient": {"$path": "src/client"}}}}}

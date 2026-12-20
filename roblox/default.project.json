@@ -9,6 +9,11 @@
         "StreamingTargetRadius": 320
       }
     },
+    "TextChatService": {
+      "$properties": {
+        "ChatVersion": "TextChatService"
+      }
+    },
     "ReplicatedStorage": {
       "FishStore": {
         "$path": "src/shared"
