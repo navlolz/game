@@ -23,7 +23,7 @@ const GFX_PRESETS := {
 ## shadows / glow / lights (extra ceiling lights) on-off, msaa 0=off 1=2x 2=4x, scale = 3D render
 ## resolution 0.5..1, effects = how many bubbles and water specks (0.2..1), fps cap 0 = unlimited.
 var gfx := {"shadows": true, "glow": true, "msaa": 1, "scale": 1.0, "effects": 1.0, "lights": true,
-	"vsync": true, "fps": 0}
+	"vsync": true, "fps": 0, "fov": 72.0, "fullscreen": false}
 
 ## Scales a particle count by the effects setting (never below 1).
 func fx(n: int) -> int:
@@ -55,6 +55,10 @@ func apply_graphics() -> void:
 	Engine.max_fps = int(gfx.fps)
 	if not OS.has_feature("web"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if gfx.vsync else DisplayServer.VSYNC_DISABLED)
+		# only touch the window when fullscreen actually changes (so a maximised window stays maximised)
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		if bool(gfx.fullscreen) != full:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if gfx.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	emit_signal("graphics_changed")
 var _music_buf := PackedFloat32Array()
 var _music_pos := 0
@@ -528,3 +532,8 @@ func _process(_d: float) -> void:
 		music_player.stream = _wav(_music_buf, MUSIC_RATE, true)
 		music_player.volume_db = -4.0
 		music_player.play()
+
+## F11 toggles fullscreen anywhere (desktop only; the browser has its own fullscreen button).
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11 and not OS.has_feature("web"):
+		set_gfx("fullscreen", not bool(gfx.fullscreen))

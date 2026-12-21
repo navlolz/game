@@ -302,7 +302,7 @@ var ACHIEVEMENTS := [
 	{"id": "tanks_8", "name": "Wall of Water", "desc": "Own 8 aquariums.", "stat": "tanks_owned", "goal": 8, "reward": 400},
 	{"id": "clean_25", "name": "Squeaky Clean", "desc": "Scrub algae or change water 25 times.", "stat": "cleanings", "goal": 25, "reward": 75},
 	{"id": "plants_20", "name": "Green Thumb", "desc": "Plant 20 live plants.", "stat": "plants_planted", "goal": 20, "reward": 100},
-	{"id": "decor_10", "name": "Interior Designer", "desc": "Place 10 tank decorations.", "stat": "decor_placed", "goal": 10, "reward": 75},
+	{"id": "decor_10", "name": "Aquascaper", "desc": "Place 10 tank decorations.", "stat": "decor_placed", "goal": 10, "reward": 75},
 	{"id": "staff_1", "name": "The Boss", "desc": "Hire your first employee.", "stat": "staff_hired", "goal": 1, "reward": 50},
 	{"id": "expand_1", "name": "Growing Business", "desc": "Expand the store.", "stat": "expansions", "goal": 1, "reward": 200},
 	{"id": "days_7", "name": "One Week In", "desc": "Run the store for 7 days.", "stat": "days", "goal": 7, "reward": 100},

@@ -671,12 +671,18 @@ func _start_hide(hp: Dictionary, time_limit: float) -> void:
 	target = hide_door
 	timer = time_limit
 
+var leave_via_middle := false
+
+func state_was_inside_roomy() -> bool:
+	return hide_node != null and is_instance_valid(hide_node) and hide_node.has_meta("roam")
+
 func _pick_action() -> void:
 	# a fish inside a decoration swims out through the doorway first
 	if state in ["go_hide", "hiding"] and hide_node != null and is_instance_valid(hide_node) and not data.dead:
 		state = "leave_hide"
 		target = hide_door
-		timer = 5.0
+		leave_via_middle = state_was_inside_roomy()
+		timer = 6.0
 		return
 	hide_node = null
 	focus = null
@@ -848,15 +854,24 @@ func _process(delta: float) -> void:
 		"go_door":
 			if hide_node == null or not is_instance_valid(hide_node):
 				_pick_action()
-			elif position.distance_to(hide_door) < maxf(L * 0.6, 0.02):
+			elif position.distance_to(hide_door) < 0.006:
 				state = "go_hide"
 				target = hide_point
 				timer = 6.0
 			elif timer <= 0.0:
 				hide_node = null
 				_pick_action()
+			elif position.distance_to(hide_door) < L * 1.5:
+				direct = true   # line up exactly on the doorway, so the way in is straight through the opening
 		"leave_hide":
 			spd *= 0.7
+			direct = true
+			if leave_via_middle and hide_node != null and is_instance_valid(hide_node):
+				# back to the middle first, then straight out along the same line it came in on
+				target = hide_point
+				if position.distance_to(hide_point) < maxf(L * 0.1, 0.004):
+					leave_via_middle = false
+					target = hide_door
 			var out_of_it: bool = hide_node == null or not is_instance_valid(hide_node) \
 				or tank._push_once(position, L * 0.3, null).distance_squared_to(position) < 0.0000001
 			if hide_node == null or not is_instance_valid(hide_node) or position.distance_to(hide_door) < maxf(L * 0.6, 0.02) \
@@ -868,6 +883,7 @@ func _process(delta: float) -> void:
 				_pick_action()
 		"go_hide":
 			spd *= 0.8
+			direct = true   # straight in from the doorway, never across the shell
 			if position.distance_to(hide_point) < L * 0.4:
 				state = "hiding"
 				timer = randf_range(4.0, 10.0)

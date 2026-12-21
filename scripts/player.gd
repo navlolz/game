@@ -31,7 +31,8 @@ func setup(p_main) -> void:
 	add_child(cs)
 	cam = Camera3D.new()
 	cam.position.y = 1.62
-	cam.fov = 72
+	cam.fov = clampf(float(Sfx.gfx.get("fov", 72.0)), 60.0, 95.0)
+	Sfx.graphics_changed.connect(func(): if is_instance_valid(cam): cam.fov = clampf(float(Sfx.gfx.get("fov", 72.0)), 60.0, 95.0))
 	cam.near = 0.05   # better depth precision far away: no flickering where surfaces meet
 	add_child(cam)
 	ray = RayCast3D.new()

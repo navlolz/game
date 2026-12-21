@@ -1522,6 +1522,7 @@ func _process(delta: float) -> void:
 				t.feed()
 		last_feed_check = mi
 	_check_deliveries()
+	_autosave(delta)
 	# customers
 	if Game.store_open and not Game.locked_out:
 		spawn_t -= delta
@@ -1699,7 +1700,26 @@ func sleep_and_start_next_day() -> void:
 func _on_new_day(_d: int) -> void:
 	spawn_t = 3.0
 
-func save_now() -> void:
+## Quiet autosave every few minutes, only at a calm moment (no customers mid-shop, no mini-game or
+## night report), and a save when the window is closed, so a crash or quit never costs a whole day.
+var autosave_t := 180.0
+
+func _autosave(delta: float) -> void:
+	autosave_t -= delta
+	if autosave_t > 0.0:
+		return
+	var busy: bool = (siphon_game != null and is_instance_valid(siphon_game)) or (feed_game != null and is_instance_valid(feed_game))
+	if customers.is_empty() and not report_shown and not hud.report_open and not busy:
+		save_now(true)
+		autosave_t = 180.0
+	else:
+		autosave_t = 15.0   # try again shortly
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and world_ready and Game.running and not report_shown and not hud.report_open:
+		save_now(true)
+
+func save_now(quiet := false) -> void:
 	var bs := []
 	for b in box_root.get_children():
 		if b.has_method("to_save") and not b.is_queued_for_deletion():
@@ -1709,4 +1729,5 @@ func save_now() -> void:
 		d.pos = [player.global_position.x, 0.5, player.global_position.z]
 		bs.append(d)
 	Game.save_game(bs)
-	Game.emit_signal("notify", "Game saved.", Color(0.7, 0.9, 1))
+	if not quiet:
+		Game.emit_signal("notify", "Game saved.", Color(0.7, 0.9, 1))

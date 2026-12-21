@@ -26,6 +26,9 @@ var tank_ref = null
 var tank_info: RichTextLabel
 var tank_buttons: VBoxContainer
 var tank_t := 0.0
+var steps_t := 0.0
+var steps_box: PanelContainer
+var steps_label: RichTextLabel
 
 func setup(p_main) -> void:
 	main = p_main
@@ -221,6 +224,59 @@ func _build_hud() -> void:
 	help_panel = _build_help()
 	help_panel.visible = false
 	game_ui.add_child(help_panel)
+	# first-day checklist under the money panel (hides itself once everything is done)
+	steps_box = PanelContainer.new()
+	steps_box.position = Vector2(12, 92)
+	steps_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	steps_box.modulate.a = 0.92
+	steps_label = RichTextLabel.new()
+	steps_label.bbcode_enabled = true
+	steps_label.fit_content = true
+	steps_label.scroll_active = false
+	steps_label.custom_minimum_size = Vector2(330, 0)
+	steps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	steps_box.add_child(steps_label)
+	game_ui.add_child(steps_box)
+	steps_box.visible = false
+
+## The first-day goals: [text, done?]. Uses the starter boxes (guppies, java fern, skull).
+func _first_steps() -> Array:
+	var st: Dictionary = Game.stats
+	var guppies := false
+	for tk in main.tanks:
+		for f in tk.td.fish:
+			if f.sp == "guppy":
+				guppies = true
+	return [
+		["Release the guppies into a tank", guppies or st.get("fish_sold", 0) > 0],
+		["Plant the Java fern in a tank", st.get("plants_planted", 0) > 0],
+		["Put the skull in a tank", st.get("decor_placed", 0) > 0],
+		["Flip the door sign to OPEN", Game.store_open or st.get("customers", 0) > 0],
+		["Check out a customer at the register", st.get("customers", 0) > 0],
+		["Order stock on the back-room computer", st.get("orders", 0) > 0],
+		["Clean a tank (scrub or water change)", st.get("cleanings", 0) > 0],
+	]
+
+func _refresh_steps() -> void:
+	if Game.day > 3 or Game.stats.get("first_steps_done", 0) > 0:
+		steps_box.visible = false
+		return
+	var steps := _first_steps()
+	var left := 0
+	var s := "[color=#7fd8ff][b]First steps[/b][/color]  [color=#889](press %s for help)[/color]\n" % Game.key_name("help")
+	for st in steps:
+		if st[1]:
+			s += "[color=#6c6]DONE  [s]%s[/s][/color]\n" % st[0]
+		else:
+			left += 1
+			s += "[color=#ddd]- %s[/color]\n" % st[0]
+	if left == 0:
+		Game.stats["first_steps_done"] = 1
+		Game.emit_signal("notify", "First steps done - you're running a real fish store now!", Color(0.6, 1, 0.6))
+		steps_box.visible = false
+		return
+	steps_label.text = s.strip_edges()
+	steps_box.visible = current_panel == null and not help_panel.visible
 
 func _build_help() -> Control:
 	var pc := PanelContainer.new()
@@ -243,23 +299,30 @@ func _build_help() -> Control:
 	r.fit_content = true
 	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r.custom_minimum_size = Vector2(820, 0)
-	r.text = """[font_size=26][color=#7fd8ff]How to run your fish store[/color][/font_size]
+	var help_text := """[font_size=26][color=#7fd8ff]How to run your fish store[/color][/font_size]
 
-[b]Controls:[/b] WASD move, Shift sprint, [b]C[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]E[/b]/Left click interact, [b]F[/b]/Right click secondary, [b]Q[/b] drop box, [b]R[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]P[/b] phone (FinFeed, camera, texts, weather, tank monitor, bank, mobile orders), [b]H[/b] help, [b]Esc[/b] menu.
+[b]Controls:[/b] WASD move, Shift sprint, [b]{crouch}[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]{interact}[/b]/Left click interact, [b]{secondary}[/b]/Right click secondary, [b]{drop}[/b] drop box, [b]{pack}[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]{phone}[/b] phone (FinFeed, camera, texts, weather, tank monitor, bank, mobile orders), [b]{help}[/b] help, [b]Esc[/b] menu.
 
 [b]1. Order stock[/b] at the [color=#9fe]computer in the back room[/color]. A delivery truck drops boxes in the back room soon after.
-[b]2. Stock shelves:[/b] pick up a product box and press E on a shelf slot to put items out. Customers buy what's on the shelves. F takes one back.
-[b]3. Live fish:[/b] carry a fish box to a tank and press E to release one fish (F releases all). Saltwater fish need a saltwater tank, sharks need the 300 gal Shark Tank. Corals need a reef light or they bleach.
-[b]4. Decorate:[/b] carry plants or decorations to a tank and press E. Fish hide inside skulls, castles, caves and logs, and peck and play with live plants.
-[b]5. Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank (E while carrying the box).
-[b]6. Tank care:[/b] look at a tank and press E. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!
+[b]2. Stock shelves:[/b] pick up a product box and press {interact} on a shelf slot to put items out. Customers buy what's on the shelves. {secondary} takes one back.
+[b]3. Live fish:[/b] carry a fish box to a tank and press {interact} to release one fish ({secondary} releases all). Saltwater fish need a saltwater tank, sharks need the 300 gal Shark Tank. Corals need a reef light or they bleach.
+[b]4. Decorate:[/b] carry plants or decorations to a tank and press {interact}. Fish hide inside skulls, castles, caves and logs, and peck and play with live plants.
+[b]5. Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank ({interact} while carrying the box).
+[b]6. Tank care:[/b] look at a tank and press {interact}. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!
 [b]7. Open the store:[/b] flip the sign by the front door. Check customers out at the register (scan items, then charge the card or count out the change).
-[b]8. Night:[/b] you close up yourself: from 5 PM, turn the front door sign to CLOSED to end the day (it closes by itself at midnight). You get a report of earnings. Bills (electricity, water, rent) arrive every 3 days. Pay them on the computer or face late fees, power cuts and lock-outs!
+[b]8. Night:[/b] you close up yourself: from 5 PM, turn the front door sign to CLOSED to end the day (it closes by itself at midnight). You get a report of earnings. Bills (electricity, water, rent) arrive every 3 days. Pay them on the computer or face late fees, power cuts and lock-outs! Short of money? The Bills app offers an emergency bank loan.
 [b]9. Grow:[/b] buy more tanks and shelves (Furniture tab), then place them on the green markers. Buy upgrades, licenses, store expansions, and hire staff any time from the Staff tab.
 
-Unused stock can be put in the [b]storage rack[/b] (back room). Stockers carry delivery boxes to storage and refill shelves from it, and aquarists use medicine from storage. With empty hands, E / F on a shelf slot takes one / all of its items out.
+Unused stock can be put in the [b]storage rack[/b] (back room). Stockers carry delivery boxes to storage and refill shelves from it, and aquarists use medicine from storage. With empty hands, {interact} / {secondary} on a shelf slot takes one / all of its items out.
 
-[color=#aaa]Press H to close. Scroll with the mouse wheel if it doesn't all fit.[/color]"""
+[color=#aaa]Press {help} to close. Scroll with the mouse wheel if it doesn't all fit.[/color]"""
+	var fill := func():
+		var k := {}
+		for a in ["interact", "secondary", "drop", "pack", "crouch", "phone", "help"]:
+			k[a] = Game.key_name(a)
+		r.text = help_text.format(k)
+	fill.call()
+	Game.keybinds_changed.connect(fill)
 	sc.add_child(r)
 	return pc
 
@@ -387,6 +450,10 @@ func _process(delta: float) -> void:
 		return
 	if not game_ui.visible:
 		return
+	steps_t -= delta
+	if steps_t <= 0.0:
+		steps_t = 0.5
+		_refresh_steps()
 	for l in notif_box.get_children():
 		var t: float = l.get_meta("t") - delta
 		l.set_meta("t", t)
@@ -617,6 +684,28 @@ func _open_graphics() -> void:
 		vs.button_pressed = bool(Sfx.gfx.vsync)
 		vs.toggled.connect(func(on): Sfx.set_gfx("vsync", on))
 		row.call("V-Sync", vs)
+		var fs := CheckButton.new()
+		fs.button_pressed = bool(Sfx.gfx.fullscreen)
+		fs.toggled.connect(func(on): Sfx.set_gfx("fullscreen", on))
+		row.call("Fullscreen (F11)", fs)
+	# field of view: wider shows more of the store, narrower feels closer
+	var fv := HSlider.new()
+	fv.min_value = 60
+	fv.max_value = 95
+	fv.step = 1
+	fv.value = float(Sfx.gfx.fov)
+	fv.custom_minimum_size.x = 200
+	var fvl := _lbl("%d°" % int(fv.value))
+	fvl.custom_minimum_size.x = 60
+	fv.value_changed.connect(func(val):
+		fvl.text = "%d°" % int(val)
+		Sfx.gfx.fov = val
+		if main.player:
+			main.player.cam.fov = val)
+	fv.drag_ended.connect(func(_c): Sfx.set_gfx("fov", fv.value))
+	var fl := _lbl("Field of view")
+	fl.custom_minimum_size.x = 170
+	v.add_child(_hbox([fl, fv, fvl]))
 	v.add_child(_lbl("FPS: %d" % Engine.get_frames_per_second(), 14, Color(0.7, 0.8, 0.9)))
 	v.add_child(_btn("Back", func():
 		close_panel()
@@ -1108,6 +1197,15 @@ func _tab_bills(tab: Control) -> void:
 		if b.paid:
 			paid += 1
 	tab.add_child(_lbl("\nBills paid so far: %d" % paid, 15, Color(0.7, 0.7, 0.7)))
+	# emergency loan, so being broke and locked out is never a dead end
+	tab.add_child(_lbl("\nEmergency loan", 18, Color(0.6, 0.9, 1)))
+	if Game.loan > 0.0:
+		tab.add_child(_hbox([_fixed(_lbl("You owe the bank %s. 20%% of each day's takings goes to it." % Mk.money(Game.loan), 16), 760),
+			_btn("Pay off", func(): Game.repay_loan(), not Game.can_afford(Game.loan))]))
+	else:
+		tab.add_child(_hbox([_fixed(_lbl("Short of money? Borrow %s now and repay %s from your takings each night." % [
+			Mk.money(Game.loan_amount()), Mk.money(Game.loan_amount() * 1.15)], 16, Color(0.8, 0.8, 0.8)), 760),
+			_btn("Borrow", func(): Game.take_loan())]))
 
 # ================================================================= FinFeed & achievements
 ## Five little stars, drawn so no special font glyphs are needed.
@@ -1808,7 +1906,9 @@ func open_report() -> void:
 	s += "  Upgrades & other:          [color=#f97]%s[/color]\n" % Mk.money(t.other_spent)
 	s += "  Staff wages:               [color=#f97]%s[/color]\n" % Mk.money(fin.wages)
 	s += "  Bills paid today:          [color=#f97]%s[/color]\n" % Mk.money(t.bills_paid)
-	var net: float = t.revenue - t.stock_spent - t.other_spent - fin.wages - t.bills_paid
+	if fin.get("loan", 0.0) > 0.0:
+		s += "  Loan repayment:            [color=#f97]%s[/color]  (%s left)\n" % [Mk.money(fin.loan), Mk.money(Game.loan)]
+	var net: float = t.revenue - t.stock_spent - t.other_spent - fin.wages - t.bills_paid - float(fin.get("loan", 0.0))
 	s += "  [b]Net today: %s[/b]\n\n" % ("[color=#7f7]" + Mk.money(net) + "[/color]" if net >= 0 else "[color=#f66]" + Mk.money(net) + "[/color]")
 	s += "[b][color=#7fd8ff]Utilities used today[/color][/b] (billed every %d days)\n" % Game.BILL_PERIOD
 	s += "  Electricity %s   Water %s   Rent %s\n" % [Mk.money(fin.electric), Mk.money(fin.water), Mk.money(fin.rent)]

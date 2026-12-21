@@ -46,6 +46,7 @@ var running := false          # true while a game is loaded and the world exists
 var power_out := false
 var water_off := false
 var locked_out := false
+var loan := 0.0               # owed to the bank (emergency loan), repaid a bit each night
 var stats := {}               # lifetime counters for achievements
 var achievements := {}        # id -> day unlocked
 var followers := 0            # FinFeed followers
@@ -312,6 +313,7 @@ func new_game() -> void:
 	power_out = false
 	water_off = false
 	locked_out = false
+	loan = 0.0
 	fixtures = []
 	boxes = [
 		{"type": "product", "id": "plant_java_fern", "count": 6, "pos": [3.0, 0.3, -8.5]},
@@ -533,6 +535,7 @@ func place_order(items: Array, fee := 0.0) -> bool:
 		order.arrive_day = day + 1
 		order.arrive_min = START_MIN + 10
 	pending_orders.append(order)
+	track("orders")
 	emit_signal("notify", "Order placed ($%.2f). Truck arriving around %s." % [cost, fmt_time(order.arrive_min)],
 		Color(0.6, 0.85, 1))
 	return true
@@ -625,8 +628,49 @@ func end_day_finances() -> Dictionary:
 				bills.append(b)
 				res.new_bills.append(b)
 				accrued[k] = 0.0
+	# emergency loan: the bank takes 20% of today's takings (at least $20) until it's repaid
+	res["loan"] = 0.0
+	if loan > 0.0:
+		var pay := minf(loan, maxf(20.0, today.revenue * 0.2))
+		pay = minf(pay, maxf(money, 0.0))
+		if pay > 0.0:
+			loan = snappedf(loan - pay, 0.01)
+			money -= pay
+			res.loan = pay
+			if loan <= 0.0:
+				loan = 0.0
+				emit_signal("notify", "Emergency loan fully repaid!", Color(0.6, 1, 0.6))
 	emit_signal("money_changed", money)
 	return res
+
+# ------------------------------------------------------------------ emergency loan
+## How much the bank will lend: more once the store has grown.
+func loan_amount() -> float:
+	return 400.0 + 300.0 * expansion
+
+## One loan at a time. You get loan_amount() now and owe 15% more, repaid from nightly takings.
+func take_loan() -> bool:
+	if loan > 0.0:
+		return false
+	var amt := loan_amount()
+	money += amt
+	loan = snappedf(amt * 1.15, 0.01)
+	emit_signal("notify", "The bank lent you %s. You'll repay %s from your takings each night." % [Mk.money(amt), Mk.money(loan)],
+		Color(0.6, 0.9, 1))
+	emit_signal("money_changed", money)
+	emit_signal("state_changed")
+	return true
+
+## Pay off the rest of the loan early.
+func repay_loan() -> bool:
+	if loan <= 0.0 or money < loan:
+		return false
+	money -= loan
+	emit_signal("notify", "Paid off the loan: %s" % Mk.money(loan), Color(0.6, 1, 0.6))
+	loan = 0.0
+	emit_signal("money_changed", money)
+	emit_signal("state_changed")
+	return true
 
 func start_next_day() -> void:
 	day += 1
@@ -659,7 +703,7 @@ func start_next_day() -> void:
 	if water_off:
 		emit_signal("notify", "WATER SHUT OFF! Pay the water bill to do water changes.", Color(1, 0.3, 0.3))
 	if locked_out:
-		emit_signal("notify", "LOCKED OUT! Rent is very late. Pay it at the computer to reopen.", Color(1, 0.3, 0.3))
+		emit_signal("notify", "LOCKED OUT! Rent is very late. Pay it at the computer to reopen (short of money? Borrow in the Bills app).", Color(1, 0.3, 0.3))
 	reset_today()
 	_phone_new_day()
 	emit_signal("new_day", day)
@@ -725,10 +769,12 @@ func save_game(world_boxes: Array) -> void:
 		"xp": xp, "expansion": expansion, "upgrades": upgrades, "licenses": licenses, "prices": prices,
 		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "employees": employees, "bills": bills,
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
-		"power_out": power_out, "water_off": water_off, "locked_out": locked_out,
+		"power_out": power_out, "water_off": water_off, "locked_out": locked_out, "loan": loan,
 		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts,
 		"decor": decor, "decor_owned": decor_owned,
 		"messages": messages, "weather": weather, "forecast": forecast, "deal": deal,
+		# where in the day you were (an autosave can happen mid-day)
+		"minutes": minutes, "today": today,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -793,6 +839,7 @@ func load_game() -> bool:
 	power_out = bool(d.get("power_out", false))
 	water_off = bool(d.get("water_off", false))
 	locked_out = bool(d.get("locked_out", false))
+	loan = float(d.get("loan", 0.0))
 	stats = d.get("stats", {})
 	achievements = d.get("achievements", {})
 	followers = int(d.get("followers", 12))
@@ -812,10 +859,16 @@ func load_game() -> bool:
 	deal = d.get("deal", {})
 	if deal.has("day"):
 		deal.day = int(deal.day)
-	minutes = float(START_MIN)
+	# back to the time of the save (the sign starts closed: flip it to reopen)
+	minutes = clampf(float(d.get("minutes", START_MIN)), float(START_MIN), float(LATE_MIN - 1))
 	store_open = false
 	closing = false
 	reset_today()
+	var td = d.get("today", {})
+	if td is Dictionary:
+		for k in td:
+			if today.has(k):
+				today[k] = td[k]
 	running = true
 	emit_signal("money_changed", money)
 	emit_signal("state_changed")
