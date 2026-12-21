@@ -1196,6 +1196,7 @@ func _tab_bills(tab: Control) -> void:
 	for b in Game.bills:
 		if b.paid:
 			paid += 1
+	paid = maxi(paid, int(Game.stats.get("bills_paid", 0)))
 	tab.add_child(_lbl("\nBills paid so far: %d" % paid, 15, Color(0.7, 0.7, 0.7)))
 	# emergency loan, so being broke and locked out is never a dead end
 	tab.add_child(_lbl("\nEmergency loan", 18, Color(0.6, 0.9, 1)))

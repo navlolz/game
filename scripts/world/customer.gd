@@ -124,7 +124,7 @@ func _at_item() -> void:
 		else:
 			var n2: int = tank.take_fish(current.id, current.qty)
 			if n2 > 0:
-				cart.append({"kind": "fish", "id": current.id, "qty": n2, "price": price})
+				cart.append({"kind": "fish", "id": current.id, "qty": n2, "price": price, "tank": tank})
 				refresh_hands()
 				say("Ooh, %s!" % Data.item_name(current.id), 2.0, Color(0.7, 1, 0.8))
 			else:
@@ -328,11 +328,21 @@ func _process(delta: float) -> void:
 				queue_free()
 
 func _abandon() -> void:
-	main.register.leave(self)
 	_complain("I've waited forever! I'm leaving.", "Long checkout lines", 3.0)
+	give_up()
+
+## Puts everything back and walks out (no complaint): used for stragglers at closing time.
+func give_up() -> void:
+	main.register.leave(self)
 	for c in cart:
 		if c.kind == "product":
 			Game.backstock[c.id] = Game.backstock.get(c.id, 0) + c.qty
+		elif c.kind == "fish":
+			# the bagged fish go back into the tank they came from
+			var tk = c.get("tank")
+			if tk != null and is_instance_valid(tk):
+				for k in range(int(c.qty)):
+					tk.return_fish(c.id)
 	cart.clear()
 	refresh_hands()
 	_leave()

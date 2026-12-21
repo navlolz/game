@@ -1140,7 +1140,10 @@ func _check_deliveries() -> void:
 			_send_truck(o)
 			return
 
+var truck_order := {}   # the order the truck on its way is carrying (saved with the game until it's unloaded)
+
 func _send_truck(order: Dictionary) -> void:
+	truck_order = order
 	truck = Node3D.new()
 	truck.set_script(TruckScript)
 	add_child(truck)
@@ -1150,6 +1153,7 @@ func _send_truck(order: Dictionary) -> void:
 	Sfx.play_3d("horn", Vector3(4.5, 1.5, -13.0), -4.0)
 
 func _unload(order: Dictionary) -> void:
+	truck_order = {}
 	var i := 0
 	for it in order.items:
 		for k in range(int(it.count)):
@@ -1476,6 +1480,30 @@ func _spawn_customer() -> void:
 func customer_left(c) -> void:
 	customers.erase(c)
 
+## The clock stops while closing up, so a shopper who got stuck somewhere would keep the night report
+## from ever coming. After a while the stragglers give up (putting things back), and then simply go.
+var closing_t := 0.0
+func _closing_watchdog(delta: float) -> void:
+	if not Game.closing or report_shown:
+		closing_t = 0.0
+		return
+	closing_t += delta
+	var served = register.cust if register else null
+	if closing_t > 150.0 and closing_t - delta <= 150.0:
+		for c in customers.duplicate():
+			if is_instance_valid(c) and c != served and c.state != "leave":
+				c.say("Oh, you're closing - I'll come back tomorrow!", 3.0)
+				c.give_up()
+	if closing_t > 240.0:
+		for c in customers.duplicate():
+			if is_instance_valid(c):
+				if c.state != "leave":
+					c.give_up()
+				register.leave(c)
+				customers.erase(c)
+				c.queue_free()
+		customers = customers.filter(func(c): return is_instance_valid(c))
+
 func customer_rate() -> float:
 	var kinds := available_items().size()
 	var r := 2.0 + Game.reputation / 25.0 + 1.6 * Game.upgrade_level("advertising") + 1.2 * Game.expansion
@@ -1532,6 +1560,7 @@ func _process(delta: float) -> void:
 			if customers.size() < 5 + 3 * Game.expansion:
 				_spawn_customer()
 	# closing
+	_closing_watchdog(delta)
 	if Game.closing and customers.is_empty() and not report_shown:
 		report_shown = true
 		lights_on = false
@@ -1709,7 +1738,7 @@ func _autosave(delta: float) -> void:
 	if autosave_t > 0.0:
 		return
 	var busy: bool = (siphon_game != null and is_instance_valid(siphon_game)) or (feed_game != null and is_instance_valid(feed_game))
-	if customers.is_empty() and not report_shown and not hud.report_open and not busy:
+	if customers.is_empty() and not report_shown and not hud.report_open and not busy and not Game.closing:
 		save_now(true)
 		autosave_t = 180.0
 	else:
@@ -1728,6 +1757,12 @@ func save_now(quiet := false) -> void:
 		var d: Dictionary = player.held.to_save()
 		d.pos = [player.global_position.x, 0.5, player.global_position.z]
 		bs.append(d)
+	# a truck still on the road: its order is saved as pending, so a reload sends it again instead of losing it
+	var in_transit := not truck_order.is_empty() and not Game.pending_orders.has(truck_order)
+	if in_transit:
+		Game.pending_orders.insert(0, truck_order)
 	Game.save_game(bs)
+	if in_transit:
+		Game.pending_orders.erase(truck_order)
 	if not quiet:
 		Game.emit_signal("notify", "Game saved.", Color(0.7, 0.9, 1))

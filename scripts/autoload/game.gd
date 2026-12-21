@@ -682,6 +682,8 @@ func start_next_day() -> void:
 	power_out = false
 	water_off = false
 	locked_out = false
+	# old paid bills are dropped after three weeks so the list (and the save file) doesn't grow forever
+	bills = bills.filter(func(b): return not b.paid or day - int(b.issued) <= 21)
 	for b in bills:
 		if b.paid:
 			continue
@@ -722,6 +724,7 @@ func pay_bill(b: Dictionary) -> bool:
 	if not spend(b.amount, "bills_paid"):
 		return false
 	b.paid = true
+	track("bills_paid")
 	if not b.get("late", false):
 		track("bills_on_time")
 	# lift penalties immediately

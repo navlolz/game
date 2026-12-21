@@ -530,6 +530,15 @@ func add_fish(sp: String) -> bool:
 	return true
 
 ## Removes up to n healthy fish of a species (customer purchase). Returns how many were taken.
+## A fish a customer put back (they gave up waiting in line): straight back in, no checks or messages.
+func return_fish(sp: String) -> void:
+	var f := Game.new_fish(sp)
+	f.hunger = 30.0
+	td.fish.append(f)
+	_spawn_fish(f)
+	fish_nodes[-1].position = Vector3(randf_range(-0.05, 0.05), water_h - 0.03, D * 0.3)
+	refresh_visuals()
+
 func take_fish(sp: String, n: int) -> int:
 	var taken := 0
 	for i in range(td.fish.size() - 1, -1, -1):
