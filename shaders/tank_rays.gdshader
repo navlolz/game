@@ -14,6 +14,9 @@ uniform float strength = 1.0;                  // fades out with distance; 0 = o
 uniform float lamp = 1.0;                      // tank light: 0 off .. 1 on
 uniform vec3 lamp_color = vec3(1.0);
 uniform vec3 gravel = vec3(0.6, 0.5, 0.4);
+uniform float grain = 0.008;                     // stone size, as on the real floor
+uniform float sandy = 0.0;
+uniform float mixed = 0.5;
 uniform vec3 back = vec3(0.02, 0.045, 0.075);
 uniform vec3 water_col = vec3(0.1, 0.25, 0.32);
 uniform float murk = 0.0;
@@ -80,6 +83,30 @@ float hit_capsule(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float r) {
 }
 
 float n3(vec3 p) { return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+
+// the same stones as the real floor: domed cells in mixed tones, dark in the gaps
+vec3 stones(vec2 uv) {
+	if (sandy > 0.5) {
+		return gravel * vec3(1.03, 0.97, 0.87) * (0.8 + 0.26 * n3(vec3(uv / 0.0021, 1.0)));
+	}
+	vec2 p = uv / grain;
+	vec2 ip = floor(p);
+	float f1 = 8.0;
+	vec2 cell = ip;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 c = ip + vec2(float(x), float(y));
+			vec2 o = 0.1 + 0.8 * vec2(n3(vec3(c, 3.0)), n3(vec3(c, 7.0)));
+			float d = length(c + o - p);
+			if (d < f1) { f1 = d; cell = c; }
+		}
+	}
+	float r = n3(vec3(cell, 11.0));
+	float r2 = n3(vec3(cell, 19.0));
+	vec3 col = gravel * (1.0 - mixed * 0.45 + mixed * 0.75 * r);
+	col *= mix(vec3(1.0), r2 > 0.6 ? vec3(1.12, 0.96, 0.84) : (r2 < 0.2 ? vec3(0.88, 0.95, 1.08) : vec3(1.0)), mixed);
+	return col * mix(1.1, 0.35, smoothstep(0.2, 0.75, f1));
+}
 
 // what a ray meets on its way through the water
 vec3 trace(vec3 ro, vec3 rd) {
@@ -168,7 +195,7 @@ vec3 trace(vec3 ro, vec3 rd) {
 		if (col.r >= 0.0) { return mix(fog, col * lamp_color, keep); }
 		vec3 hit = ro + rd * best;
 		if (best == far.y && rd.y < 0.0) {                   // gravel
-			vec3 g = gravel * (1.25 + 0.7 * n3(vec3(hit.xz * 130.0, 1.0)));
+			vec3 g = stones(hit.xz) * 1.15;
 			g *= light * 0.8 + 0.55 * lamp * caustics(hit.xz * 9.0, TIME * 0.9) * (1.0 - murk);
 			return mix(fog, g * lamp_color, keep);
 		}

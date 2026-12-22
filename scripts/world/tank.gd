@@ -2165,6 +2165,9 @@ func _update_mirrors(everything: bool) -> void:
 	for pair in [["lamp_color", lc], ["gravel", gc], ["back", bc], ["water_col", wc]]:
 		_mirror_mat.set_shader_parameter(pair[0], Vector3(pair[1].srgb_to_linear().r, pair[1].srgb_to_linear().g, pair[1].srgb_to_linear().b))
 	_mirror_mat.set_shader_parameter("murk", murk)
+	for k in ["grain", "sandy", "mixed"]:
+		if _sub_mat:
+			_mirror_mat.set_shader_parameter(k, _sub_mat.get_shader_parameter(k))
 
 const DECOR_TONES := {"skull": Color(0.72, 0.66, 0.52), "driftwood": Color(0.3, 0.19, 0.11)}
 

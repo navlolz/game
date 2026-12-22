@@ -72,7 +72,7 @@ external art assets.
   filter gets sucked in. Overfed fish cram their mouths full and spit out chewed flakes.
 - **Bills:** electricity, water and rent build up daily and are billed every 3 days. Late bills get fees; very
   late ones cut the power (filters/lights off), shut off the water, or lock you out.
-  Running costs grow with the store: rent is $54, $204, $432 and $780 a day with 0-3 expansions (Normal), wages rise
+  Running costs grow with the store: rent is $45, $170, $360 and $650 a day with 0-3 expansions (Normal), wages rise
   40% and electricity 25% per expansion.
 - **Difficulty:** pick Relaxed, Normal or Hard at New Game. It sets your starting cash ($400 / $300 / $220), how big
   the bills and wages are, how fast suppliers raise their prices as your store levels up (not at all / 3% / 5% per
