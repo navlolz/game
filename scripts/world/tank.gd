@@ -1274,6 +1274,114 @@ func feeding_time(on: bool) -> void:
 			elif f.state == "beg":
 				f._pick_action()
 
+## Fish take turns at the surface: a few places round the food, everyone else waits below.
+var _front := [null, null, null, null, null]
+
+func feed_middle(size: float) -> Vector3:
+	var mx := maxf(W * 0.5 - 0.02 - size, 0.0)
+	var mz := maxf(D * 0.5 - 0.02 - size, 0.0)
+	return Vector3(clampf(feed_spot.x, -mx, mx), feed_spot.y, clampf(feed_spot.z, -mz, mz))
+
+func front_width() -> float:
+	var w := 0.0
+	for f in _front:
+		if f != null and is_instance_valid(f):
+			w = maxf(w, f._bw)
+	return w
+
+## Which place it has (0-4), or -1 while there's no room.
+func front_place(fish) -> int:
+	var used := 0.0
+	var free := []
+	var mine := -1
+	for i in range(_front.size()):
+		var f = _front[i]
+		if f == null or not is_instance_valid(f) or f.state != "beg" or f.data.dead:
+			_front[i] = null
+			free.append(i)
+		else:
+			used += f.L
+			if f == fish:
+				mine = i
+	if mine >= 0:
+		return mine
+	if free.is_empty() or fish.beg_rest > 0.0 or (used > 0.0 and used + fish.L > 0.42):
+		return -1
+	var best: int = free[0]
+	var best_d := INF
+	for i in free:                                       # the place nearest to it
+		var a: float = i * TAU / 5.0 + 0.6
+		var d: float = (feed_spot + Vector3(cos(a), 0, sin(a)) * fish.L).distance_squared_to(fish.position)
+		if d < best_d:
+			best_d = d
+			best = i
+	_front[best] = fish
+	fish.beg_turn = randf_range(1.6, 3.2)
+	return best
+
+func leave_front(fish) -> void:
+	for i in range(_front.size()):
+		if is_instance_valid(_front[i]) and _front[i] == fish:
+			_front[i] = null
+
+## Nobody swims through anybody else. Every fish is a rounded body as long, wide and tall as it really is; when
+## two touch they shoulder each other aside, the smaller one giving way more.
+const NO_SPACE := ["hiding", "go_hide", "leave_hide", "go_door", "bury", "graze", "dead"]
+
+func body_overlap(a, b) -> Vector3:      # which way and how far a has to move to be clear of b
+	var off: Vector3 = a.position - b.position
+	var ga: float = a.grow_scale
+	var gb: float = b.grow_scale
+	var reach: float = (a.L * ga + b.L * gb) * 0.5
+	if off.length_squared() > reach * reach * 1.7:
+		return Vector3.ZERO
+	var r: float = (a._bw * ga + b._bw * gb) * 0.5
+	var k: float = r / maxf((a._bh * ga + b._bh * gb) * 0.5, 0.0001)      # squash upright so a tall thin fish is round
+	var sq := Vector3(1, k, 1)
+	var da: Vector3 = -a.transform.basis.z.normalized() * maxf(a.L * ga * 0.46 - a._bw * ga * 0.5, 0.001) * sq
+	var db: Vector3 = -b.transform.basis.z.normalized() * maxf(b.L * gb * 0.46 - b._bw * gb * 0.5, 0.001) * sq
+	off *= sq
+	# closest points of the two centre lines
+	var aa := da.length_squared()
+	var bb := db.length_squared()
+	var ab := da.dot(db)
+	var ao := da.dot(off)
+	var bo := db.dot(off)
+	var den := aa * bb - ab * ab
+	var s := clampf((ab * bo - bb * ao) / den, -1.0, 1.0) if den > 1e-12 else 0.0
+	var u := clampf((ab * s + bo) / bb, -1.0, 1.0)
+	s = clampf((ab * u - ao) / aa, -1.0, 1.0)
+	var gap: Vector3 = off + da * s - db * u
+	var d := gap.length()
+	if d >= r:
+		return Vector3.ZERO
+	var way := gap / d if d > 0.0005 else Vector3(-da.z, 0, da.x).normalized()
+	way.y *= 0.5 * k                      # sideways rather than up and down
+	if way.length_squared() < 0.0001:
+		way = Vector3(-da.z, 0, da.x)
+	return way.normalized() * (r - d)
+
+func _spread_fish(delta: float) -> void:
+	var live := []
+	for f in fish_nodes:
+		if is_instance_valid(f) and not f.data.dead and not f.state in NO_SPACE and f._bw > 0.0:
+			live.append(f)
+	var pace := minf(1.0, delta * 9.0)
+	for i in range(live.size()):
+		var a = live[i]
+		for j in range(i + 1, live.size()):
+			var b = live[j]
+			var push := body_overlap(a, b)
+			if push == Vector3.ZERO:
+				continue
+			if a.crawler or b.crawler:
+				push.y = 0.0
+			var ma: float = pow(a.L * a.grow_scale, 1.5)
+			var mb: float = pow(b.L * b.grow_scale, 1.5)
+			push = (push * pace).limit_length(0.25 * delta)
+			a.position += push * (mb / (ma + mb))
+			b.position -= push * (ma / (ma + mb))
+
 var debris: TankDebris          # crumbs, droppings and floating gunk
 var _intakes := []              # where the filter pulls things in (water_root space)
 
@@ -2174,6 +2282,8 @@ const DECOR_TONES := {"skull": Color(0.72, 0.66, 0.52), "driftwood": Color(0.3, 
 func _process(delta: float) -> void:
 	_sim_temp(delta)
 	_update_fish_step(delta)
+	if cam_d < 6.0 and fish_nodes.size() > 1:
+		_spread_fish(delta)
 	if _mirror_k > 0.0:
 		_update_mirrors(false)
 	_vis_timer -= delta

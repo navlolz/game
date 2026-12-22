@@ -14,6 +14,29 @@ func snap(n: String) -> void:
 	get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join(n + ".png"))
 	print("saved ", n)
 	RenderingServer.render_loop_enabled = false
+var pairs := 0
+var deep := 0
+var turns := {}
+## Lets game time pass, noting how often two bodies are well inside each other and who gets a go at the surface.
+func wait(t, secs: float) -> int:
+	var peak := 0
+	var left := secs
+	while left > 0.0:
+		await get_tree().process_frame
+		left -= get_process_delta_time()
+		peak = maxi(peak, up_there(t))
+		var l: Array = t.fish_nodes
+		for i in range(l.size()):
+			if l[i].state == "beg" and absf(l[i]._mouth().y - t.water_h) < 0.01:
+				turns[l[i]] = true
+			for j in range(i + 1, l.size()):
+				if l[i].state in t.NO_SPACE or l[j].state in t.NO_SPACE:
+					continue
+				pairs += 1
+				var by: float = t.body_overlap(l[i], l[j]).length()
+				if by > (l[i]._bw + l[j]._bw) * 0.5 * 0.35:
+					deep += 1
+	return peak
 func up_there(t) -> int:
 	var n := 0
 	for f in t.fish_nodes:
@@ -49,30 +72,35 @@ func _ready() -> void:
 		cam.look_at(t.water_root.to_global(Vector3(0, t.water_h * 0.82, 0)))
 		cam.make_current()
 	fg.target = Vector3(0.1, t.water_h, 0.05)
-	var peak := 0
-	for k in range(420):
-		await get_tree().process_frame
-		peak = maxi(peak, up_there(t))
-	ok(peak >= 5, "only %d fish came up to gulp" % peak)
+	var peak: int = await wait(t, 7.0)
+	ok(peak >= 3, "only %d fish came up to gulp" % peak)
 	if pics:
 		await snap("beg_1")
 	fg.target = Vector3(-0.15, t.water_h, 0.0)
-	for k in range(300):
-		await get_tree().process_frame
+	await wait(t, 9.0)
+	print("deep overlaps %.2f%%, %d fish got a turn" % [100.0 * deep / maxi(1, pairs), turns.size()])
+	ok(deep < pairs * 0.01, "fish swim inside each other: %.2f%% of pairs" % [100.0 * deep / maxi(1, pairs)])
+	ok(turns.size() >= 6, "only %d fish got a turn at the surface" % turns.size())
+	pairs = 0
+	deep = 0
 	var mx := 0.0
 	var n := 0
 	for f in t.fish_nodes:
 		if f.state == "beg":
 			mx += f.position.x
 			n += 1
-	ok(n > 0 and mx / maxi(n, 1) < 0.02, "they didn't follow the tub (%.2f, %d)" % [mx / maxi(n, 1), n])
+	ok(n > 0 and mx / maxi(n, 1) < 0.05, "they didn't follow the tub (%.2f, %d)" % [mx / maxi(n, 1), n])
 	fg._sprinkle(16)
 	var dropped: int = 16
 	var ate_far := 0
 	var chewed := {}
 	var high := -1.0
-	for k in range(1300):
-		await get_tree().process_frame
+	var gone := 0.0
+	var k := -1
+	while gone < 22.0:
+		await wait(t, 0.001)
+		gone += get_process_delta_time()
+		k += 1
 		for f in t.fish_nodes:
 			if f.state == "chew":
 				chewed[f] = true
@@ -86,6 +114,8 @@ func _ready() -> void:
 	print("tallest fin above the water: %.3f" % high)
 	ok(high < 0.03, "a fin stands %.3f out of the water" % high)
 	ok(ate_far < 30, "%d frames of sucking food in from far away" % ate_far)
+	print("while eating: deep overlaps %.2f%%" % (100.0 * deep / maxi(1, pairs)))
+	ok(deep < pairs * 0.015, "fish eat inside each other")
 	var left := 0
 	for b in t.food_bits:
 		if is_instance_valid(b):
@@ -94,8 +124,7 @@ func _ready() -> void:
 	ok(left < dropped * 0.5, "%d of %d flakes left" % [left, dropped])
 	for f in t.fish_nodes:
 		f.data.hunger = 0.0
-	for k in range(300):
-		await get_tree().process_frame
+	await wait(t, 5.0)
 	ok(up_there(t) == 0, "full fish still begging")
 	for f in t.fish_nodes:
 		f.data.hunger = 60.0

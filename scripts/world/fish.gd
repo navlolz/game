@@ -1648,8 +1648,8 @@ func _reach_for_food(delta: float) -> bool:
 			if not _swallow():
 				state = "chew"
 				sift_t = 0.0
-				timer = randf_range(0.35, 0.7)
-				target = tank.clamp_point(position - Vector3(0, L * 0.2, 0) + ahead * L * 0.2, L)
+				timer = randf_range(0.5, 1.0)       # backs down out of the way while it chews: somebody else's turn
+				target = tank.clamp_point(position - Vector3(0, L * 0.6, 0) - ahead * L * 0.5, L)
 			return false
 	if timer <= 0.0:
 		_pick_action()
@@ -1797,45 +1797,60 @@ func _beg() -> bool:
 	state = "beg"
 	beg_low = sp.zone == "bottom" and (sp.shape != "cory" or randf() < 0.75)
 	beg_a = randf() * TAU
-	beg_r = randf_range(0.2, 1.0)
-	timer = randf_range(1.4, 3.6)
+	timer = randf_range(3.0, 6.0)
 	sift_t = 0.0
 	step_t = randf() * 0.4
 	return true
 
 var beg_low := false
 var beg_a := 0.0
-var beg_r := 0.5
+var beg_turn := 0.0      # how much longer it keeps its place at the surface
+var beg_rest := 0.0      # just had a go: lets the others in first
 
 func _do_beg(delta: float, spd: float) -> Array:
 	sift_t += delta
 	step_t -= delta
-	if not tank.feeding or timer <= 0.0:
+	beg_rest -= delta
+	if not tank.feeding or timer <= 0.0 or float(data.hunger) < 4.0:
 		_pick_action()                 # looks for food first, else shoves in somewhere else
 		return [spd, false]
 	var keen := clampf(float(data.hunger) / 60.0, 0.45, 1.0)
-	var room: float = 0.03 + L * 0.35 + 0.012 * tank.fish_nodes.size()
-	var spot: Vector3 = tank.feed_spot + Vector3(cos(beg_a), 0, sin(beg_a) * 0.6) * room * beg_r
+	var c: Vector3 = tank.feed_middle(L)
 	if beg_low or not has_mouth():
+		var room: float = 0.05 + L * 0.8
 		var y: float = tank.floor_y() + L * 0.3 if beg_low else tank.water_h - L * 0.35
 		beg_a += delta * (2.6 if beg_low else 1.1) * keen
-		target = tank.clamp_point(Vector3(spot.x + cos(beg_a) * room * 0.8, y, spot.z + sin(beg_a) * room * 0.5), L * 0.6)
+		target = tank.clamp_point(Vector3(c.x + cos(beg_a) * room, y, c.z + sin(beg_a) * room * 0.6), L * 0.6)
 		return [spd * (1.5 + keen), false]
-	var m := _mouth()
-	var side := Vector2(spot.x - m.x, spot.z - m.z)
-	var short: float = tank.water_h + L * 0.006 + 0.002 * sin(t * 9.0 + phase) - m.y
-	if side.length() > L * 0.8 + 0.03 or short > L * 0.6 + 0.02:
+	var place: int = tank.front_place(self)
+	if place < 0:
+		# no room up there: circle just below and outside the others, watching for a gap
 		sift_t = 0.0
-		target = tank.clamp_point(Vector3(spot.x, tank.water_h - L * 0.4, spot.z), L * 0.6)
+		var order: int = tank.fish_nodes.find(self)
+		var a := order * 2.4 + t * 0.45 * keen
+		var r: float = 0.07 + L * 1.1 + 0.02 * (order % 3)
+		target = tank.clamp_point(Vector3(c.x + cos(a) * r * 1.3, tank.water_h - 0.05 - L * 0.7 - 0.035 * (order % 4), c.z + sin(a) * r * 0.8), L * 0.6)
+		return [spd * (1.0 + 0.5 * keen), false]
+	# its turn: a spot of its own on the ring, nose in towards the food
+	var out := Vector3(cos(place * TAU / 5.0 + 0.6), 0, sin(place * TAU / 5.0 + 0.6))
+	var spot: Vector3 = c + out * maxf(0.016, tank.front_width() * 0.9)
+	var m := _mouth()
+	var to := Vector3(spot.x - m.x, 0, spot.z - m.z)
+	var short: float = tank.water_h + L * 0.006 + 0.002 * sin(t * 9.0 + phase) - m.y
+	if to.length() > L * 0.8 + 0.03 or short > L * 0.6 + 0.02:
+		sift_t = 0.0
+		target = tank.clamp_point(Vector3(spot.x, tank.water_h - L * 0.4, spot.z) + out * L * 0.5, L * 0.6)
 		return [spd * (1.9 + 0.9 * keen), false]              # the rush to the top
-	# in the crowd: nose up, tail beating, lips smacking at the waterline
-	var to := Vector3(side.x, 0, side.y)
-	var fwd := to.normalized() if side.length() > L * 0.25 else Vector3(-transform.basis.z.x, 0, -transform.basis.z.z).normalized()
-	look_dir = fwd.rotated(Vector3.UP, sin(t * 5.0 + phase * 3.0) * 0.35 * keen) * 0.72 + Vector3.UP * 0.7
-	vel = vel.lerp(to * 2.2, minf(1.0, delta * 4.0))
+	# nose up, tail beating, lips smacking at the waterline
+	look_dir = (-out).rotated(Vector3.UP, sin(t * 5.0 + phase * 3.0) * 0.18 * keen) * 0.72 + Vector3.UP * 0.7
+	vel = vel.lerp(to * 3.0, minf(1.0, delta * 5.0))
 	target = position + to
 	position.y += clampf(short, -0.2 * delta, 0.16 * delta)
 	if short < 0.008:
+		beg_turn -= delta
+		if beg_turn <= 0.0:
+			tank.leave_front(self)          # had its go: makes room for the next one
+			beg_rest = randf_range(1.0, 2.2)
 		if step_t <= 0.0:
 			step_t = randf_range(0.45, 0.9) / keen
 			_surface_ring()
@@ -1870,12 +1885,17 @@ func _go_for_food() -> bool:
 		var d: float = position.distance_to(b.position) + randf() * 0.05
 		if bottom != landed:
 			d += 0.25 if bottom else 0.12   # prefer their own layer, but anyone will take an easy bite
+		if b.has_meta("want"):              # somebody is already on its way to that one: better take another
+			var other = b.get_meta("want")
+			if is_instance_valid(other) and other != self and other.focus == b:
+				d += 0.3
 		if d < best_d:
 			best_d = d
 			best = b
 	if best == null:
 		return false
 	focus = best
+	best.set_meta("want", self)
 	state = "eat"
 	timer = 6.0
 	sift_step = 0
@@ -1993,7 +2013,7 @@ func _process(frame_delta: float) -> void:
 			spd = done[0]
 		"chew":
 			sift_t += delta
-			spd *= 0.35
+			spd *= 0.6
 			if timer <= 0.0:
 				_pick_action()               # usually straight on to the next bite while food lasts
 		"go_door":
