@@ -14,7 +14,7 @@ func _ready() -> void:
 		if b.is_visible_in_tree() and b.text.begins_with("New Game"):
 			b.pressed.emit()
 			break
-	await snap("menu_diff")
+	pass
 	main.hud._start(false)
 	while not main.world_ready:
 		await get_tree().process_frame
@@ -28,8 +28,15 @@ func _ready() -> void:
 	cam.make_current()
 	for k in range(150):
 		await get_tree().process_frame
-	await snap("rack_a")
-	cam.global_position = r.to_global(Vector3(0.4, 1.3, -1.7))
+	pass
+	cam.global_position = r.to_global(Vector3(1.5, 1.0, -0.6))
 	cam.look_at(r.to_global(Vector3(0, 0.8, 0)))
+	cam.look_at(r.to_global(Vector3(0.43, 0.55, -0.75)))
 	await snap("rack_b")
+	cam.global_position = r.to_global(Vector3(-1.0, 1.35, 1.25))
+	cam.look_at(r.to_global(Vector3(-0.2, 1.08, 0.2)))
+	await snap("term_a")
+	cam.global_position = r.to_global(Vector3(-0.1, 1.25, 1.45))
+	cam.look_at(r.to_global(Vector3(-0.22, 1.04, 0.55)))
+	await snap("term_b")
 	get_tree().quit()

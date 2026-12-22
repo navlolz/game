@@ -1,4 +1,5 @@
 extends Node
+## Counts frames: run with --fixed-fps 60.
 ## New Game asks how hard; the choice changes the numbers, survives saving, and old saves count as Normal.
 ## Also: a box held through a wall is let go on the player's side of it.
 var bad := 0

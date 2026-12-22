@@ -1,4 +1,5 @@
 extends Node3D
+## Counts frames: run with --fixed-fps 60.
 ## Feeding time: hungry fish crowd under the tub and gulp at the surface, follow it, eat with their mouths,
 ## and calm down when it's put away. Full fish and sick fish stay out of it. SHOTS_DIR: pictures too.
 var bad := 0

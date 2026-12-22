@@ -1666,8 +1666,12 @@ func _process(delta: float) -> void:
 		Game.advance(delta)
 	var hours := (Game.minutes - before) / 60.0
 	if hours > 0.0:
-		for t in tanks:
-			t.sim(hours)
+		# the aquariums take turns (each a few times a second): the result is the same, the work is spread out
+		_sim_turn += 1
+		for i in range(tanks.size()):
+			tanks[i].owed += hours
+			if (i + _sim_turn) % 12 == 0:
+				_catch_up(tanks[i])
 	# auto feeders
 	var mi := int(Game.minutes)
 	if Game.upgrade_level("auto_feeders") > 0 and mi != last_feed_check:
@@ -1705,6 +1709,13 @@ func _process(delta: float) -> void:
 		add_child(weather_fx)
 	weather_fx.update(delta)
 	_tank_alerts()
+
+var _sim_turn := 0
+
+func _catch_up(t) -> void:
+	var hours: float = t.owed
+	t.owed = 0.0
+	t.sim(hours)
 
 var _daylight_t := 0.0
 var _door_open := false
@@ -1855,6 +1866,7 @@ func _on_state_changed() -> void:
 ## Called when the player dismisses the night report.
 func sleep_and_start_next_day() -> void:
 	for t in tanks:
+		_catch_up(t)
 		t.sim(11.0, true)
 	Game.start_next_day()
 	report_shown = false

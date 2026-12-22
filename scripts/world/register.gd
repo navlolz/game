@@ -66,6 +66,10 @@ func setup(p_main) -> void:
 	Mk.box(self, Vector3(0.3, 0.14, 0.34), Color(0.2, 0.2, 0.22), Vector3(-0.2, 1.07, -0.82))
 	var mon := Mk.box(self, Vector3(0.04, 0.24, 0.36), Color(0.1, 0.1, 0.1), Vector3(-0.16, 1.32, -0.82))
 	mon.rotation.z = -0.25
+	# the screen stands on a neck on top of the till
+	Mk.box(self, Vector3(0.12, 0.012, 0.16), Color(0.13, 0.13, 0.14), Vector3(-0.17, 1.146, -0.82))
+	var neck := Mk.box(self, Vector3(0.022, 0.13, 0.05), Color(0.13, 0.13, 0.14), Vector3(-0.165, 1.205, -0.82))
+	neck.rotation.z = -0.12
 	pos_display = Mk.label(self, "", 18, Vector3(-0.19, 1.33, -0.82), Color(0.4, 1, 0.6))
 	pos_display.rotation = Vector3(0, -PI * 0.5, 0)
 	pos_display.rotate_object_local(Vector3.RIGHT, -0.25)
@@ -158,7 +162,10 @@ func _build_counter() -> void:
 	var rack := Node3D.new()
 	rack.position = Vector3(0.43, 0.3, -0.75)
 	add_child(rack)
-	Mk.box(rack, Vector3(0.12, 0.5, 0.45), Mk.mat(Color(0.12, 0.12, 0.13), 0.6), Vector3(0.06, 0.25, 0))
+	var rack_mat := Mk.mat(Color(0.12, 0.12, 0.13), 0.6)
+	Mk.box(rack, Vector3(0.016, 0.53, 0.45), rack_mat, Vector3(0.008, 0.265, 0))
+	for side in [-1.0, 1.0]:
+		Mk.box(rack, Vector3(0.115, 0.53, 0.012), rack_mat, Vector3(0.0735, 0.265, side * 0.231))
 	var treats := ["flakes", "snack_choco", "marine_food", "snack_peanut", "cichlid_pellets"]
 	treats = treats.filter(func(q): return Data.PRODUCTS.has(q))
 	var facing := Node3D.new()
@@ -169,8 +176,11 @@ func _build_counter() -> void:
 		for k in range(5):
 			var pid: String = treats[(row * 2 + k) % treats.size()]
 			var big: Vector3 = ItemArt.snack_size(pid) if pid.begins_with("snack") else Vector3(0.056, 0.082, 0.056)
-			big *= minf(1.0, minf(0.072 / big.x, 0.12 / big.y))
-			ItemArt.build(facing, pid, Data.PRODUCTS[pid], big, Vector3(0.17 - k * 0.085, 0.064 + row * 0.16, 0.085))
+			var spot := Node3D.new()
+			spot.position = Vector3(0.17 - k * 0.085, 0.064 + row * 0.16, 0.085)
+			spot.scale = Vector3.ONE * minf(1.0, minf(0.072 / big.x, 0.125 / big.y))
+			facing.add_child(spot)
+			ItemArt.build(spot, pid, Data.PRODUCTS[pid], big, Vector3.ZERO)
 	# a pendant light over the till
 	Mk.cyl(self, 0.004, 0.004, 0.9, Color(0.2, 0.2, 0.2), Vector3(-0.35, 2.95, -0.75), 4)
 	Mk.cyl(self, 0.03, 0.16, 0.14, Mk.mat(Color(0.12, 0.25, 0.35), 0.4, 0.3), Vector3(-0.35, 2.45, -0.75), 16)
@@ -222,6 +232,36 @@ func _build_terminal() -> void:
 	t.rotation.z = 0.45   # tilted toward the cashier
 	add_child(t)
 	term_node = t
+	# it sits on a wedge-shaped stand with a weighted foot, wired to the till
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var side := [Vector2(-0.07, 0.0), Vector2(0.078, 0.0), Vector2(0.078, 0.083), Vector2(-0.07, 0.0125)]
+	for z in [-0.07, 0.07]:
+		for tri in ([[0, 1, 2], [0, 2, 3]] if z > 0.0 else [[0, 2, 1], [0, 3, 2]]):
+			for q in [tri[0], tri[2], tri[1]]:
+				st.set_normal(Vector3(0, 0, signf(z)))
+				st.add_vertex(Vector3(side[q].x, side[q].y, z))
+	for e in [[1, 2, Vector3.RIGHT], [3, 0, Vector3.LEFT]]:
+		var a: Vector2 = side[e[0]]
+		var b: Vector2 = side[e[1]]
+		var z0: float = 0.07
+		for v in [Vector3(a.x, a.y, z0), Vector3(b.x, b.y, z0), Vector3(b.x, b.y, -z0), Vector3(a.x, a.y, z0), Vector3(b.x, b.y, -z0), Vector3(a.x, a.y, -z0)]:
+			st.set_normal(e[2])
+			st.add_vertex(v)
+	var stand := MeshInstance3D.new()
+	stand.mesh = st.commit()
+	var grey := Mk.mat(Color(0.17, 0.17, 0.185), 0.55)
+	grey.cull_mode = BaseMaterial3D.CULL_DISABLED
+	stand.material_override = grey
+	stand.position = TERM_POS
+	add_child(stand)
+	Mk.box(self, Vector3(0.18, 0.008, 0.18), Color(0.1, 0.1, 0.11), TERM_POS + Vector3(0.004, 0.004, 0))
+	var wire := [Vector3(0.078, 0.012, -0.03), Vector3(0.13, 0.004, -0.12), Vector3(0.16, 0.004, -0.42), Vector3(0.15, 0.004, -0.95), Vector3(0.1, 0.02, -1.27)]
+	for k in range(wire.size() - 1):
+		var from: Vector3 = TERM_POS + wire[k]
+		var to: Vector3 = TERM_POS + wire[k + 1]
+		var c := Mk.cyl(self, 0.0035, 0.0035, from.distance_to(to) + 0.004, Color(0.06, 0.06, 0.065), (from + to) * 0.5, 6)
+		c.basis = Basis(Quaternion(Vector3.UP, (to - from).normalized()))
 	# chip-card slot on the near end, facing the cashier
 	Mk.box(t, Vector3(0.012, 0.012, 0.075), Color(0.2, 0.2, 0.22), Vector3(-0.092, 0.016, 0))
 	Mk.box(t, Vector3(0.004, 0.0045, 0.062), Color(0.01, 0.01, 0.01), Vector3(-0.0985, 0.016, 0))

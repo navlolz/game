@@ -1,4 +1,5 @@
 extends Node
+## Counts frames: run with --fixed-fps 60.
 ## Droppings, chewed-up food and gunk: they appear, sink, and only what's close to the running filter is pulled in.
 var bad := 0
 func ok(c: bool, what: String) -> void:

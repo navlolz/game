@@ -1,4 +1,5 @@
 extends Node
+## Counts frames: run with --fixed-fps 60.
 ## The snack machine: takes only snacks, shelves refuse them, shoppers buy and pay, the stocker refills it,
 ## it packs up into boxes, and it survives saving and loading.
 var main

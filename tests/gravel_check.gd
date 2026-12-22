@@ -1,4 +1,5 @@
 extends Node
+## Counts frames: run with --fixed-fps 60.
 ## Loose stones: they get pushed, picked up, spat out, leave hollows, pile up, and always come to rest on the bed.
 var bad := 0
 func ok(c: bool, what: String) -> void:

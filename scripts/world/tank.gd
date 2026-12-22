@@ -1042,6 +1042,8 @@ func install(pid: String) -> String:
 
 # ------------------------------------------------------------------ simulation
 ## Advance the tank by `hours` of game time.
+var owed := 0.0       # hours that have passed since its water and fish were last worked out
+
 func sim(hours: float, night := false) -> void:
 	if hours <= 0.0:
 		return

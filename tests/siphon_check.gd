@@ -1,4 +1,5 @@
 extends Node
+## Counts frames: run with --fixed-fps 60.
 ## Gravel vacuum mini-game: sweeping the siphon over the gravel removes dirt, dirty water travels
 ## along the hose, the bucket fills, and finishing lowers the tank's dirt.
 var main

@@ -1,4 +1,5 @@
 extends Node
+## Counts frames: run with --fixed-fps 60.
 ## Every species runs every habit it has: nobody leaves the tank, gets stuck, loses stones or moves like a glitch.
 var bad := 0
 func ok(c: bool, what: String) -> void:

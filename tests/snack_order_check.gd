@@ -1,4 +1,5 @@
 extends Node
+## Counts frames: run with --fixed-fps 60.
 ## Snacks: every one is on the computer, can be ordered there, comes with the truck, and the hired stocker
 ## carries the boxes to the vending machine and fills it.
 var bad := 0

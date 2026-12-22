@@ -289,7 +289,7 @@ func _audit() -> void:
 			_problem("negative storage", k)
 		if not Data.PRODUCTS.has(k):
 			_problem("unknown thing in storage", k)
-	if main.shelves.size() + main.tanks.size() != Game.fixtures.size():
+	if main.shelves.size() + main.tanks.size() + main.vendors.size() != Game.fixtures.size():
 		_problem("furniture list out of step")
 	var slots := {}
 	for f in Game.fixtures:
