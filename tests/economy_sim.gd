@@ -93,6 +93,8 @@ func _process(d: float) -> void:
 		snack_cost = 0.0
 		invested = 0.0
 		bought = []
+		if endgame and Game.day % 5 == 0:
+			main.save_now()
 		if endgame and complete_on > 0 and Game.day >= complete_on + 3:
 			for t2 in main.tanks:
 				t2.process_mode = Node.PROCESS_MODE_INHERIT
