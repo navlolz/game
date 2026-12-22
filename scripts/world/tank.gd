@@ -33,6 +33,8 @@ var food_bits := []
 var wiggles := {}
 var body: StaticBody3D
 var egg_nodes := []
+var courtship := Courtship.new(self)      # leads the pairs that are courting, spawning or minding eggs
+var _eggs_seen := []
 
 func setup(p_main, p_fdata: Dictionary) -> void:
 	main = p_main
@@ -360,6 +362,8 @@ func rebuild_contents() -> void:
 	decor_nodes.clear()
 	food_bits.clear()
 	egg_nodes.clear()
+	_eggs_seen.clear()
+	courtship.dates.clear()
 	if not td.has("eggs"):
 		td.eggs = []
 	for d in td.decor:
@@ -1464,10 +1468,16 @@ func _spread_fish(delta: float) -> void:
 			var push := body_overlap(a, b)
 			if push == Vector3.ZERO:
 				continue
+			if a.state == "mate" and b.state == "mate":      # those two want to be this close
+				continue
 			if a.crawler or b.crawler:
 				push.y = 0.0
 			var ma: float = pow(a.L * a.grow_scale, 1.5)
 			var mb: float = pow(b.L * b.grow_scale, 1.5)
+			if a.state == "mate":                 # everyone else makes room
+				ma *= 60.0
+			elif b.state == "mate":
+				mb *= 60.0
 			push = (push * pace).limit_length(0.25 * delta)
 			a.position += push * (mb / (ma + mb))
 			b.position -= push * (ma / (ma + mb))
@@ -1929,11 +1939,18 @@ func _sim_breeding(hours: float, q: float, bio: float) -> void:
 					f.gest_total = float(b.gest)
 					Game.emit_signal("notify", "A %s is pregnant! Fry are on the way." % Data.FISH[sp].name,
 						Color(1, 0.85, 0.6))
+					if cam_d < 5.0 and Courtship.STYLE.has(sp):
+						courtship.start(sp, "lay")
 					break
 		else:
-			var pos := _egg_spot(String(b.get("spot", "floor")))
+			var place := egg_place(String(b.get("spot", "floor")))
+			var pos: Vector3 = place[0]
+			var face: Vector3 = place[1]
 			td.eggs.append({"sp": sp, "n": randi_range(int(b.brood[0]), int(b.brood[1])), "t": float(b.gest),
-				"x": pos.x, "y": pos.y, "z": pos.z})
+				"x": pos.x, "y": pos.y, "z": pos.z, "ox": face.x, "oy": face.y, "oz": face.z, "n0": 0})
+			td.eggs[-1].n0 = td.eggs[-1].n
+			if cam_d < 5.0 and not night_now():
+				courtship.start(sp, "lay", td.eggs[-1])
 			Game.emit_signal("notify", "%s laid eggs in a tank! Keep the water clean." % Data.FISH[sp].name,
 				Color(1, 0.85, 0.6))
 	# egg clutches: dirty water makes eggs go bad, otherwise they hatch
@@ -1980,39 +1997,162 @@ func _node_for(f: Dictionary):
 			return n
 	return null
 
-func _egg_spot(spot: String) -> Vector3:
+func night_now() -> bool:
+	return Game.minutes >= 19 * 60 and not lamp_on()
+
+## Where a species puts its eggs: [point, the way that surface faces].
+func egg_place(spot: String) -> Array:
 	match spot:
 		"glass_top":
-			return Vector3(randf_range(-W * 0.35, W * 0.35), water_h + 0.03, -D * 0.5 + 0.012)
+			return [Vector3(randf_range(-W * 0.35, W * 0.35), water_h + 0.03, -D * 0.5 + 0.012), Vector3.BACK]
 		"glass":
-			return Vector3(randf_range(-W * 0.4, W * 0.4), randf_range(0.1, water_h * 0.6), D * 0.5 - 0.012)
+			return [Vector3(randf_range(-W * 0.4, W * 0.4), randf_range(floor_y() + 0.05, water_h * 0.6), D * 0.5 - 0.012), Vector3.FORWARD]
 		"plant":
-			if not td.plants.is_empty():
-				var p: Dictionary = td.plants.pick_random()
-				return Vector3(p.x, floor_y() + 0.06, p.z)
+			var leaf := _leaf_spot()
+			if not leaf.is_empty():
+				return leaf
+		"nest":
+			for k in range(20):
+				var p := Vector3(randf_range(-W * 0.38, W * 0.38), water_h - 0.003, randf_range(-D * 0.2, D * 0.25))
+				if not inside_decor(p - Vector3(0, 0.07, 0), 0.05) and flow_at(p).length() < maxf(flow_power * 0.3, 0.004):
+					return [p, Vector3.DOWN]
+			return [Vector3(-W * 0.3, water_h - 0.003, 0), Vector3.DOWN]
 		"cave":
 			for d in td.decor:
 				if Data.DECOR[d.id].get("hide", false):
-					return Vector3(d.x, floor_y() + 0.015, d.z + Data.DECOR[d.id].size * 0.3)
-	return Vector3(randf_range(-W * 0.35, W * 0.35), floor_y() + 0.005, randf_range(-D * 0.3, D * 0.3))
+					return [clamp_point(Vector3(d.x, floor_y() + 0.004, d.z + Data.DECOR[d.id].size * 0.62), 0.0) * Vector3(1, 0, 1) + Vector3(0, floor_y() + 0.004, 0), Vector3.UP]
+	var best := Vector3(0, floor_y() + 0.004, D * 0.2)
+	for k in range(12):
+		var q := Vector3(randf_range(-W * 0.35, W * 0.35), floor_y() + 0.004, randf_range(-D * 0.1, D * 0.3))
+		if not inside_decor(q + Vector3(0, 0.02, 0), 0.05):
+			best = q
+			break
+	return [best, Vector3.UP]
 
-## Little clusters of eggs where each clutch was laid.
+## A leaf that stands up, halfway or higher on a plant, on the side you can see it from.
+func _leaf_spot() -> Array:
+	var best := []
+	var bs := -INF
+	for pl in plant_nodes:
+		if not is_instance_valid(pl) or not pl.has_meta("mat"):
+			continue
+		var h: float = pl.get_meta("h", 0.1)
+		for mi in pl.find_children("*", "MeshInstance3D", true, false):
+			if not mi.mesh is ArrayMesh or mi.mesh.get_surface_count() == 0:
+				continue
+			var to_water: Transform3D = pl.transform * (pl.global_transform.affine_inverse() * mi.global_transform)
+			var faces: PackedVector3Array = mi.mesh.get_faces()
+			for i in range(0, faces.size() - 2, 3):
+				var a := to_water * faces[i]
+				var b := to_water * faces[i + 1]
+				var c := to_water * faces[i + 2]
+				var mid := (a + b + c) / 3.0
+				var up := (mid.y - floor_y()) / h
+				if up < 0.4 or up > 0.85 or mid.y < floor_y() + 0.05 or mid.y > water_h - 0.06 or absf(mid.x) > W * 0.5 - 0.09 or absf(mid.z) > D * 0.5 - 0.03:
+					continue
+				var n := (b - a).cross(c - a)
+				var area := n.length()
+				if area < 1e-7:
+					continue
+				n /= area
+				if n.z < 0.0:
+					n = -n
+				if absf(n.y) > 0.6:
+					continue
+				var score := n.z + area * 3000.0 + mid.z * 2.0 + (mid.y - floor_y()) * 9.0 + randf() * 0.4      # high up on a broad leaf
+				if score > bs and not inside_decor(mid + n * 0.05, 0.03):
+					bs = score
+					best = [mid + n * 0.002, Vector3(n.x, 0, n.z).normalized()]
+	return best
+
+const EGG_LOOK := {"mystery_snail": Color(1.0, 0.72, 0.76), "clownfish": Color(1.0, 0.5, 0.15), "black_clown": Color(1.0, 0.5, 0.15),
+	"kribensis": Color(0.75, 0.45, 0.3), "angelfish": Color(0.98, 0.85, 0.55), "discus": Color(0.95, 0.72, 0.5), "cory": Color(0.95, 0.88, 0.72)}
+
+## The clutches: a neat patch of rows on a leaf or a stone, loose grains on the gravel, or eggs among the bubbles of a nest.
 func _refresh_eggs() -> void:
+	var sees := []
+	for e in td.get("eggs", []):
+		var k: float = courtship.fresh.shown if courtship.fresh.get("egg") == e else 1.0
+		sees.append([e.sp, int(e.n), snappedf(k, 0.05), e.x])
+	if sees == _eggs_seen:
+		return
+	_eggs_seen = sees
 	for n in egg_nodes:
 		if is_instance_valid(n):
 			n.queue_free()
 	egg_nodes.clear()
-	for e in td.get("eggs", []):
+	for i in range(sees.size()):
+		var e: Dictionary = td.eggs[i]
+		var out := Vector3(e.get("ox", 0.0), e.get("oy", 1.0), e.get("oz", 0.0)).normalized()
 		var root := Node3D.new()
 		root.position = Vector3(e.x, e.y, e.z)
+		var side := Vector3.RIGHT if absf(out.y) > 0.7 else out.cross(Vector3.UP).normalized()
+		root.basis = Basis(side, out, side.cross(out))        # y points away from the surface
 		water_root.add_child(root)
-		var pink: bool = e.sp == "mystery_snail"
-		var col := Color(1.0, 0.75, 0.8) if pink else Color(1.0, 0.95, 0.75, 0.9)
-		for k in range(mini(int(e.n), 14)):
-			var r := 0.0035 if not pink else 0.005
-			Mk.sphere(root, r, col, Vector3(randf_range(-0.015, 0.015), randf_range(-0.008, 0.008),
-				randf_range(-0.004, 0.004) if e.y > floor_y() + 0.02 else randf_range(-0.015, 0.015)), Vector3.ONE, 6)
 		egg_nodes.append(root)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(e.sp) + int(absf(float(e.x)) * 100000.0)
+		var spot: String = Data.BREED.get(e.sp, {}).get("spot", "floor")
+		var loose: bool = e.sp in ["zebra_danio", "cherry_barb"]
+		var r := 0.0021 if Data.FISH[e.sp].size >= 1.5 else 0.0014
+		if e.sp == "mystery_snail":
+			r = 0.003
+		var many := int(e.n) * (5 if not e.sp in ["cory", "zebra_danio", "cherry_barb"] else 2)
+		if spot == "nest":
+			_bubble_nest(root, rng)
+			r = 0.0012
+		var count := int(ceil(many * float(sees[i][2])))
+		if count <= 0:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var ball := SphereMesh.new()
+		ball.radius = r
+		ball.height = r * 2.0
+		ball.radial_segments = 8
+		ball.rings = 4
+		mm.mesh = ball
+		mm.instance_count = count
+		var cols := 5 if spot == "plant" else 8
+		for q in range(count):
+			var at := Vector3((q % cols - (cols - 1) * 0.5) * r * 2.3 + rng.randf_range(-0.4, 0.4) * r, r * 0.6, ((q / cols) - many / cols * 0.5) * r * 2.2 + rng.randf_range(-0.4, 0.4) * r)
+			if loose:
+				at = Vector3(rng.randf_range(-1, 1) * 0.035, r * 0.5, rng.randf_range(-1, 1) * 0.03)
+			elif spot == "nest":
+				at = Vector3(rng.randf_range(-1, 1) * 0.02, rng.randf_range(0.0, 0.003), rng.randf_range(-1, 1) * 0.014)
+			mm.set_instance_transform(q, Transform3D(Basis.IDENTITY, at))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = EGG_LOOK.get(e.sp, Color(0.97, 0.92, 0.76))
+		m.roughness = 0.12
+		m.rim_enabled = true
+		m.rim = 0.5
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+
+## A raft of foam at the surface (betta and gourami males build one).
+func _bubble_nest(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var ball := SphereMesh.new()
+	ball.radius = 0.0028
+	ball.height = 0.0056
+	ball.radial_segments = 8
+	ball.rings = 4
+	mm.mesh = ball
+	mm.instance_count = 110
+	for q in range(110):
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf())
+		mm.set_instance_transform(q, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.5, 1.2)),
+			Vector3(cos(a) * d * 0.036, -0.003 - (1.0 - d) * rng.randf() * 0.005, sin(a) * d * 0.026)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = Mk.clear_mat(Color(0.93, 0.98, 1.0, 0.55))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 
 ## Line for the tank panel: breeding status of one species.
 ## Game hours a ready pair courts before spawning (faster in excellent water).
@@ -2377,6 +2517,7 @@ const DECOR_TONES := {"skull": Color(0.72, 0.66, 0.52), "driftwood": Color(0.3, 
 func _process(delta: float) -> void:
 	_sim_temp(delta)
 	_update_fish_step(delta)
+	courtship.process(delta)
 	if cam_d < 6.0 and fish_nodes.size() > 1:
 		_spread_fish(delta)
 	if _mirror_k > 0.0:

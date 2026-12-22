@@ -355,6 +355,11 @@ var BREED := {
 	"ram": {"kind": "eggs", "gest": 12.0, "brood": [4, 8], "rate": 0.005, "grow": 72.0, "q": 80.0, "needs": "plants", "spot": "floor"},
 	"angelfish": {"kind": "eggs", "gest": 14.0, "brood": [5, 10], "rate": 0.005, "grow": 80.0, "q": 75.0, "needs": "plants", "spot": "plant"},
 	"yellow_lab": {"kind": "live", "gest": 30.0, "brood": [3, 6], "rate": 0.006, "grow": 72.0, "q": 65.0, "needs": "cave"},
+	"betta": {"kind": "eggs", "gest": 10.0, "brood": [3, 6], "rate": 0.005, "grow": 72.0, "q": 70.0, "needs": "", "spot": "nest"},
+	"dwarf_gourami": {"kind": "eggs", "gest": 10.0, "brood": [3, 6], "rate": 0.005, "grow": 72.0, "q": 70.0, "needs": "plants", "spot": "nest"},
+	"pearl_gourami": {"kind": "eggs", "gest": 10.0, "brood": [3, 6], "rate": 0.005, "grow": 72.0, "q": 70.0, "needs": "plants", "spot": "nest"},
+	"discus": {"kind": "eggs", "gest": 16.0, "brood": [1, 3], "rate": 0.005, "grow": 110.0, "q": 85.0, "needs": "plants", "spot": "plant"},
+	"black_clown": {"kind": "eggs", "gest": 16.0, "brood": [2, 4], "rate": 0.005, "grow": 90.0, "q": 80.0, "needs": "cave", "spot": "cave"},
 	"clownfish": {"kind": "eggs", "gest": 16.0, "brood": [4, 8], "rate": 0.005, "grow": 72.0, "q": 75.0, "needs": "cave", "spot": "cave"},
 }
 

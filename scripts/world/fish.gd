@@ -34,6 +34,12 @@ var bite_out := Vector3.ZERO   # outward direction from the stem at that spot
 var peck_phase := ""
 var peck_t := 0.0
 var pecks_left := 0
+# while it's on a date (courtship.gd leads both fish and tells them how to hold themselves)
+var mate = null
+var date: Dictionary = {}
+var curl := 0.0              # bends the back half of the body to one side
+var roll := 0.0              # leans over on its side
+var mate_o := -1.0           # how far the mouth is open (-1: just breathing)
 var bites := 0             # food bits eaten since the last feeding (a full fish stops chasing)
 
 func setup(p_tank, p_data: Dictionary) -> void:
@@ -667,6 +673,11 @@ func _move_mouth(delta: float) -> void:
 			quick = 28.0
 		"flare":
 			o = 0.45 if quiver > 0.0 else o
+		"mate":
+			if mate_o >= 0.0:
+				o = mate_o
+				j = 0.55
+				quick = 22.0
 	# now and then a big slow yawn
 	_yawn -= delta
 	if _yawn < -45.0:
@@ -1683,7 +1694,7 @@ func _do_sift(delta: float, spd: float) -> Array:
 
 ## Someone came at it: a quick dart away.
 func shy_away(from: Vector3) -> void:
-	if data.dead or data.sick or crawler or sp.shape == "jelly" or state in ["go_door", "go_hide", "hiding", "leave_hide", "eat", "chew", "beg", "spew", "graze", "bury", "flee"]:
+	if data.dead or data.sick or crawler or sp.shape == "jelly" or state in ["go_door", "go_hide", "hiding", "leave_hide", "eat", "chew", "beg", "spew", "graze", "bury", "flee", "mate"]:
 		return
 	_drop_mouthful()
 	look_up = Vector3.UP
@@ -1794,6 +1805,11 @@ func _pick_action() -> void:
 		timer = 6.0
 		return
 	hide_node = null
+	mate = null
+	date = {}
+	curl = 0.0
+	roll = 0.0
+	mate_o = -1.0
 	if focus != null and is_instance_valid(focus) and focus.has_meta("taken") and focus.get_meta("taken") == self:
 		focus.remove_meta("taken")         # interrupted mid-bite: somebody else can have it
 	focus = null
@@ -2061,6 +2077,14 @@ func _process(frame_delta: float) -> void:
 			var hr := _do_habit(delta, spd)
 			spd = hr[0]
 			direct = hr[1]
+		"mate":
+			step_t -= delta
+			if mate == null or date.is_empty():
+				_pick_action()
+			else:
+				var mv: Array = mate.step(self, delta, spd)
+				spd = mv[0]
+				direct = mv[1]
 		"current":
 			# hold just downstream of the outflow, nose into the current
 			var hold: Vector3 = tank.clamp_point(tank.flow_src + tank.flow_dir * (0.05 + L) +
@@ -2220,7 +2244,7 @@ func _process(frame_delta: float) -> void:
 					tank.wiggle_plant(focus)
 				if timer <= 0.0:
 					_pick_action()
-	if crawler and state != "graze":
+	if crawler and state != "graze" and not (state == "mate" and target.y > tank.floor_y() + L * 0.3):
 		target.y = tank.floor_y() + L * 0.05
 	var to := target - position
 	var desired := Vector3.ZERO
@@ -2258,9 +2282,13 @@ func _process(frame_delta: float) -> void:
 			position = position.move_toward(open, delta * (0.12 + L))
 	if state == "graze":
 		_was_down = false
-	var cling := state == "graze" or peel_t > 0.0          # on the glass: nearer the pane than a swimming fish gets
+	var riding_on: bool = state == "mate" and crawler and not date.is_empty() and date.acts[mini(date.i, date.acts.size() - 1)] == "ride" and date.m == self
+	if riding_on:
+		peel_t = 0.0
+		_was_down = false                 # afterwards it sinks back down, it does not drop
+	var cling: bool = state == "graze" or peel_t > 0.0 or riding_on          # on the glass: nearer the pane than a swimming fish gets
 	if state != "hiding" and state != "go_hide" and not cling:
-		position = tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble"] else L * 0.3)
+		position = tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble", "mate"] else L * 0.3)
 	# swim around decorations, not through them (except into the one we're hiding in, via its door)
 	var inside_ok = hide_node if state in ["go_hide", "hiding", "leave_hide"] else null
 	if state == "go_door" and state_was_inside_roomy() and position.distance_to(hide_door) < L * 1.5:
@@ -2278,7 +2306,7 @@ func _process(frame_delta: float) -> void:
 	if not (state in ["go_hide", "hiding", "leave_hide"] and state_was_inside_roomy()):
 		position = tank.push_out_of_decor(position, L * 0.3, inside_ok, crawler)
 	if inside_ok == null and not cling:
-		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble"] else L * 0.3), L * 0.3, null, crawler)
+		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble", "mate"] else L * 0.3), L * 0.3, null, crawler)
 	# tall fins stay under the surface too (an angelfish's would go through the lid)
 	if state in ["eat", "chew", "beg", "air"]:
 		position.y = minf(position.y, _highest())
@@ -2296,9 +2324,10 @@ func _process(frame_delta: float) -> void:
 			tail_pivot.rotation.y = (0.5 if state == "court" else 0.0) + sin(t * 46.0) * 0.22 * quiver
 		elif state == "graze":
 			tail_pivot.rotation.y *= 0.4
+		tail_pivot.rotation.y += curl * 0.6
 		if _bw > 0.0 and sp.shape != "ray":
 			# the back half of the body sways with the tail instead of staying rigid
-			var bend := tail_pivot.rotation.y * 0.22 * L
+			var bend := (tail_pivot.rotation.y * 0.22 + curl * 0.16) * L
 			body_mat.set_shader_parameter("bend", bend / _bw)
 			tail_pivot.position.x = bend * 0.85
 	for i in range(wings.size()):
@@ -2307,7 +2336,7 @@ func _process(frame_delta: float) -> void:
 		wings[i].rotation.z = side * sin(t * (2.5 + swim * 2.0) + phase) * (0.12 + 0.12 * swim)
 	if sp.shape == "ray" and tail_pivot:
 		tail_pivot.rotation.y *= 0.3
-	body_root.position.y = sin(t * 2.0 + phase) * L * 0.03 * (1.0 - sink) * (0.0 if state == "graze" else 1.0)
+	body_root.position.y = sin(t * 2.0 + phase) * L * 0.03 * (1.0 - sink) * (0.0 if state in ["graze", "mate"] else 1.0)
 	if sink > 0.0:
 		body_root.position.y -= sink * maxf(0.0, position.y - tank.floor_y())
 	if sp.shape == "betta" and data.sp == "betta":
@@ -2316,7 +2345,7 @@ func _process(frame_delta: float) -> void:
 	var tilt := 0.0
 	if data.sick:
 		tilt = 0.5 + sin(t * 1.3) * 0.2
-	body_root.rotation.z = lerpf(body_root.rotation.z, tilt, delta * 2.0)
+	body_root.rotation.z = lerpf(body_root.rotation.z, tilt + roll, delta * (2.0 if state != "mate" else 4.0))
 
 ## The mouth wipes a clean track through the algae wherever it goes over the glass.
 var _ate_at := Vector3.INF
@@ -2486,7 +2515,7 @@ func update_look(delta := 1.0) -> void:
 	var h := Vector2(d.x, d.z).length()
 	if h < 0.0005:
 		return
-	var slope := 0.27 if sp.shape == "ray" else (1.0 if state in ["sift", "nibble", "air", "eat", "beg"] else 0.84)
+	var slope := 0.27 if sp.shape == "ray" else (1.0 if state in ["sift", "nibble", "air", "eat", "beg", "mate"] else 0.84)
 	d.y = clampf(d.y, -h * slope, h * slope)
 	if d.length() < 0.001:
 		return

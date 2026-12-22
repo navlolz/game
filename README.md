@@ -94,11 +94,16 @@ external art assets.
   Fish react to the current: playful swimmers hang in the jet nose-first, let it sweep them away and swim back;
   small fish get pushed around more than big ones, shy fish keep out of it, and dead fish drift with it.
 - **Breeding:** guppies, mollies, platies, swordtails, cherry shrimp and yellow labs get pregnant (their
-  bellies swell) and give birth; danios, barbs, corys, kribensis, rams, angelfish, clownfish and mystery snails
-  lay egg clutches you can see in the tank, which hatch a few hours later. A species breeds when the tank
+  bellies swell) and give birth; danios, barbs, corys, kribensis, rams, angelfish, discus,
+  bettas, gouramis, clownfish and mystery snails lay egg
+  clutches you can see in the tank, which hatch a few hours later. A species breeds when the tank
   has a male and a female, clean water, isn't too full or hungry, and has what it needs (some want live plants
   or a cave). Fry start tiny, hide in plants and caves, and grow into sellable adults over 2-3 days - free stock!
   Bigger fish eat fry, so give babies cover. The tank panel shows each species' breeding status.
+- **Courtship:** stand at the glass and watch how each species really does it. Angelfish lock lips and tug
+  each other to and fro, clean a leaf, then lay their eggs in rows; clownfish males scrub a spot and fan the
+  eggs; betta and gourami males build a bubble nest and wrap themselves around the female under it; cories
+  take up their "T"; yellow labs circle; rams and kribensis guard the clutch together; guppy males show off.
 - **Your phone (P):** a smartphone with a lock-screen clock and app badges.
   - **FinFeed:** reviews and your own posts. **Camera:** take photos to post.
   - **Messages:** texts from your aquarist (or the tank monitor) when a tank needs care, daily supplier deals, and more.
