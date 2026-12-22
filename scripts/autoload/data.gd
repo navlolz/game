@@ -95,8 +95,8 @@ const RENT := [45.0, 170.0, 360.0, 650.0]
 ## harm: how hard bad experiences hit your reputation.
 const DIFFICULTY := [
 	{"name": "Relaxed", "desc": "Low bills, steady supplier prices, forgiving customers.", "money": 400.0, "upkeep": 0.75, "creep": 0.0, "cap": 0.0, "fussy": -0.05, "harm": 0.6},
-	{"name": "Normal", "desc": "Bills and supplier prices grow along with your store.", "money": 300.0, "upkeep": 1.2, "creep": 0.03, "cap": 0.24, "fussy": 0.0, "harm": 1.0},
-	{"name": "Hard", "desc": "Less cash, steep bills, picky customers. Every fish counts.", "money": 220.0, "upkeep": 1.6, "creep": 0.05, "cap": 0.4, "fussy": 0.08, "harm": 1.35},
+	{"name": "Normal", "desc": "Bills and supplier prices grow along with your store.", "money": 300.0, "upkeep": 1.1, "creep": 0.015, "cap": 0.12, "fussy": 0.0, "harm": 1.0},
+	{"name": "Hard", "desc": "Less cash, steep bills, picky customers. Every fish counts.", "money": 220.0, "upkeep": 1.4, "creep": 0.035, "cap": 0.28, "fussy": 0.08, "harm": 1.35},
 ]
 var STAFF := {
 	"cashier": {"name": "Cashier", "wage": 60, "unlock": 0, "max": 1,

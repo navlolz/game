@@ -46,6 +46,8 @@ func setup(t, m) -> void:
 	target = Vector3(0, tank.water_h, 0)
 	anchor = target + Vector3(0, MOUTH_H, 0)
 	tub.position = anchor + Vector3(0, 0.05, 0)
+	tank.feed_spot = target
+	tank.feeding_time(true)
 	_update_overlay()
 
 func _avg_hunger() -> float:
@@ -183,6 +185,7 @@ func _sprinkle(n: int) -> void:
 func _process(delta: float) -> void:
 	if finished:
 		return
+	tank.feed_spot = tank.feed_spot.lerp(target, minf(1.0, delta * 3.0))
 	tilt = move_toward(tilt, 1.0 if pouring else 0.0, delta * 5.0)
 	# tip the shaker towards the water and give it a little shake while pouring
 	tub.rotation = Vector3(0, 0, -tilt * 2.1 + (sin(Time.get_ticks_msec() * 0.04) * 0.12 * tilt))
@@ -226,6 +229,7 @@ func finish() -> void:
 	if finished:
 		return
 	finished = true
+	tank.feeding_time(false)
 	for e in _airborne:          # anything still in the air lands now
 		if is_instance_valid(e[0]):
 			var at: Vector3 = tank.water_root.to_local(e[0].global_position)

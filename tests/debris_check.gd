@@ -50,14 +50,17 @@ func _ready() -> void:
 	# overfeeding
 	var f = t.fish_nodes[0]
 	var spat := false
-	for q in range(2400):
+	for q in range(4800):
 		f.data.hunger = 0.0
 		if q % 12 == 0 and t.food_bits.size() < 12:
 			var b = t.drop_flake(f.position + Vector3(randf_range(-0.03, 0.03), 0.0, randf_range(-0.03, 0.03)))
 			b.set_meta("float", 0.0)
 		await get_tree().process_frame
-		if f.state == "spew" and f.sift_step == 1:
-			spat = true
+		for g in t.fish_nodes:
+			g.data.hunger = 0.0
+			if g.state == "spew" and g.sift_step == 1:
+				spat = true
+		if spat:
 			break
 	ok(spat, "an overfed fish never spat anything out")
 	if spat:

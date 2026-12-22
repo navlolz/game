@@ -1262,6 +1262,18 @@ func _update_substrate(dirt: float) -> void:
 		_sub_mat.set_shader_parameter("bumpy", 0.0)
 		_sub_mat.set_shader_parameter("loose", 0.0)
 
+var feeding := false            # somebody is holding the food over the water
+var feed_spot := Vector3.ZERO
+
+func feeding_time(on: bool) -> void:
+	feeding = on
+	for f in fish_nodes:
+		if is_instance_valid(f) and not f.data.dead:
+			if on:
+				f.food_alert = randf_range(0.2, 1.4)       # they notice one after another
+			elif f.state == "beg":
+				f._pick_action()
+
 var debris: TankDebris          # crumbs, droppings and floating gunk
 var _intakes := []              # where the filter pulls things in (water_root space)
 

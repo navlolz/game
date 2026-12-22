@@ -159,13 +159,18 @@ func _build_counter() -> void:
 	rack.position = Vector3(0.43, 0.3, -0.75)
 	add_child(rack)
 	Mk.box(rack, Vector3(0.12, 0.5, 0.45), Mk.mat(Color(0.12, 0.12, 0.13), 0.6), Vector3(0.06, 0.25, 0))
-	var cols := [Color(0.9, 0.3, 0.2), Color(0.2, 0.6, 0.9), Color(0.95, 0.8, 0.2), Color(0.3, 0.75, 0.4)]
+	var treats := ["flakes", "snack_choco", "marine_food", "snack_peanut", "cichlid_pellets"]
+	treats = treats.filter(func(q): return Data.PRODUCTS.has(q))
+	var facing := Node3D.new()
+	facing.rotation.y = PI * 0.5
+	rack.add_child(facing)
 	for row in range(3):
 		Mk.box(rack, Vector3(0.12, 0.008, 0.44), steel, Vector3(0.07, 0.06 + row * 0.16, 0))
 		for k in range(5):
-			var c: Color = cols[(row + k) % cols.size()]
-			var tub := Mk.cyl(rack, 0.028, 0.028, 0.07, c, Vector3(0.08, 0.1 + row * 0.16, -0.17 + k * 0.085), 10)
-			Mk.cyl(tub, 0.03, 0.03, 0.012, Color(0.95, 0.95, 0.95), Vector3(0, 0.04, 0), 10)
+			var pid: String = treats[(row * 2 + k) % treats.size()]
+			var big: Vector3 = ItemArt.snack_size(pid) if pid.begins_with("snack") else Vector3(0.056, 0.082, 0.056)
+			big *= minf(1.0, minf(0.072 / big.x, 0.12 / big.y))
+			ItemArt.build(facing, pid, Data.PRODUCTS[pid], big, Vector3(0.17 - k * 0.085, 0.064 + row * 0.16, 0.085))
 	# a pendant light over the till
 	Mk.cyl(self, 0.004, 0.004, 0.9, Color(0.2, 0.2, 0.2), Vector3(-0.35, 2.95, -0.75), 4)
 	Mk.cyl(self, 0.03, 0.16, 0.14, Mk.mat(Color(0.12, 0.25, 0.35), 0.4, 0.3), Vector3(-0.35, 2.45, -0.75), 16)

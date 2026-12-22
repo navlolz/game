@@ -576,17 +576,27 @@ func _move_mouth(delta: float) -> void:
 				j = 0.9
 				quick = 30.0
 		"air":
-			if sift_step == 1:
-				o = 0.5 + 0.5 * sin(sift_t * 11.0)
+			if sift_step == 1 and sift_t > 0.0:
+				o = 0.5 - 0.5 * cos(sift_t * 8.0)
 				j = 0.4 + 0.5 * o
 				quick = 25.0
 		"eat":
-			if focus != null and is_instance_valid(focus) and position.distance_to(focus.position) < L * 1.4 + 0.02:
+			if sift_step == 1:                   # wide open: the flake is sucked in
 				o = 1.0
-				j = 0.8
-				quick = 24.0
-			else:
-				o = maxf(o, 0.3)
+				j = 1.0
+				quick = 40.0
+			elif focus != null and is_instance_valid(focus) and position.distance_to(focus.position) < L * 1.2:
+				o = 0.45
+				j = 0.3
+		"beg":
+			if sift_t > 0.0:
+				o = 0.55 - 0.45 * cos(sift_t * (9.0 + 3.0 * phase / TAU) + phase)
+				j = 0.4 + 0.5 * o
+				quick = 28.0
+		"chew":
+			o = 0.18 + 0.2 * maxf(0.0, sin(sift_t * 24.0))
+			j = 0.35
+			quick = 30.0
 		"peck":
 			if peck_phase == "lunge":
 				o = 0.9
@@ -1279,6 +1289,26 @@ func _lap_point() -> Vector3:
 	var p: Vector3 = tank.random_point(sp.zone, L)
 	return tank.clamp_point(Vector3(lap * tank.W * 0.5, p.y, p.z), L * 0.7)
 
+## How high it can go at the surface without its back fin standing out of the water. Low-backed fish may break
+## the surface a little; tall ones (angelfish) have to tip up to get their lips there.
+var _fin_tip := Vector3.INF
+
+func _highest() -> float:
+	if _fin_tip == Vector3.INF:
+		_fin_tip = Vector3(0, _bh, 0)
+		for mi in find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh == null or not mi.visible or (tail_pivot != null and (mi == tail_pivot or tail_pivot.is_ancestor_of(mi))):
+				continue
+			var rel: Transform3D = global_transform.affine_inverse() * mi.global_transform
+			for i in range(mi.mesh.get_surface_count()):
+				if not mi.mesh is ArrayMesh:
+					continue
+				for v in mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+					var q: Vector3 = rel * v
+					if q.y > _fin_tip.y:
+						_fin_tip = q
+	return tank.water_h + 0.008 + L * 0.03 - (transform.basis * _fin_tip).y
+
 func _mouth() -> Vector3:
 	return transform * Vector3(0, _my, -L * (0.51 + 0.04 * mouth_jut))
 
@@ -1377,17 +1407,26 @@ func _do_habit(delta: float, spd: float) -> Array:
 					sift_t = 0.0
 					sift_left = 1 if quick else randi_range(2, 5)
 					sift_fwd = Vector3(vel.x, 0, vel.z).normalized() if Vector2(vel.x, vel.z).length() > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, phase)
-					timer = 0.5 if quick else sift_left * 0.571
-			elif sift_step == 1:         # lips at the surface, gulping
-				look_dir = sift_fwd * 0.7 + Vector3.UP * 0.7
-				if step_t <= 0.0:
-					step_t = 0.571
-					_air_bubble()
-				if timer <= 0.0:
-					sift_step = 2
-					target = tank.random_point(sp.zone, L)
-					timer = 4.0
-				return [spd * 0.5, true]
+					timer = 6.0
+					step_t = 0.0
+			elif sift_step == 1:         # tips up and holds its lips right at the waterline, then gulps
+				look_dir = sift_fwd * 0.72 + Vector3.UP * 0.7
+				target = position
+				vel = vel.lerp(Vector3.ZERO, minf(1.0, delta * 5.0))
+				var bob := 0.0015 * sin(sift_t * 8.0)
+				var short: float = tank.water_h + bob + L * 0.006 - _mouth().y
+				position.y += clampf(short, -0.2 * delta, (0.3 if quick else 0.09) * delta)
+				if short > 0.007 and timer > 3.0:
+					sift_t = 0.0                 # not there yet: mouth stays shut
+				else:
+					if step_t <= 0.0:
+						step_t = 0.785
+						_air_bubble()
+					if sift_t > (0.5 if quick else sift_left * 0.785) or timer <= 0.0:
+						sift_step = 2
+						target = tank.random_point(sp.zone, L)
+						timer = 4.0
+				return [0.0, true]
 			elif position.distance_to(target) < L or timer <= 0.0:
 				_pick_action()
 			return [spd * (2.4 if quick else 1.1), false]
@@ -1546,7 +1585,7 @@ func _do_sift(delta: float, spd: float) -> Array:
 
 ## Someone came at it: a quick dart away.
 func shy_away(from: Vector3) -> void:
-	if data.dead or data.sick or crawler or sp.shape == "jelly" or state in ["go_door", "go_hide", "hiding", "leave_hide", "eat", "graze", "bury", "flee"]:
+	if data.dead or data.sick or crawler or sp.shape == "jelly" or state in ["go_door", "go_hide", "hiding", "leave_hide", "eat", "chew", "beg", "spew", "graze", "bury", "flee"]:
 		return
 	_drop_mouthful()
 	look_up = Vector3.UP
@@ -1555,6 +1594,67 @@ func shy_away(from: Vector3) -> void:
 	timer = 0.9
 	target = tank.clamp_point(position + ((position - from) * Vector3(1, 0.4, 1)).normalized() * L * 3.0, L)
 
+## Takes the bite. True if that was one too many and it has to spit.
+func _swallow() -> bool:
+	tank.eat_food(focus, self)
+	focus = null
+	bites += 1
+	cheeks += 1.0
+	# already full and still stuffing itself: it can't hold it all
+	if data.hunger < 14.0 and tank.debris and cheeks > 1.5 and randf() < 0.55 and not crawler and sp.shape != "ray":
+		state = "spew"
+		timer = 1.5
+		sift_t = 0.0
+		sift_step = 0
+		target = position
+		return true
+	return false
+
+## Lines its mouth up with a flake, opens wide so the flake is sucked in, then snaps shut. True while it's
+## making small exact moves. Floating flakes are sipped off the surface with the nose tipped up.
+func _reach_for_food(delta: float) -> bool:
+	var food: Vector3 = focus.position
+	var m := _mouth()
+	var gap := m.distance_to(food)
+	var off := food - position
+	var flat := Vector2(off.x, off.z).length()
+	var ahead := Vector3(off.x, 0, off.z).normalized() if flat > L * 0.12 else Vector3(-transform.basis.z.x, 0, -transform.basis.z.z).normalized()
+	var on_top: bool = food.y > tank.water_h - 0.02
+	var on_floor: bool = food.y < tank.floor_y() + 0.012
+	var tilt := 0.75 if on_top else (-0.7 if on_floor else clampf(off.y / maxf(flat, L * 0.4), -0.6, 0.6))
+	if off.length() > L * 1.5:
+		target = tank.clamp_point(food - ahead * L * 0.5, L * 0.5)
+		if timer <= 0.0:
+			_pick_action()
+		return false
+	look_dir = (ahead + Vector3.UP * tilt).normalized()
+	target = position + (food - m)              # exactly far enough to bring the lips to the flake
+	target.y = clampf(target.y, tank.floor_y() + minf(_bh * 0.4, L * 0.2), tank.water_h - L * 0.05)
+	if sift_step == 0:
+		if gap < L * 0.16 + 0.007:
+			sift_step = 1
+			sift_t = 0.0
+			focus.set_meta("taken", self)
+			if on_top:
+				_surface_ring()
+		elif timer < 3.0 and position.distance_to(tank.clamp_point(food, L)) < L * 0.6 + 0.012:
+			sift_step = 1                       # squeezed in a corner: a good suck will do it
+			sift_t = 0.0
+			focus.set_meta("taken", self)
+	else:                                      # in it goes
+		focus.position = food.lerp(m, minf(1.0, delta * 16.0))
+		focus.set_meta("float", 0.0)
+		if sift_t > 0.09 and (gap < 0.004 or sift_t > 0.24):
+			if not _swallow():
+				state = "chew"
+				sift_t = 0.0
+				timer = randf_range(0.35, 0.7)
+				target = tank.clamp_point(position - Vector3(0, L * 0.2, 0) + ahead * L * 0.2, L)
+			return false
+	if timer <= 0.0:
+		_pick_action()
+	return true
+
 func _air_bubble() -> void:
 	if tank.cam_d > 4.0:
 		return
@@ -1562,6 +1662,9 @@ func _air_bubble() -> void:
 	var tw := b.create_tween()
 	tw.tween_property(b, "position:y", tank.water_h - 0.002, 0.5)
 	tw.tween_callback(b.queue_free)
+	_surface_ring()
+
+func _surface_ring() -> void:
 	if _ring_mesh == null:
 		_ring_mesh = TorusMesh.new()
 		_ring_mesh.inner_radius = 0.9
@@ -1593,6 +1696,8 @@ func _pick_action() -> void:
 		timer = 6.0
 		return
 	hide_node = null
+	if focus != null and is_instance_valid(focus) and focus.has_meta("taken") and focus.get_meta("taken") == self:
+		focus.remove_meta("taken")         # interrupted mid-bite: somebody else can have it
 	focus = null
 	bite_out = Vector3.ZERO
 	look_up = Vector3.UP
@@ -1608,6 +1713,8 @@ func _pick_action() -> void:
 		timer = randf_range(3.0, 6.0)
 		return
 	if _go_for_food():
+		return
+	if tank.feeding and _beg():
 		return
 	if Game.is_fry(data) and not crawler:
 		# babies stay low and tucked into plants and caves
@@ -1682,6 +1789,62 @@ func on_food() -> void:
 	if not data.dead:
 		food_alert = randf_range(0.15, 1.2) * (2.0 if data.sick else 1.0)
 
+## Feeding time: the tub is over the water. Hungry fish race up under it, jostle and gulp at the surface and
+## follow it around; bottom dwellers dash about below; sharks circle. Full, sick or hiding ones stay out of it.
+func _beg() -> bool:
+	if crawler or sp.shape in ["jelly", "ray"] or data.sick or data.dead or float(data.hunger) < 8.0:
+		return false
+	state = "beg"
+	beg_low = sp.zone == "bottom" and (sp.shape != "cory" or randf() < 0.75)
+	beg_a = randf() * TAU
+	beg_r = randf_range(0.2, 1.0)
+	timer = randf_range(1.4, 3.6)
+	sift_t = 0.0
+	step_t = randf() * 0.4
+	return true
+
+var beg_low := false
+var beg_a := 0.0
+var beg_r := 0.5
+
+func _do_beg(delta: float, spd: float) -> Array:
+	sift_t += delta
+	step_t -= delta
+	if not tank.feeding or timer <= 0.0:
+		_pick_action()                 # looks for food first, else shoves in somewhere else
+		return [spd, false]
+	var keen := clampf(float(data.hunger) / 60.0, 0.45, 1.0)
+	var room: float = 0.03 + L * 0.35 + 0.012 * tank.fish_nodes.size()
+	var spot: Vector3 = tank.feed_spot + Vector3(cos(beg_a), 0, sin(beg_a) * 0.6) * room * beg_r
+	if beg_low or not has_mouth():
+		var y: float = tank.floor_y() + L * 0.3 if beg_low else tank.water_h - L * 0.35
+		beg_a += delta * (2.6 if beg_low else 1.1) * keen
+		target = tank.clamp_point(Vector3(spot.x + cos(beg_a) * room * 0.8, y, spot.z + sin(beg_a) * room * 0.5), L * 0.6)
+		return [spd * (1.5 + keen), false]
+	var m := _mouth()
+	var side := Vector2(spot.x - m.x, spot.z - m.z)
+	var short: float = tank.water_h + L * 0.006 + 0.002 * sin(t * 9.0 + phase) - m.y
+	if side.length() > L * 0.8 + 0.03 or short > L * 0.6 + 0.02:
+		sift_t = 0.0
+		target = tank.clamp_point(Vector3(spot.x, tank.water_h - L * 0.4, spot.z), L * 0.6)
+		return [spd * (1.9 + 0.9 * keen), false]              # the rush to the top
+	# in the crowd: nose up, tail beating, lips smacking at the waterline
+	var to := Vector3(side.x, 0, side.y)
+	var fwd := to.normalized() if side.length() > L * 0.25 else Vector3(-transform.basis.z.x, 0, -transform.basis.z.z).normalized()
+	look_dir = fwd.rotated(Vector3.UP, sin(t * 5.0 + phase * 3.0) * 0.35 * keen) * 0.72 + Vector3.UP * 0.7
+	vel = vel.lerp(to * 2.2, minf(1.0, delta * 4.0))
+	target = position + to
+	position.y += clampf(short, -0.2 * delta, 0.16 * delta)
+	if short < 0.008:
+		if step_t <= 0.0:
+			step_t = randf_range(0.45, 0.9) / keen
+			_surface_ring()
+			if randf() < 0.3:
+				_air_bubble()
+	else:
+		sift_t = 0.0
+	return [spd * 0.5, false]
+
 ## Pick a food bit to chase. Surface and midwater fish go for falling flakes, bottom dwellers
 ## (corys, plecos, loaches, shrimp, snails) clean up what has landed on the gravel.
 func _go_for_food() -> bool:
@@ -1699,6 +1862,8 @@ func _go_for_food() -> bool:
 	for b in tank.food_bits:
 		if not is_instance_valid(b):
 			continue
+		if b.has_meta("taken") and is_instance_valid(b.get_meta("taken")):
+			continue
 		var landed: bool = b.get_meta("landed", false)
 		if bottom and not landed and (crawler or float(data.hunger) < 60.0):
 			continue   # bottom dwellers wait for food to reach the gravel
@@ -1713,6 +1878,8 @@ func _go_for_food() -> bool:
 	focus = best
 	state = "eat"
 	timer = 6.0
+	sift_step = 0
+	sift_t = 0.0
 	return true
 
 ## Fish nobody is looking at (behind you, off screen, across the store) think and move in bigger, rarer
@@ -1735,7 +1902,9 @@ func _process(frame_delta: float) -> void:
 	if food_alert > 0.0:
 		food_alert -= delta
 		if food_alert <= 0.0 and not data.dead and state != "eat":
-			if state in ["go_hide", "hiding", "leave_hide"]:
+			if state in ["chew", "spew"]:
+				food_alert = 0.3                  # mouth full: finish that first
+			elif state in ["go_hide", "hiding", "leave_hide"]:
 				food_alert = 0.5 if state == "leave_hide" else 0.01   # come out of hiding first, then eat
 				if state != "leave_hide":
 					_pick_action()
@@ -1802,24 +1971,31 @@ func _process(frame_delta: float) -> void:
 			if focus == null or not is_instance_valid(focus):
 				_pick_action()
 			else:
-				target = tank.clamp_point(focus.position, L)
-				spd *= 1.8
-				if position.distance_to(target) < L * 0.6 + 0.012:
-					tank.eat_food(focus, self)
-					bites += 1
-					cheeks += 1.0
-					# already full and still stuffing itself: it can't hold it all
-					if data.hunger < 14.0 and tank.debris and cheeks > 1.5 and randf() < 0.55 and not crawler and sp.shape != "ray":
-						state = "spew"
-						focus = null
-						timer = 1.5
-						sift_t = 0.0
-						sift_step = 0
-						target = position
+				sift_t += delta
+				if mouth_node == null or tank.cam_d > 3.5 or sp.shape == "ray":      # nobody's watching closely
+					target = tank.clamp_point(focus.position, L)
+					spd *= 1.8
+					if position.distance_to(target) < L * 0.6 + 0.012:
+						if _swallow():
+							return
+						_pick_action()
+					elif timer <= 0.0:
+						_pick_action()
+				elif focus.get_meta("taken", self) != self:
+					_pick_action()             # somebody else got there first
+				else:
+					direct = _reach_for_food(delta)
+					spd *= 1.8 if not direct else 0.8
+					if state != "eat":
 						return
-					_pick_action()   # usually straight on to the next bite while food lasts
-				elif timer <= 0.0:
-					_pick_action()
+		"beg":
+			var done := _do_beg(delta, spd)
+			spd = done[0]
+		"chew":
+			sift_t += delta
+			spd *= 0.35
+			if timer <= 0.0:
+				_pick_action()               # usually straight on to the next bite while food lasts
 		"go_door":
 			if hide_node == null or not is_instance_valid(hide_node):
 				_pick_action()
@@ -1985,6 +2161,8 @@ func _process(frame_delta: float) -> void:
 		position = tank.push_out_of_decor(position, L * 0.3, inside_ok, crawler)
 	if inside_ok == null and not cling:
 		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble"] else L * 0.3), L * 0.3, null, crawler)
+	if state in ["eat", "chew", "beg", "air"]:
+		position.y = minf(position.y, _highest())
 	update_look(delta)
 	_update_fold(delta)
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
@@ -2173,7 +2351,7 @@ func update_look(delta := 1.0) -> void:
 	var h := Vector2(d.x, d.z).length()
 	if h < 0.0005:
 		return
-	var slope := 0.27 if sp.shape == "ray" else (1.0 if state in ["sift", "nibble", "air"] else 0.84)
+	var slope := 0.27 if sp.shape == "ray" else (1.0 if state in ["sift", "nibble", "air", "eat", "beg"] else 0.84)
 	d.y = clampf(d.y, -h * slope, h * slope)
 	if d.length() < 0.001:
 		return

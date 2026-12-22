@@ -152,6 +152,13 @@ func drop() -> void:
 	hand.remove_child(box)
 	main.box_root.add_child(box)
 	box.set_meta("dropped_ms", Time.get_ticks_msec())
+	# held out at arm's length it can poke through a wall or the glass doors: let go of it on this side
+	var from: Vector3 = cam.global_position
+	var way: Vector3 = gt.origin - from
+	var ray := PhysicsRayQueryParameters3D.create(from, from + way + way.normalized() * 0.35, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		gt.origin = from + way.normalized() * maxf(0.0, from.distance_to(hit.position) - 0.35)
 	box.global_transform = gt
 	box.collision_layer = 4
 	box.collision_mask = 1 | 4
