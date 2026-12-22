@@ -310,9 +310,9 @@ func add_lounge() -> void:
 		st.tube([o + Vector3(-0.2, 0.39, sz * 0.7), o + Vector3(0.2, 0.39, sz * 0.7), o + Vector3(0.26, 0.86, sz * 0.7)], 0.013, Color(0.75, 0.76, 0.78), 10)
 	st.commit(l, Pen.mat(0.25, 0.85))
 	# TV on the wall behind the counter
-	Mk.box(l, Vector3(0.05, 0.78, 1.3), Color(0.04, 0.04, 0.045), Vector3(-1.95, 2.55, 0.0))
-	Mk.box(l, Vector3(0.004, 0.72, 1.24), Mk.mat(Color(0.08, 0.35, 0.62), 0.2, 0.0, 0.9), Vector3(-1.923, 2.55, 0.0))
-	var t := Mk.label(l, "RELAX...\nyou're next!", 60, Vector3(-1.918, 2.55, 0.0), Color(0.95, 1, 1))
+	Mk.box(l, Vector3(0.05, 0.78, 1.3), Color(0.04, 0.04, 0.045), Vector3(-1.95, 2.42, -1.75))
+	Mk.box(l, Vector3(0.004, 0.72, 1.24), Mk.mat(Color(0.08, 0.35, 0.62), 0.2, 0.0, 0.9), Vector3(-1.923, 2.42, -1.75))
+	var t := Mk.label(l, "RELAX...\nyou're next!", 60, Vector3(-1.918, 2.42, -1.75), Color(0.95, 1, 1))
 	t.rotation.y = PI * 0.5
 
 # ------------------------------------------------------------------ queue

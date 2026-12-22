@@ -583,6 +583,54 @@ const FLOORS := {
 	"stone": {"name": "Sandstone", "a": Color(0.8, 0.72, 0.58), "b": Color(0.72, 0.64, 0.5), "mode": 2, "tile": 0.9, "cost": 300},
 	"slate": {"name": "Slate", "a": Color(0.3, 0.32, 0.35), "b": Color(0.26, 0.28, 0.3), "mode": 2, "tile": 0.7, "cost": 380},
 }
+const MURALS := {
+	"none": {"name": "Plain walls", "mode": 0, "color": Color(0.86, 0.9, 0.92), "cost": 0},
+	"retro": {"name": "Retro Stripes", "mode": 1, "color": Color(0.88, 0.36, 0.13), "cost": 0},
+	"waves": {"name": "Ocean Waves", "mode": 2, "color": Color(0.3, 0.55, 0.75), "cost": 120},
+	"panel": {"name": "Wood Panelling", "mode": 4, "color": Color(0.42, 0.25, 0.12), "cost": 160},
+	"reef": {"name": "Kelp Reef", "mode": 3, "color": Color(0.1, 0.3, 0.42), "cost": 220},
+}
+const RUGS := {
+	"retro": {"name": "Sunset Bands", "half": Vector2(1.75, 1.2), "mode": 1, "color": Color(0.88, 0.36, 0.13), "a": Color(0.93, 0.62, 0.16), "b": Color(0.82, 0.32, 0.12),
+		"c": Color(0.36, 0.12, 0.1), "d": Color(0.93, 0.86, 0.7), "cost": 0},
+	"runner": {"name": "Sunset Runner", "half": Vector2(2.6, 0.7), "mode": 1, "color": Color(0.88, 0.36, 0.13), "a": Color(0.93, 0.62, 0.16),
+		"b": Color(0.82, 0.32, 0.12), "c": Color(0.36, 0.12, 0.1), "d": Color(0.93, 0.86, 0.7), "cost": 0},
+	"tide": {"name": "Rolling Tide", "half": Vector2(2.4, 0.75), "mode": 2, "color": Color(0.15, 0.45, 0.6), "a": Color(0.13, 0.42, 0.58), "b": Color(0.35, 0.68, 0.74),
+		"c": Color(0.06, 0.18, 0.3), "d": Color(0.92, 0.95, 0.93), "cost": 70},
+	"shag": {"name": "Checker Shag", "half": Vector2(1.2, 1.2), "mode": 3, "color": Color(0.55, 0.3, 0.5), "a": Color(0.5, 0.24, 0.46), "b": Color(0.5, 0.24, 0.46),
+		"c": Color(0.2, 0.08, 0.2), "d": Color(0.92, 0.84, 0.86), "cost": 80},
+	"coral": {"name": "Coral Bloom", "half": Vector2(1.75, 1.25), "mode": 4, "color": Color(0.9, 0.5, 0.45), "a": Color(0.9, 0.48, 0.42), "b": Color(0.12, 0.4, 0.44),
+		"c": Color(0.09, 0.25, 0.32), "d": Color(0.95, 0.9, 0.8), "cost": 110},
+}
+const GREENERY := {
+	"fern": {"name": "Boston Ferns", "color": Color(0.27, 0.5, 0.18), "pot": Color(0.72, 0.36, 0.2), "cost": 0},
+	"snake": {"name": "Snake Plants", "color": Color(0.36, 0.45, 0.2), "pot": Color(0.9, 0.88, 0.82), "cost": 60},
+	"palm": {"name": "Parlour Palms", "color": Color(0.2, 0.48, 0.17), "pot": Color(0.13, 0.4, 0.45), "cost": 120},
+}
+const WALL_SIGNS := {
+	"aqua": {"name": "Aqua Neon", "color": Color(0.1, 0.75, 0.95), "cost": 0},
+	"pink": {"name": "Hot Pink Neon", "color": Color(1.0, 0.2, 0.55), "cost": 50},
+	"amber": {"name": "Amber Neon", "color": Color(1.0, 0.55, 0.1), "cost": 50},
+	"green": {"name": "Lime Neon", "color": Color(0.35, 0.95, 0.25), "cost": 50},
+}
+const BENCHES := {
+	"sunset": {"name": "Sunset Bench", "color": Color(0.86, 0.38, 0.14), "seats": [Color(0.86, 0.38, 0.14), Color(0.92, 0.66, 0.2), Color(0.14, 0.42, 0.46)], "cost": 0},
+	"teal": {"name": "Teal Bench", "color": Color(0.14, 0.42, 0.46), "seats": [Color(0.14, 0.42, 0.46), Color(0.2, 0.52, 0.54), Color(0.14, 0.42, 0.46)], "cost": 90},
+	"short": {"name": "Small Plum Bench", "color": Color(0.45, 0.18, 0.34), "seats": [Color(0.45, 0.18, 0.34), Color(0.55, 0.26, 0.42)], "cost": 60},
+}
+## Every kind of decoration, and what a new store looks like (all of that is free).
+var DECOR_KINDS := {"wall": WALL_PAINTS, "trim": TRIMS, "floor": FLOORS, "mural": MURALS, "rug": RUGS, "plant": GREENERY,
+	"bench": BENCHES, "sign": WALL_SIGNS, "poster": POSTERS}
+const DECOR_PLACED := ["rug", "plant", "bench", "sign", "poster"]      # put wherever you like
+const MAX_DECOR_ITEMS := 60
+const DECOR_START := {"wall": "white", "trim": "marine", "floor": "gray", "mural": "retro", "items": [
+	{"kind": "rug", "id": "retro", "x": 0.1, "z": 3.0, "yaw": 0.0}, {"kind": "rug", "id": "runner", "x": -4.4, "z": -3.35, "yaw": 0.0},
+	{"kind": "bench", "id": "sunset", "x": 4.9, "z": 5.62, "yaw": PI}, {"kind": "plant", "id": "fern", "x": 3.3, "z": 5.6, "yaw": 0.0},
+	{"kind": "plant", "id": "fern", "x": 6.5, "z": 5.6, "yaw": 1.0}, {"kind": "plant", "id": "fern", "x": -7.6, "z": -5.55, "yaw": 2.0},
+	{"kind": "sign", "id": "aqua", "x": -7.988, "y": 3.03, "z": 0.3, "yaw": PI * 0.5},
+	{"kind": "poster", "id": "neon", "x": -3.4, "y": 2.15, "z": -5.988, "yaw": 0.0}, {"kind": "poster", "id": "reef", "x": 3.2, "y": 2.15, "z": -5.988, "yaw": 0.0},
+	{"kind": "poster", "id": "koi", "x": -7.988, "y": 2.1, "z": 0.0, "yaw": PI * 0.5}, {"kind": "poster", "id": "plants", "x": 7.988, "y": 2.1, "z": 0.0, "yaw": -PI * 0.5}]}
+
 ## Posters: drawn in code. bg = gradient top/bottom, fish = body colour, accent = fin/stripe colour.
 const POSTERS := {
 	"neon": {"name": "Neon Tetra", "title": "NEON TETRA", "sub": "Paracheirodon innesi", "bg1": Color(0.02, 0.06, 0.2),

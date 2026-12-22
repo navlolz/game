@@ -20,7 +20,7 @@ const BILL_PERIOD := 3
 var sec_per_game_min := 0.6   # 13 game hours ~ 7.8 real minutes
 
 var store_name := "Coral Cove Aquatics"
-var decor := {"wall": "white", "trim": "marine", "floor": "gray", "posters": {}}   # posters: slot index -> poster id
+var decor: Dictionary = Data.DECOR_START.duplicate(true)   # items: what's been placed where
 var decor_owned := []    # "wall:ocean", "poster:koi" ... bought once, free to switch back to
 var money := 300.0
 var day := 1
@@ -35,6 +35,7 @@ var licenses := {}
 var prices := {}
 var backstock := {}
 var fixtures := []            # [{uid, type, slot, tank:{} | shelf:{}}]
+var hand_truck := {}          # where the hand truck is parked
 var boxes := []               # only used for save/load
 var employees := []           # [{type, name}]
 var bills := []               # [{kind, amount, issued, due, paid}]
@@ -297,8 +298,11 @@ func rent_for(exp_n: int) -> float:
 func new_game(how_hard := 1) -> void:
 	difficulty = clampi(how_hard, 0, 2)
 	store_name = "Coral Cove Aquatics"
-	decor = {"wall": "white", "trim": "marine", "floor": "gray", "posters": {}}
+	decor = Data.DECOR_START.duplicate(true)
 	decor_owned = []
+	for it in decor.items:
+		if not decor_owns(it.kind, it.id):
+			decor_owned.append(it.kind + ":" + it.id)
 	money = diff("money")
 	day = 1
 	minutes = float(START_MIN)
@@ -333,6 +337,7 @@ func new_game(how_hard := 1) -> void:
 	locked_out = false
 	loan = 0.0
 	fixtures = []
+	hand_truck = {}
 	boxes = [
 		{"type": "product", "id": "plant_java_fern", "count": 6, "pos": [3.0, 0.3, -8.5]},
 		{"type": "product", "id": "decor_skull", "count": 2, "pos": [4.2, 0.3, -8.5]},
@@ -819,7 +824,7 @@ func save_game(world_boxes: Array) -> void:
 	var d := {
 		"version": 3, "difficulty": difficulty, "store_name": store_name, "money": money, "day": day, "reputation": reputation,
 		"xp": xp, "expansion": expansion, "upgrades": upgrades, "licenses": licenses, "prices": prices,
-		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "employees": employees, "bills": bills,
+		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "hand_truck": hand_truck, "employees": employees, "bills": bills,
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
 		"power_out": power_out, "store_lights": store_lights, "water_off": water_off, "locked_out": locked_out, "loan": loan,
 		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts, "fans": fans,
@@ -846,13 +851,33 @@ func load_game() -> bool:
 		return false
 	var d: Dictionary = parsed
 	store_name = d.get("store_name", store_name)
-	decor = {"wall": "white", "trim": "marine", "floor": "gray", "posters": {}}
+	decor = Data.DECOR_START.duplicate(true)      # older saves get the new free trimmings
 	var dd: Dictionary = d.get("decor", {})
-	for k in ["wall", "trim", "floor"]:
-		if dd.has(k):
+	for k in Data.DECOR_KINDS:
+		if not k in Data.DECOR_PLACED and Data.DECOR_KINDS[k].has(str(dd.get(k, ""))):
 			decor[k] = String(dd[k])
-	for k in dd.get("posters", {}):
-		decor.posters[str(k)] = String(dd.posters[k])
+	if dd.has("items"):
+		decor.items = []
+		for it in dd.items:
+			if it.get("kind", "") in Data.DECOR_PLACED and Data.DECOR_KINDS[it.kind].has(it.get("id", "")):
+				decor.items.append(it)
+	else:
+		# older saves had numbered poster spots
+		decor.items = decor.items.filter(func(it): return it.kind != "poster")
+		var rx := 8.0 + 8.0 * int(d.get("expansion", 0))
+		for k in dd.get("posters", {}):
+			var i := int(k)
+			if i < 0 or i > 9 or not Data.POSTERS.has(dd.posters[k]):
+				continue
+			var it := {"kind": "poster", "id": String(dd.posters[k]), "y": 2.15}
+			if i < 4:
+				it.merge({"x": [-6.6, -3.4, 3.2, 6.2][i], "z": -5.988, "yaw": 0.0})
+			else:
+				var z: float = [-3.6, 0.0, 3.6][(i - 4) % 3]
+				if i == 6:
+					z = 0.95      # room for the neon sign and the counter
+				it.merge({"x": -7.988 if i < 7 else rx - 0.012, "z": z, "yaw": PI * 0.5 if i < 7 else -PI * 0.5})
+			decor.items.append(it)
 	decor_owned = Array(d.get("decor_owned", []))
 	money = float(d.money)
 	day = int(d.day)
@@ -879,6 +904,7 @@ func load_game() -> bool:
 			for s in fx.shelf.slots:
 				s.count = int(s.count)
 	boxes = d.boxes
+	hand_truck = d.get("hand_truck", {})
 	for b in boxes:
 		b.count = int(b.count)
 	employees = d.employees
@@ -935,24 +961,22 @@ func load_game() -> bool:
 
 # ------------------------------------------------------------------ store decoration
 func decor_owns(kind: String, id: String) -> bool:
-	var cat: Dictionary = {"wall": Data.WALL_PAINTS, "trim": Data.TRIMS, "floor": Data.FLOORS, "poster": Data.POSTERS}[kind]
+	var cat: Dictionary = Data.DECOR_KINDS[kind]
 	return int(cat[id].cost) == 0 or decor_owned.has(kind + ":" + id)
 
-## Buy (if needed) and apply a paint / trim / floor, or put a poster in a slot ("" empties it).
-## Returns false if you can't afford it.
-func set_decor(kind: String, id: String, slot := -1) -> bool:
-	if id != "" and not decor_owns(kind, id):
-		var cat: Dictionary = {"wall": Data.WALL_PAINTS, "trim": Data.TRIMS, "floor": Data.FLOORS, "poster": Data.POSTERS}[kind]
-		if not spend(float(cat[id].cost), "other_spent"):
+## Buy a design (once; after that it's yours). Returns false if you can't afford it.
+func buy_decor(kind: String, id: String) -> bool:
+	if not decor_owns(kind, id):
+		if not spend(float(Data.DECOR_KINDS[kind][id].cost), "other_spent"):
 			return false
 		decor_owned.append(kind + ":" + id)
-	if kind == "poster":
-		if id == "":
-			decor.posters.erase(str(slot))
-		else:
-			decor.posters[str(slot)] = id
-	else:
-		decor[kind] = id
+	return true
+
+## Buy (if needed) and apply a paint, trim, floor or mural.
+func set_decor(kind: String, id: String) -> bool:
+	if not buy_decor(kind, id):
+		return false
+	decor[kind] = id
 	track_max("decor_score", decor_score())
 	emit_signal("decor_changed")
 	return true
@@ -966,6 +990,13 @@ func decor_score() -> int:
 		sc += 1
 	if decor.floor != "gray":
 		sc += 2
-	sc += mini(decor.posters.size(), 5)
+	if not decor.get("mural", "none") in ["none", Data.DECOR_START.mural]:
+		sc += 1
+	# what the store came with doesn't count; different things you picked yourself do
+	var mine := {}
+	for it in decor.items:
+		if not Data.DECOR_START.items.any(func(q): return q.kind == it.kind and q.id == it.id):
+			mine[it.kind + it.id] = true
+	sc += mini(mine.size(), 5)
 	return mini(sc, 10)
 

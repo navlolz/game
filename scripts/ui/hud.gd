@@ -233,7 +233,9 @@ func _build_hud() -> void:
 	steps_label.bbcode_enabled = true
 	steps_label.fit_content = true
 	steps_label.scroll_active = false
-	steps_label.custom_minimum_size = Vector2(330, 0)
+	steps_label.custom_minimum_size = Vector2(270, 0)
+	steps_label.add_theme_font_size_override("normal_font_size", 15)
+	steps_label.add_theme_font_size_override("bold_font_size", 15)
 	steps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	steps_box.add_child(steps_label)
 	game_ui.add_child(steps_box)
@@ -257,25 +259,43 @@ func _first_steps() -> Array:
 		["Clean a tank (scrub or water change)", st.get("cleanings", 0) > 0],
 	]
 
+var steps_shown := false
+var _steps_seen := {}
+var _step_done := ""
+var _step_done_t := 0.0
+
 func _refresh_steps() -> void:
 	if Game.day > 3 or Game.stats.get("first_steps_done", 0) > 0:
 		steps_box.visible = false
 		return
 	var steps := _first_steps()
-	var left := 0
-	var s := "[color=#7fd8ff][b]First steps[/b][/color]  [color=#889](press %s for help)[/color]\n" % Game.key_name("help")
-	for st in steps:
-		if st[1]:
-			s += "[color=#6c6]DONE  [s]%s[/s][/color]\n" % st[0]
-		else:
-			left += 1
-			s += "[color=#ddd]- %s[/color]\n" % st[0]
-	if left == 0:
+	var done := 0
+	var next := ""
+	for i in range(steps.size()):
+		if steps[i][1]:
+			done += 1
+			if not _steps_seen.has(i):
+				_steps_seen[i] = true
+				if steps_shown:
+					_step_done = steps[i][0]
+					_step_done_t = 5.0
+		elif next == "":
+			next = steps[i][0]
+	steps_shown = true
+	if done == steps.size():
 		Game.stats["first_steps_done"] = 1
 		Game.emit_signal("notify", "First steps done - you're running a real fish store now!", Color(0.6, 1, 0.6))
 		steps_box.visible = false
 		return
-	steps_label.text = s.strip_edges()
+	# one goal at a time; the one just finished stays ticked off for a moment
+	var s := "[color=#7fd8ff][b]Next  %d / %d[/b][/color]  [color=#889]%s: help[/color]\n" % [done + 1, steps.size(), Game.key_name("help")]
+	if _step_done_t > 0.0:
+		_step_done_t -= 0.5
+		s += "[color=#6c6][s]%s[/s][/color]\n" % _step_done
+	s += "[color=#eee]%s[/color]" % next
+	if steps_label.text != s:
+		steps_label.text = s
+		steps_box.size.y = 0.0
 	steps_box.visible = current_panel == null and not help_panel.visible
 
 func _build_help() -> Control:
@@ -304,6 +324,7 @@ func _build_help() -> Control:
 [b]Controls:[/b] WASD move, Shift sprint, [b]{crouch}[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]{interact}[/b]/Left click interact, [b]{secondary}[/b]/Right click secondary, [b]{drop}[/b] drop box, [b]{pack}[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]{phone}[/b] phone (FinFeed, camera, texts, weather, tank monitor, bank, mobile orders), [b]{help}[/b] help, [b]Esc[/b] menu.
 
 [b]1. Order stock[/b] at the [color=#9fe]computer in the back room[/color]. A delivery truck drops boxes in the back room soon after.
+[b]Hand truck:[/b] the red platform truck in the back room carries [b]8 boxes in one trip[/b]. {interact} takes the handle, {interact} on a box loads it (hold it down to load everything nearby), {drop} lets go. Then take boxes off it right by the shelf, or press {secondary} at the storage rack to store them all.
 [b]2. Stock shelves:[/b] pick up a product box and press {interact} on a shelf slot to put items out. Customers buy what's on the shelves. {secondary} takes one back. A [b]Snack Vending Machine[/b] (Furniture tab) sells snacks (Snacks tab) by itself: fill its rows the same way.
 [b]3. Live fish:[/b] carry a fish box to a tank and press {interact} to release one fish ({secondary} releases all). Saltwater fish need a saltwater tank, sharks need the 300 gal Shark Tank. Corals need a reef light or they bleach.
 [b]4. Decorate:[/b] carry plants or decorations to a tank and press {interact}. Fish hide inside skulls, castles, caves and logs, and peck and play with live plants.
@@ -1751,14 +1772,15 @@ func _on_new_post(post: Dictionary) -> void:
 	Game.emit_signal("notify", "New FinFeed review: %d star%s from @%s - check FinFeed on your phone." % [stars,
 		"" if stars == 1 else "s", post.user], Color(1, 0.85, 0.4) if stars >= 4 else Color(1, 0.6, 0.5))
 
-## Wall paint, trim, floor and posters. Each option is bought once; switching back to it is free.
+## Paint, trim, floor and murals are applied at once; everything else is placed by hand.
 func _tab_decorate(tab: Control) -> void:
 	tab.add_child(_lbl("Make the store your own. A nicely decorated store gets better reviews.   Style score: %d / 10" %
 		Game.decor_score(), 17, Color(0.7, 0.9, 1)))
 	var sc := _scroll(640)
 	tab.add_child(sc[0])
 	var v: VBoxContainer = sc[1]
-	for sec in [["Wall paint", "wall", Data.WALL_PAINTS], ["Trim & stripes", "trim", Data.TRIMS], ["Floor", "floor", Data.FLOORS]]:
+	for sec in [["Wall paint", "wall", Data.WALL_PAINTS], ["Trim & stripes", "trim", Data.TRIMS], ["Floor", "floor", Data.FLOORS],
+			["Wall mural", "mural", Data.MURALS]]:
 		v.add_child(_lbl(sec[0], 20, Color(0.6, 0.9, 1)))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 10)
@@ -1772,7 +1794,7 @@ func _tab_decorate(tab: Control) -> void:
 			swatch.color = col
 			swatch.custom_minimum_size = Vector2(26, 26)
 			swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var current: bool = Game.decor[kind] == id
+			var current: bool = Game.decor.get(kind, "none") == id
 			var price := "owned" if Game.decor_owns(kind, id) else Mk.money(float(it.cost))
 			var b := _btn("%s%s  (%s)" % ["> " if current else "", it.name, price], func():
 				if Game.set_decor(kind, id):
@@ -1780,38 +1802,52 @@ func _tab_decorate(tab: Control) -> void:
 				_refresh_computer(), current)
 			flow.add_child(_hbox([swatch, b], 4))
 		v.add_child(flow)
-	v.add_child(_lbl("Posters", 20, Color(0.6, 0.9, 1)))
-	v.add_child(_lbl("Pick a poster for each wall spot. A poster design is bought once and can be hung anywhere.", 15,
-		Color(0.75, 0.8, 0.85)))
-	var ids: Array = Data.POSTERS.keys()
-	for i in range(main.POSTER_SLOT_NAMES.size()):
-		var ob := OptionButton.new()
-		ob.focus_mode = Control.FOCUS_NONE
-		ob.custom_minimum_size.x = 340
-		ob.add_item("(empty)")
-		var cur: String = Game.decor.posters.get(str(i), "")
-		for k in range(ids.size()):
-			var pid: String = ids[k]
-			var pd: Dictionary = Data.POSTERS[pid]
-			ob.add_item("%s  (%s)" % [pd.name, "owned" if Game.decor_owns("poster", pid) else Mk.money(float(pd.cost))])
-			if pid == cur:
-				ob.select(k + 1)
-		var slot := i
-		ob.item_selected.connect(func(idx):
-			if Game.set_decor("poster", "" if idx == 0 else ids[idx - 1], slot) and idx > 0:
-				Sfx.play("kaching", -8.0)
-			_refresh_computer())
-		var nm := _lbl(main.POSTER_SLOT_NAMES[i], 16)
-		nm.custom_minimum_size.x = 220
-		var row := _hbox([nm, ob])
-		if cur != "":
-			var prev := TextureRect.new()
-			prev.texture = PosterArt.texture(cur)
-			prev.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			prev.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-			prev.custom_minimum_size = Vector2(36, 50)
-			row.add_child(prev)
-		v.add_child(row)
+	v.add_child(_lbl("Place it yourself", 20, Color(0.6, 0.9, 1)))
+	v.add_child(_lbl("Pick something, then walk into the store and choose the spot. Each design is bought once and can be used as often as you like. Look at anything you placed and press %s to move it or put it away." % Game.key_name("pack"),
+		15, Color(0.75, 0.8, 0.85)))
+	v.get_child(-1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for sec in [["Rugs", "rug"], ["Potted plants", "plant"], ["Benches", "bench"], ["Neon store name", "sign"], ["Posters", "poster"]]:
+		v.add_child(_lbl(sec[0], 17, Color(0.85, 0.92, 1)))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 10)
+		flow.add_theme_constant_override("v_separation", 8)
+		var kind: String = sec[1]
+		for id in Data.DECOR_KINDS[kind]:
+			var it: Dictionary = Data.DECOR_KINDS[kind][id]
+			var pic: Control
+			if kind == "poster":
+				var prev := TextureRect.new()
+				prev.texture = PosterArt.texture(id)
+				prev.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				prev.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+				prev.custom_minimum_size = Vector2(36, 50)
+				pic = prev
+			else:
+				var sw := ColorRect.new()
+				sw.color = it.color
+				sw.custom_minimum_size = Vector2(26, 26)
+				pic = sw
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var n := 0
+			for q in Game.decor.items:
+				if q.kind == kind and q.id == id:
+					n += 1
+			var price := "owned" if Game.decor_owns(kind, id) else Mk.money(float(it.cost))
+			var b := _btn("%s  (%s%s)" % [it.name, price, ", %d placed" % n if n > 0 else ""], func(): _place_decor(kind, id))
+			flow.add_child(_hbox([pic, b], 4))
+		v.add_child(flow)
+
+func _place_decor(kind: String, id: String) -> void:
+	if Game.decor.items.size() >= Data.MAX_DECOR_ITEMS:
+		Game.emit_signal("notify", "That's plenty of decoration - put something away first.", Color(1, 0.8, 0.4))
+		return
+	var had := Game.decor_owns(kind, id)
+	if not Game.buy_decor(kind, id):
+		return
+	if not had:
+		Sfx.play("kaching", -8.0)
+	close_panel()
+	main.placer.start({"kind": kind, "id": id, "x": 0.0, "y": 1.9 if StoreDecor.on_wall(kind) else 0.0, "z": 0.0, "yaw": 0.0})
 
 func _tab_store(tab: Control) -> void:
 	var name_edit := LineEdit.new()

@@ -175,7 +175,7 @@ func _drop_fish_box() -> void:
 		var p: Vector3 = global_transform * Vector3(0, 0.3, -0.5)
 		fish_box.global_transform = Transform3D(global_basis, p)
 		fish_box.collision_layer = 4
-		fish_box.collision_mask = 1 | 4
+		fish_box.collision_mask = 1 | 4 | 16
 		fish_box.freeze = false
 		if fish_box.has_meta("claimed"):
 			fish_box.remove_meta("claimed")

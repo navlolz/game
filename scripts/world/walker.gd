@@ -320,6 +320,7 @@ func walk_process(delta: float) -> void:
 			_animate(false, delta)
 			return
 	_wait_total = 0.0
+	_around_truck(delta)
 	if not arrived:
 		if path_i >= path.size():
 			arrived = true
@@ -338,6 +339,28 @@ func walk_process(delta: float) -> void:
 				face_dir = to
 				moving = true
 	_animate(moving, delta)
+
+## Someone left the hand truck in the way: step around it. Only the body moves aside, the route stays.
+var _aside := Vector3.ZERO
+func _around_truck(delta: float) -> void:
+	var want := Vector3.ZERO
+	var t = main.hand_truck
+	if t != null and not arrived and face_dir.length() > 0.01:
+		var to: Vector3 = global_position - t.global_position
+		to.y = 0.0
+		if to.length() < 1.5:
+			var dir := face_dir.normalized()
+			var side := Vector3(-dir.z, 0, dir.x)
+			var off := to.dot(side)
+			var ahead := absf(to.dot(dir))
+			if absf(off) < 0.95 and ahead < 1.4:
+				if _aside.length() > 0.05:
+					side *= signf(_aside.dot(side))
+				elif off < 0.0:
+					side = -side
+				want = side * (0.95 - to.dot(side)) * clampf((1.4 - ahead) / 0.6, 0.0, 1.0)
+	if want != Vector3.ZERO or _aside.length() > 0.001:
+		_aside = _aside.move_toward(want, delta * 1.6)
 
 var _wait_total := 0.0
 var reaching := false   # right arm held out in front
@@ -387,6 +410,8 @@ func _animate(moving: bool, delta: float) -> void:
 				elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.12, k)
 	if crouch_k > 0.0 or body_root.position != Vector3.ZERO:
 		_squat(smoothstep(0.0, 1.0, crouch_k))
+	if _aside != Vector3.ZERO:
+		body_root.position += global_transform.basis.inverse() * _aside
 	for h in holds:
 		if h.get_child_count() > 0:
 			h.global_basis = global_basis * Basis.from_scale(body_root.scale)

@@ -16,8 +16,6 @@ func _ready() -> void:
 	Game.set_decor("wall", "seafoam")
 	Game.set_decor("trim", "kelp")
 	Game.set_decor("floor", "oak")
-	for i in range(4):
-		Game.set_decor("poster", ["neon", "reef", "betta", "koi"][i], i)
 	for i in range(6):
 		main._spawn_customer()
 		var c = main.customers[-1]

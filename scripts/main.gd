@@ -5,6 +5,9 @@ const PlayerScript := preload("res://scripts/player.gd")
 const TankScript := preload("res://scripts/world/tank.gd")
 const ShelfScript := preload("res://scripts/world/shelf.gd")
 const BasketRackScript := preload("res://scripts/world/basket_rack.gd")
+const HandTruckScript := preload("res://scripts/world/hand_truck.gd")
+const DecorItemScript := preload("res://scripts/world/decor_item.gd")
+const DecorPlacerScript := preload("res://scripts/world/decor_placer.gd")
 const VendingScript := preload("res://scripts/world/vending.gd")
 const BoxScript := preload("res://scripts/world/box.gd")
 const CustomerScript := preload("res://scripts/world/customer.gd")
@@ -38,6 +41,9 @@ var interior_lights := []
 var tanks := []
 var shelves := []
 var basket_rack               # shopping baskets just inside the door
+var hand_truck                # carries up to eight boxes in one trip
+var decor_root: Node3D
+var placer                    # moves decorations around
 var vendors := []             # snack machines
 var customers := []
 var staff_nodes := []
@@ -161,6 +167,13 @@ func _build_world() -> void:
 	marker_root = Node3D.new()
 	add_child(marker_root)
 	_build_shell()
+	decor_root = Node3D.new()
+	add_child(decor_root)
+	build_decor()
+	placer = Node3D.new()
+	placer.set_script(DecorPlacerScript)
+	add_child(placer)
+	placer.setup(self)
 	_build_backroom()
 	if Sfx.is_web():
 		# the roof already keeps the sun out: in the browser, stop everything inside (tanks, shelves,
@@ -183,8 +196,15 @@ func _build_world() -> void:
 	basket_rack.setup(self)
 	for f in Game.fixtures:
 		_spawn_fixture(f)
+	hand_truck = Node3D.new()
+	hand_truck.set_script(HandTruckScript)
+	add_child(hand_truck)
+	hand_truck.setup(self)
+	hand_truck.from_save(Game.hand_truck)
 	for b in Game.boxes:
-		spawn_box(b, Vector3(b.pos[0], b.pos[1], b.pos[2]))
+		var nb = spawn_box(b, Vector3(b.pos[0], b.pos[1], b.pos[2]))
+		if b.get("truck", false):
+			hand_truck.load_box(nb, true)
 	player = CharacterBody3D.new()
 	player.set_script(PlayerScript)
 	add_child(player)
@@ -200,6 +220,7 @@ func _build_world() -> void:
 	Game.state_changed.connect(_on_state_changed)
 	Game.decor_changed.connect(func():
 		_build_shell()
+		build_decor()
 		rebake_nav())
 	Game.new_day.connect(_on_new_day)
 	_on_open_changed(false)
@@ -792,7 +813,7 @@ func _build_shell() -> void:
 		Mk.box(shell, Vector3(0.3, 0.4, 12), accent, Vector3(ex, h - 0.2, 0))
 	if Game.upgrade_level("comfy_queue") > 0 and register:
 		register.add_lounge()
-	_build_posters()
+	StoreDecor.mural(shell, rx, wall_col, accent)
 	# walls, trim, facade, posters... -> a few merged meshes; the doors, sign lamps and sensor light stay
 	var keep: Array = door_panels.duplicate()
 	keep.append(door_sensor_led)
@@ -801,45 +822,47 @@ func _build_shell() -> void:
 	keep.append_array(staff_doors)
 	StaticBatch.merge(shell, 30.0, keep)
 
-## Wall spots for posters: [position, facing yaw]. Back wall either side of the staff door,
-## and along both side walls (the right wall moves out with expansions).
-func poster_slots() -> Array:
-	var rx := right_x()
-	var out := []
-	for x in [-6.6, -3.4, 3.2, 6.2]:
-		out.append([Vector3(x, 2.2, -5.98), 0.0])
-	for z in [-3.6, 0.0, 3.6]:
-		out.append([Vector3(-7.98, 2.2, z), PI * 0.5])
-	for z in [-3.6, 0.0, 3.6]:
-		out.append([Vector3(rx - 0.02, 2.2, z), -PI * 0.5])
-	return out
-
-const POSTER_SLOT_NAMES := ["Back wall, far left", "Back wall, left", "Back wall, right", "Back wall, far right",
-	"Left wall, back", "Left wall, middle", "Left wall, front", "Right wall, back", "Right wall, middle", "Right wall, front"]
-
-func _build_posters() -> void:
-	var slots := poster_slots()
-	for k in Game.decor.posters:
-		var i := int(k)
-		if i < 0 or i >= slots.size() or not Data.POSTERS.has(Game.decor.posters[k]):
-			continue
-		var pd: Dictionary = Data.POSTERS[Game.decor.posters[k]]
+## Rugs, plants, benches, posters and signs, wherever the player put them.
+func build_decor() -> void:
+	for c in decor_root.get_children():
+		decor_root.remove_child(c)
+		c.queue_free()
+	_decor_name = Game.store_name
+	var rugs := 0
+	for it in Game.decor.items:
 		var n := Node3D.new()
-		n.position = slots[i][0]
-		n.rotation.y = slots[i][1]
-		shell.add_child(n)
-		Mk.box(n, Vector3(0.86, 1.18, 0.02), Color(0.12, 0.1, 0.08), Vector3(0, 0, 0.005))      # frame
-		var art := Mk.quad(n, Vector2(0.78, 1.07), Color.WHITE, Vector3(0, 0, 0.017))
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = PosterArt.texture(Game.decor.posters[k])
-		m.roughness = 0.6
-		art.material_override = m
-		# title on one line, sized to fit the poster's width
-		var t := Mk.label(n, pd.title, mini(56, int(460.0 / maxf(1.0, pd.title.length()))), Vector3(0, -0.35, 0.02),
-			Color(1, 1, 1))
-		t.outline_size = 6
-		var sub := Mk.label(n, pd.sub, 24, Vector3(0, -0.45, 0.02), Color(0.9, 0.9, 0.85))
-		sub.outline_size = 4
+		n.set_script(DecorItemScript)
+		decor_root.add_child(n)
+		n.setup(self, it)
+		if it.kind == "rug":
+			n.position.y = 0.037 + 0.002 * (rugs % 8)      # a rug laid over another one lies on top
+			rugs += 1
+	var solid := []
+	for it in Game.decor.items:
+		if StoreDecor.solid(it.kind):
+			solid.append([it.x, it.z, it.yaw, it.kind])
+	if solid != _decor_solid:
+		_decor_solid = solid
+		if world_ready:
+			rebake_nav()      # people walk around plants and benches
+
+var _decor_solid := []
+var _decor_name := ""
+
+## New furniture goes in: anything of yours standing right there is put away first.
+func _clear_decor_at(pos: Vector3, rot: float, hx: float, hz: float) -> void:
+	var gone := []
+	for it in Game.decor.items:
+		if StoreDecor.solid(it.kind):
+			var h := StoreDecor.half(it.kind, it.id)
+			var l := (Vector3(float(it.x), 0, float(it.z)) - pos).rotated(Vector3.UP, -rot)
+			if absf(l.x) < hx + minf(h.x, h.z) and absf(l.z) < hz + minf(h.x, h.z):
+				gone.append(it)
+	if gone.is_empty():
+		return
+	Game.decor.items = Game.decor.items.filter(func(x): return not gone.any(func(q): return is_same(q, x)))
+	Game.emit_signal("notify", "%s was in the way and has been put away." % Data.DECOR_KINDS[gone[0].kind][gone[0].id].name, Color(1, 0.85, 0.5))
+	build_decor()
 
 ## Wall plate beside the back-room doors: one rocker for the store's lights, one for every aquarium's.
 var _rockers := []
@@ -1012,13 +1035,23 @@ func _build_backroom() -> void:
 	Mk.label(rack, "STORAGE", 40, Vector3(0, 2.85, 0.31), Color(1, 0.8, 0.4))
 	var rb := Mk.collider(rack, Vector3(3.0, 2.1, 0.6), Vector3(0, 1.05, 0))
 	rb.set_meta("interact", rack)
+	rack.set_meta("storage_rack", true)
 	rack.prompt_fn = func(p, _h):
+		if p.pushing != null and p.pushing.products() > 0:
+			return "[F] Store all %d boxes from the hand truck   [E] Open storage" % p.pushing.products()
 		if p.held == null:
 			return "[E] Open storage (%d items stored)" % _backstock_total()
 		if p.held.content.type == "product":
 			return "[E] Put %s into storage" % p.held.title()
 		return "Only products can go in storage"
 	rack.interact_fn = func(p, action, _h):
+		if action == "secondary" and p.pushing != null:
+			var n: int = p.pushing.store_all()
+			if n > 0:
+				Game.emit_signal("notify", "Stored %d boxes from the hand truck." % n, Color(0.7, 0.9, 1))
+				Sfx.play("drop", -10.0)
+				refresh_storage_vis()
+			return
 		if action != "interact":
 			return
 		if p.held == null:
@@ -1147,7 +1180,9 @@ func place_fixture(slot_id: String, box) -> void:
 	else:
 		f.shelf = Game.new_shelf_data(type)
 	Game.fixtures.append(f)
-	_spawn_fixture(f)
+	var built := _spawn_fixture(f)
+	if built != null:
+		_clear_decor_at(built.position, built.rotation.y, built.W * 0.5, 0.36)
 	player.release_held()
 	Game.emit_signal("notify", "Built %s!" % Data.FIXTURES[type].name, Color(0.6, 1, 0.7))
 	rebake_nav()
@@ -1861,8 +1896,11 @@ func _on_state_changed() -> void:
 	if Game.expansion != _last_exp:
 		_last_exp = Game.expansion
 		_build_shell()
+		build_decor()
 		_rebuild_markers()
 		rebake_nav()
+	if _decor_name != Game.store_name:
+		build_decor()
 	if store_sign and is_instance_valid(store_sign):
 		store_sign.text = Game.store_name
 		for sd in sign_sides:
@@ -1918,6 +1956,11 @@ func save_now(quiet := false) -> void:
 	for b in box_root.get_children():
 		if b.has_method("to_save") and not b.is_queued_for_deletion():
 			bs.append(b.to_save())
+	for b in hand_truck.boxes():
+		var td: Dictionary = b.to_save()
+		td.truck = true
+		bs.append(td)
+	Game.hand_truck = hand_truck.to_save()
 	if player and player.held != null and is_instance_valid(player.held):
 		var d: Dictionary = player.held.to_save()
 		d.pos = [player.global_position.x, 0.5, player.global_position.z]

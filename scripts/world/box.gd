@@ -12,7 +12,7 @@ func setup(p_main, c: Dictionary) -> void:
 	if c.get("delivery", false):
 		content.delivery = true   # fresh off the truck: a stocker may carry it to storage
 	collision_layer = 4
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | 16      # shop, other boxes, the parked hand truck
 	mass = 4.0
 	var col := Color(0.72, 0.55, 0.35)
 	var stripe := Color(0.9, 0.85, 0.7)
@@ -140,6 +140,7 @@ func title() -> String:
 
 func refresh() -> void:
 	label.text = title()
+	label.pixel_size = minf(0.0025, size.x * 0.94 / maxf(1.0, label.text.length() * label.font_size * 0.56))      # stays on the lid
 
 func consume(n: int) -> void:
 	content.count -= n
@@ -155,12 +156,24 @@ func add_units(n: int) -> void:
 	content.count += n
 	refresh()
 
+## The hand truck this box is riding on, or null.
+func truck():
+	var p := get_parent()
+	return p.get_parent() if p != null and p.get_parent() == main.hand_truck else null
+
 func get_prompt(player, _hit := Vector3.ZERO) -> String:
+	if player.pushing != null:
+		return "[E] Load %s  (hold E: load everything nearby)" % title() if player.pushing.has_room(self) else "The hand truck is full   [Q] Let go"
+	if player.held != null and truck() != null:
+		return truck().get_prompt(player)
 	if player.held != null:
 		return title()
 	return "[E] Pick up: " + title()
 
 func interact(player, action: String, _hit := Vector3.ZERO) -> void:
+	if player.held != null and truck() != null:
+		truck().interact(player, action)
+		return
 	if action == "interact" and player.held == null:
 		player.pick_up(self)
 
