@@ -354,7 +354,7 @@ func show_main_menu() -> void:
 	main_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# a dark wash from the left, so the menu reads well over the aquarium
 	var g := Gradient.new()
-	g.colors = PackedColorArray([Color(0.01, 0.05, 0.07, 0.94), Color(0.01, 0.05, 0.07, 0.72), Color(0.01, 0.05, 0.07, 0.0)])
+	g.colors = PackedColorArray([Color(0.01, 0.07, 0.09, 0.78), Color(0.01, 0.07, 0.09, 0.5), Color(0.01, 0.05, 0.07, 0.0)])
 	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
@@ -364,7 +364,7 @@ func show_main_menu() -> void:
 	wash.texture = gt
 	wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	wash.set_anchors_preset(Control.PRESET_FULL_RECT)
-	wash.anchor_right = 0.58
+	wash.anchor_right = 0.5
 	main_menu.add_child(wash)
 	var cover := ColorRect.new()
 	cover.color = Color(0.012, 0.045, 0.06)

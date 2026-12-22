@@ -13,11 +13,11 @@ func setup(p_main) -> void:
 	Game.power_out = false
 	main.lights_on = true
 	main.sun.visible = false
-	var room := Mk.box(self, Vector3(9, 6, 7), Mk.mat(Color(0.016, 0.05, 0.065), 1.0), Vector3(0, 1.2, 1.5))
+	var room := Mk.box(self, Vector3(9, 6, 7), Mk.mat(Color(0.05, 0.13, 0.15), 1.0), Vector3(0, 1.2, 1.5))
 	(room.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_FRONT
 	var td: Dictionary = Game.showpiece_tank()
 	td.dirt = 0.0
-	td.light = 3
+	td.light = 1
 	for sp in ["angelfish", "angelfish", "dwarf_gourami", "dwarf_gourami", "cherry_barb", "cherry_barb", "cherry_barb"]:
 		if Data.FISH.has(sp):
 			td.fish.append(Game.new_fish(sp))
@@ -29,6 +29,16 @@ func setup(p_main) -> void:
 	tank.setup(main, {"uid": -1, "type": "tank_125", "slot": "", "tank": td})
 	for l in tank.find_children("*", "Label3D", true, false):
 		l.visible = false
+	# soft light from the camera's side, so the fish and plants facing us aren't in the shade of the hood
+	for q in [[Vector3(-0.9, 1.75, 1.5), Color(1.0, 0.93, 0.8), 1.5], [Vector3(1.1, 1.7, 1.4), Color(0.75, 0.95, 1.0), 1.4]]:
+		var l := OmniLight3D.new()
+		l.position = q[0]
+		l.light_color = q[1]
+		l.light_energy = q[2]
+		l.omni_range = 3.6
+		l.light_specular = 0.0
+		l.shadow_enabled = false
+		add_child(l)
 	cam = Camera3D.new()
 	cam.fov = 46
 	cam.near = 0.03

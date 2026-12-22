@@ -145,6 +145,11 @@ func _tend(morning: bool) -> void:
 			f.hunger = 0.0
 			f.health = 100.0
 			f.sick = false
+		if endgame:      # surplus babies are given away, a tank full of snails sells nothing
+			var n: Dictionary = t.species_counts()
+			for sp in n:
+				if int(n[sp]) > 10:
+					t.take_fish(sp, int(n[sp]) - 10)
 		if morning:
 			Game.today.water_changes += 1
 
@@ -261,6 +266,11 @@ func _invest() -> void:
 	if Game.expansion < 3 and Game.level() >= Data.EXPANSIONS[Game.expansion].level:
 		opts.append(["expansion", "expansion %d" % (Game.expansion + 1), float(Data.EXPANSIONS[Game.expansion].cost), ""])
 	opts.sort_custom(func(a, b): return a[2] < b[2])
+	if endgame:      # like a sensible player: fill the room, then save up for the next expansion, then the extras
+		var prio := {"fixture": 0, "expansion": 1, "license": 2, "upgrade": 3}
+		opts.sort_custom(func(a, b): return a[2] < b[2] if prio[a[0]] == prio[b[0]] else prio[a[0]] < prio[b[0]])
+		if Game.day <= 6 and opts.size() > 1 and opts[0][0] == "expansion":
+			opts.append(opts.pop_front())
 	if opts.is_empty() and endgame and complete_on == 0 and Game.expansion == 3:
 		complete_on = Game.day
 		print("DAY everything bought on day %d" % Game.day)
