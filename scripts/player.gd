@@ -189,7 +189,17 @@ func _physics_process(delta: float) -> void:
 			crouch_toggle = false   # Space stands back up
 		else:
 			velocity.y = 4.5
+	var stood := global_position
 	move_and_slide()
+	if unwedge and pushing == null and dir != Vector3.ZERO and velocity.y <= 0.0 \
+			and Vector2(global_position.x - stood.x, global_position.z - stood.z).length() < spd * delta * 0.1:
+		# Touching a wall and the flat ground at the same moment, the physics can blame the ground and refuse to slide along
+		# the wall: the player froze on the spot. So slide by hand, one direction at a time, just clear of the floor.
+		position.y = maxf(position.y, 0.0) + 0.02
+		move_and_collide(Vector3(dir.x * spd * delta, 0, 0))
+		move_and_collide(Vector3(0, 0, dir.z * spd * delta))
+		if Vector2(global_position.x - stood.x, global_position.z - stood.z).length() < 0.001:
+			global_position -= dir * 0.003      # a touch too deep in the corner: back out of it
 	if pushing != null:
 		pushing.place()
 	eye_h = move_toward(eye_h, CROUCH_EYE if crouching else STAND_EYE, delta * 4.0)
@@ -201,6 +211,8 @@ func _physics_process(delta: float) -> void:
 	_hold_load(delta)
 	if held != null and is_instance_valid(held):
 		hand.position.y = HAND.y + sin(step_t * 0.5) * 0.01
+
+var unwedge := true
 
 func _update_look() -> void:
 	_look_at_what()
