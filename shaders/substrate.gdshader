@@ -73,7 +73,8 @@ void fragment() {
 	float sp = h1(floor(uv / 0.0012));
 	float sp2 = h1(floor(uv / 0.0021) + 9.0);
 	vec3 sand = color.rgb * vec3(1.03, 0.97, 0.87) * (0.8 + 0.26 * sp) * (0.95 + 0.1 * r);
-	sand *= mix(1.0, 0.72, step(0.93, sp2));                                 // a few darker grains
+	vec2 gp = fract(uv / 0.0021) - 0.5;
+	sand *= mix(1.0, 0.86, step(0.93, sp2) * smoothstep(0.45, 0.2, length(gp)));      // a few darker grains
 	col = mix(gravel, sand, sandy);
 	col = mix(col, vec3(0.25, 0.3, 0.1), dirt * 0.5);
 	if (loose > 0.0) {

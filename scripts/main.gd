@@ -75,12 +75,12 @@ func _ready() -> void:
 	hud.show_main_menu()
 
 # ================================================================= world setup
-func start_game(load_save: bool) -> void:
+func start_game(load_save: bool, how_hard := 1) -> void:
 	if load_save:
 		if not Game.load_game():
-			Game.new_game()
+			Game.new_game(how_hard)
 	else:
-		Game.new_game()
+		Game.new_game(how_hard)
 	_build_world()
 	hud.show_game_ui()
 	Game.emit_signal("notify", "Welcome to %s! Press H for help." % Game.store_name, Color(0.6, 0.9, 1))

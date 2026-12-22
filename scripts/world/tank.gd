@@ -1262,6 +1262,28 @@ func _update_substrate(dirt: float) -> void:
 		_sub_mat.set_shader_parameter("bumpy", 0.0)
 		_sub_mat.set_shader_parameter("loose", 0.0)
 
+var debris: TankDebris          # crumbs, droppings and floating gunk
+var _intakes := []              # where the filter pulls things in (water_root space)
+
+func get_debris() -> TankDebris:
+	if debris == null:
+		debris = TankDebris.new()
+		water_root.add_child(debris)
+		debris.setup(self)
+		debris.intakes = _intakes
+	return debris
+
+func _add_intake(world: Vector3, r: float, reach: float, spongy: bool) -> void:
+	_intakes.append([world - water_root.position, r, reach, spongy])
+
+## The filter just swallowed something: a tiny swirl of the sponge's own dust.
+func filter_gulp(n: Array, _p: Vector3) -> void:
+	td["filter_ate"] = int(td.get("filter_ate", 0)) + 1
+	if n[3] and is_instance_valid(_sponge):
+		var tw := _sponge.create_tween()
+		tw.tween_property(_sponge, "scale", Vector3(1.03, 0.985, 1.03), 0.08)
+		tw.tween_property(_sponge, "scale", Vector3.ONE, 0.2)
+
 var bed: GravelBed              # the loose stones on top (made the first time you come near)
 
 ## A look shared by the bed and the loose stones on it.
@@ -1384,6 +1406,7 @@ func refresh_equipment() -> void:
 		var wm := Mk.cyl(equip_root, 0.03, 0.03, 0.05, Color(0.12, 0.12, 0.14), Vector3(wx, wy, wz), 12)
 		wm.rotation.z = PI * 0.5
 		Mk.cyl(equip_root, 0.034, 0.03, 0.015, Color(0.2, 0.22, 0.25), Vector3(wx - 0.03, wy, wz), 12).rotation.z = PI * 0.5
+	_intakes.clear()
 	var src := Vector2(0.5, 0.1)
 	var strength := 0.0
 	flow_power = 0.0
@@ -1444,19 +1467,21 @@ var _sponge: MeshInstance3D
 func _update_sponge() -> void:
 	if _sponge == null or not is_instance_valid(_sponge):
 		return
-	var g := clampf(float(td.dirt) / 80.0, 0.0, 1.0)
-	var c := Color(0.28, 0.3, 0.33).lerp(Color(0.33, 0.29, 0.14), g)
-	_sponge.material_override = Mk.mat(c.lerp(Color(0.2, 0.26, 0.1), g * g * 0.5), 0.95)
+	if not _sponge.material_override is ShaderMaterial:
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/foam.gdshader")
+		_sponge.material_override = m
+	_sponge.material_override.set_shader_parameter("gunk", clampf(float(td.dirt) / 80.0, 0.0, 1.0))
 
 func _build_sponge_filter() -> Vector2:
 	var x := W * 0.5 - 0.07
 	var z := -D * 0.5 + 0.065
 	var base_y := water_root.position.y + floor_y()
 	Mk.cyl(equip_root, 0.045, 0.045, 0.012, Color(0.1, 0.1, 0.1), Vector3(x, base_y + 0.006, z), 12)
-	_sponge = Mk.cyl(equip_root, 0.04, 0.04, 0.09, Color(0.28, 0.3, 0.33), Vector3(x, base_y + 0.057, z), 12)
+	_sponge = Mk.cyl(equip_root, 0.036, 0.041, 0.09, Color(0.28, 0.3, 0.33), Vector3(x, base_y + 0.057, z), 28)
+	(_sponge.mesh as CylinderMesh).rings = 26
 	_update_sponge()
-	for k in range(3):
-		Mk.cyl(equip_root, 0.041, 0.041, 0.004, Color(0.2, 0.22, 0.25), Vector3(x, base_y + 0.03 + k * 0.03, z), 12)
+	_add_intake(Vector3(x, base_y + 0.057, z), 0.04, 0.15, true)
 	var tube_bot := base_y + 0.1
 	var tube_top := _surf_y() - 0.015
 	Mk.cyl(equip_root, 0.009, 0.009, tube_top - tube_bot, _clear_tube_mat(), Vector3(x, (tube_top + tube_bot) * 0.5, z), 8)
@@ -1492,6 +1517,7 @@ func _build_hob_filter(top: float) -> Vector2:
 	Mk.cyl(equip_root, 0.012, 0.012, top - in_bot, Color(0.15, 0.17, 0.2), Vector3(ix, (top + in_bot) * 0.5, back + 0.03), 10)
 	var strainer := Mk.cyl(equip_root, 0.017, 0.017, 0.07, Color(0.08, 0.08, 0.08), Vector3(ix, in_bot - 0.02, back + 0.03), 10)
 	strainer.name = "Strainer"
+	_add_intake(Vector3(ix, in_bot - 0.02, back + 0.03), 0.017, 0.16, false)
 	if _powered:
 		var fall := lip_y - surf + 0.035   # pours on below the surface line
 		var mid_y := lip_y - fall * 0.5
@@ -1555,6 +1581,7 @@ func _build_canister_filter(top: float) -> Vector2:
 	var in_bot := water_root.position.y + floor_y() + 0.09
 	Mk.cyl(equip_root, 0.01, 0.01, hy - in_bot, Color(0.15, 0.17, 0.2), Vector3(in_x, (hy + in_bot) * 0.5, in_z), 8)
 	Mk.cyl(equip_root, 0.016, 0.016, 0.07, Color(0.08, 0.08, 0.08), Vector3(in_x, in_bot - 0.02, in_z), 10)
+	_add_intake(Vector3(in_x, in_bot - 0.02, in_z), 0.016, 0.18, false)
 	if _powered:
 		var center := Vector3(in_x - bar_len * 0.5, bar_y, out_z + 0.012)
 		var jets := _particles(center, Vector3(0, -0.05, 1), 0.28, D / 0.22, 70, 6.0, Vector3(0, 0.05, 0), 0.0028,
@@ -2010,6 +2037,8 @@ func _update_fish_step(delta: float) -> void:
 		_near = not _near
 		light.shadow_enabled = _want_shadow and _near
 	cam_d = d - W
+	if debris == null and d < W + 3.0:
+		get_debris()
 	if bed == null:
 		if d < W + GravelBed.SHOW_FAR:
 			get_bed()
@@ -2145,7 +2174,21 @@ func _process(delta: float) -> void:
 		var life: float = b.get_meta("life") - delta
 		b.set_meta("life", life)
 		var fl: float = b.get_meta("float", 0.0)
-		if fl > 0.0:
+		var tug := debris.pull(b.position) if debris and fl <= 0.0 else Vector3.ZERO
+		if tug != Vector3.ZERO:              # drifted too close to the filter
+			b.position += tug * delta
+			b.rotate_y(delta * 4.0)
+			b.set_meta("landed", false)
+			var c2 := debris.caught(b.position)
+			if c2 >= 0:
+				var fc: Color = b.material_override.albedo_color if b.material_override is StandardMaterial3D else Color(0.8, 0.5, 0.3)
+				debris.add(TankDebris.CRUMB, b.position, Vector3.ZERO, Vector3(0.004, 0.0008, 0.003), fc, 6.0)
+				debris.items[-1][8] = 2.2 if _intakes[c2][3] else 0.15
+				filter_gulp(_intakes[c2], b.position)
+				food_bits.erase(b)
+				b.queue_free()
+				continue
+		elif fl > 0.0:
 			b.set_meta("float", fl - delta)
 			b.position.y = water_h - 0.004 + sin(life * 3.0 + b.position.x * 40.0) * 0.001
 		elif b.position.y > floor_y() + 0.004:

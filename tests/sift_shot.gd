@@ -41,6 +41,43 @@ func _ready() -> void:
 	g.sift_fwd = Vector3(1, 0, 0.15).normalized()
 	g.sift_left = 4
 	Engine.time_scale = 0.5
+	if OS.get_environment("MOUTH") != "":
+		cam.fov = 18
+		RenderingServer.render_loop_enabled = false
+		for q in range(900):
+			await get_tree().process_frame
+			var m: Vector3 = t.water_root.to_global(g._mouth())
+			cam.global_position = m + Vector3(0.12, 0.05, 0.42)
+			cam.look_at(m + Vector3(-0.02, 0, 0))
+			if g.sift_step == 0 and g.mouth_open > 0.8:
+				RenderingServer.render_loop_enabled = true
+				await snap("mouth_a")
+				RenderingServer.render_loop_enabled = false
+				break
+		for q in range(900):
+			await get_tree().process_frame
+			var m: Vector3 = t.water_root.to_global(g._mouth())
+			cam.global_position = m + Vector3(0.12, 0.05, 0.42)
+			cam.look_at(m + Vector3(0.02, 0, 0))
+			if g.sift_step == 3 and g.sift_t > 0.06:
+				RenderingServer.render_loop_enabled = true
+				await snap("mouth_b")
+				RenderingServer.render_loop_enabled = false
+				break
+		g._pick_action()
+		g._start_habit("air")
+		for q in range(900):
+			await get_tree().process_frame
+			var m: Vector3 = t.water_root.to_global(g._mouth())
+			cam.global_position = m + Vector3(0.05, -0.05, 0.42)
+			cam.look_at(m + Vector3(0, -0.02, 0))
+			if g.sift_step == 1 and g.sift_t > 1.0 and g.mouth_open > 0.8:
+				RenderingServer.render_loop_enabled = true
+				await snap("mouth_c")
+				RenderingServer.render_loop_enabled = false
+				break
+		get_tree().quit()
+		return
 	var seen := {}
 	if OS.get_environment("SIPHON") != "":
 		seen = {1: true, 3: true}

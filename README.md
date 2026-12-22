@@ -68,10 +68,15 @@ external art assets.
 - **Day / night:** the store opens at 8 AM (flip the sign at the front door). You close it yourself: from 5 PM,
   turning the sign to CLOSED ends the day (you get a reminder at 8 PM, and it closes by itself at midnight). After the last
   customer leaves you get an **end-of-day report**, then sleep to start the next day (auto-save).
+- **Filters, food and droppings:** droppings, crumbs and gunk drift around the tank; whatever comes close to a running
+  filter gets sucked in. Overfed fish cram their mouths full and spit out chewed flakes.
 - **Bills:** electricity, water and rent build up daily and are billed every 3 days. Late bills get fees; very
   late ones cut the power (filters/lights off), shut off the water, or lock you out.
-  Running costs grow with the store: rent is $45, $170, $360 and $650 a day with 0-3 expansions, wages rise 40%
-  and electricity 25% per expansion.
+  Running costs grow with the store: rent is $54, $204, $432 and $780 a day with 0-3 expansions (Normal), wages rise
+  40% and electricity 25% per expansion.
+- **Difficulty:** pick Relaxed, Normal or Hard at New Game. It sets your starting cash ($400 / $300 / $220), how big
+  the bills and wages are, how fast suppliers raise their prices as your store levels up (not at all / 3% / 5% per
+  level), how much over the usual price customers accept, and how hard bad service hits your reputation.
 - **Levels and reputation:** level 2 needs $900 in sales, level 3 $3,600, level 4 $8,100, and so on. Reputation takes a
   good store about two weeks to fill, gets harder to earn the higher it is, and bad service costs it quickly.
 - **Checkout:** press E at the register to step behind the counter. Customers put their items on the counter:

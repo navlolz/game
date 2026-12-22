@@ -280,12 +280,26 @@ func reset_today() -> void:
 		"stock_spent": 0.0, "wages": 0.0, "other_spent": 0.0, "complaints": {}, "water_changes": 0,
 		"rep_start": reputation, "bills_paid": 0.0}
 
+# ------------------------------------------------------------------ difficulty
+var difficulty := 1
+
+func diff(key: String) -> float:
+	return float(Data.DIFFICULTY[difficulty][key])
+
+## Suppliers charge a growing store more.
+func supplier_markup() -> float:
+	return 1.0 + minf(diff("creep") * (level() - 1), diff("cap"))
+
+func rent_for(exp_n: int) -> float:
+	return roundf(Data.RENT[exp_n] * diff("upkeep"))
+
 # ------------------------------------------------------------------ new game
-func new_game() -> void:
+func new_game(how_hard := 1) -> void:
+	difficulty = clampi(how_hard, 0, 2)
 	store_name = "Coral Cove Aquatics"
 	decor = {"wall": "white", "trim": "marine", "floor": "gray", "posters": {}}
 	decor_owned = []
-	money = 300.0
+	money = diff("money")
 	day = 1
 	minutes = float(START_MIN)
 	store_open = false
@@ -442,6 +456,8 @@ func next_level_xp() -> float:
 func change_rep(d: float) -> void:
 	if d > 0.0:
 		d *= 0.33 * clampf((100.0 - reputation) / 50.0, 0.15, 2.0)
+	else:
+		d *= diff("harm")
 	reputation = clampf(reputation + d, 0.0, 100.0)
 	track_max("reputation", reputation)
 
@@ -530,7 +546,7 @@ func order_cost(items: Array) -> float:
 	return total
 
 func unit_order_cost(type: String, id: String) -> float:
-	var off := 1.0 - deal_for(type, id)
+	var off := (1.0 - deal_for(type, id)) * supplier_markup()
 	match type:
 		"product":
 			return Data.PRODUCTS[id].cost * Data.PRODUCTS[id].box * off
@@ -614,7 +630,7 @@ func advance(delta: float) -> void:
 
 ## Daily pay: a bigger store is more work, so everybody earns 40% more with each expansion.
 func staff_wage(type: String) -> float:
-	return roundf(float(Data.STAFF[type].wage) * (1.0 + 0.4 * expansion))
+	return roundf(float(Data.STAFF[type].wage) * (1.0 + 0.4 * expansion) * diff("upkeep"))
 
 ## Called when the night report is dismissed. Computes daily expenses and starts the next day.
 func end_day_finances() -> Dictionary:
@@ -640,9 +656,9 @@ func end_day_finances() -> Dictionary:
 			equip += 2.5
 	var e_mult := 0.7 if upgrade_level("efficient_leds") > 0 else 1.0
 	var w_mult := 0.7 if upgrade_level("water_recycling") > 0 else 1.0
-	res.electric = (10.0 + 4.0 * tanks + equip + 6.0 * expansion) * (1.0 + 0.25 * expansion) * e_mult
-	res.water = (3.0 + 1.5 * water_tanks + 4.0 * today.water_changes) * w_mult
-	res.rent = Data.RENT[expansion]
+	res.electric = (10.0 + 4.0 * tanks + equip + 6.0 * expansion) * (1.0 + 0.25 * expansion) * e_mult * diff("upkeep")
+	res.water = (3.0 + 1.5 * water_tanks + 4.0 * today.water_changes) * w_mult * diff("upkeep")
+	res.rent = rent_for(expansion)
 	accrued.Electricity += res.electric
 	accrued.Water += res.water
 	accrued.Rent += res.rent
@@ -794,7 +810,7 @@ func _ser(v):
 func save_game(world_boxes: Array) -> void:
 	boxes = world_boxes
 	var d := {
-		"version": 3, "store_name": store_name, "money": money, "day": day, "reputation": reputation,
+		"version": 3, "difficulty": difficulty, "store_name": store_name, "money": money, "day": day, "reputation": reputation,
 		"xp": xp, "expansion": expansion, "upgrades": upgrades, "licenses": licenses, "prices": prices,
 		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "employees": employees, "bills": bills,
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
@@ -874,6 +890,7 @@ func load_game() -> bool:
 	water_off = bool(d.get("water_off", false))
 	locked_out = bool(d.get("locked_out", false))
 	loan = float(d.get("loan", 0.0))
+	difficulty = clampi(int(d.get("difficulty", 1)), 0, 2)
 	stats = d.get("stats", {})
 	achievements = d.get("achievements", {})
 	followers = int(d.get("followers", 12))

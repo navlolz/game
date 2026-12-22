@@ -62,7 +62,8 @@ func _build() -> void:
 	body_mat.set_shader_parameter("c1", sp.c1)
 	body_mat.set_shader_parameter("c2", sp.c2)
 	body_mat.set_shader_parameter("c3", sp.c3)
-	body_mat.set_shader_parameter("pattern", sp.pattern)
+	look = FishLook.of(data.sp)
+	FishLook.skin_setup(body_mat, look)
 	body_mat.set_shader_parameter("seed", randf() * 10.0)
 	var fin_col: Color = sp.c1.lerp(sp.c2, 0.4)
 	fin_col.a = 0.72
@@ -91,18 +92,20 @@ func _build() -> void:
 		"shark": Vector2(0.17, 0.19),
 	}
 	var dm: Vector2 = dims.get(sp.shape, Vector2(0.35, 0.2))
+	if look.has("body"):
+		dm = Vector2(look.body[0], look.body[1])
 	var h := dm.x * L
 	var w := dm.y * L
 	_bh = h
 	_bw = w
-	_pp = PROFILES.get(sp.shape, PROFILES["slim"])
+	_pp = PROFILES.get(sp.shape, PROFILES["slim"]) if not look.has("body") else FishLook.profile(look)
 	var body := MeshInstance3D.new()
-	body.mesh = _body_mesh(sp.shape)
+	body.mesh = _body_mesh(String(data.sp), _pp)
 	body.material_override = body_mat
 	body.scale = Vector3(w, h, L)
 	body.name = "Body"
 	body_root.add_child(body)
-	if sp.shape == "shark":
+	if sp.shape == "shark" and not look.has("body"):
 		_build_face(body_root, h, w)
 		_build_shark(h, w, fin_col)
 		_fuse_body()
@@ -139,13 +142,15 @@ func _build() -> void:
 		"angel", "disc":
 			ts = L * 0.28
 			style = "fan"
-	if sp.shape in ["guppy", "betta", "fancy"]:
+	if look.has("tail") and look.tail[0] != "fancy":
+		var part := FishLook.tail(self, ped)
+		fin_mats.append(part[1])
+		FishLook.add(tail_pivot, part, 30.0)
+		ts = L * float(look.tail[1])
+	elif sp.shape in ["guppy", "betta", "fancy"]:
 		_fancy_tail(ts, ped, style)
 	else:
 		_membrane_tail(ts, ped, style, tail_col)
-	if sp.shape == "sword":
-		_fin(tail_pivot, [Vector3(0, -ts * 0.45, ts * 0.5), Vector3(0, -ts * 0.85, ts * 1.0),
-			Vector3(0, -ts * 0.8, ts * 2.3), Vector3(0, -ts * 0.6, ts * 1.2)], Color(0.1, 0.1, 0.1))
 	_build_details(h, w, fin_col)
 
 ## Fins, barbels, eyes and mouth. Every fish of a species has the same ones, so they are built once,
@@ -153,9 +158,20 @@ func _build() -> void:
 static var _detail_cache := {}
 
 func _build_details(h: float, w: float, fin_col: Color) -> void:
+	if look.has("body"):
+		FishLook.add(body_root, FishLook.fins(self, h, w))
+		if Game.is_fry(data):
+			_fry_face = Node3D.new()
+			body_root.add_child(_fry_face)
+			_build_face(_fry_face, h, w)
+		else:
+			_grown_face(h, w)
+		_whiskers(h, w)
+		return
 	if not StaticBatch.enabled:
 		_build_face(body_root, h, w)
 		_build_fins(body_root, h, w, fin_col)
+		_build_mouth(h, w)
 		return
 	var key := String(data.sp)
 	if not _detail_cache.has(key):
@@ -175,14 +191,71 @@ func _build_details(h: float, w: float, fin_col: Color) -> void:
 		_build_face(_fry_face, h, w)
 	else:
 		_add_parts(_detail_cache[key].face)
+		_build_mouth(h, w)
 
 var _fry_face: Node3D
+var look: Dictionary = {}
+
+func _grown_face(h: float, w: float) -> void:
+	FishLook.add(body_root, FishLook.eyes(self, h, w), 9.0)
+	_build_mouth(h, w)
+
+static var _whisker_cache := {}
+
+## Barbels, feelers, chin whiskers and the little tufts over a blenny's eyes.
+func _whiskers(h: float, w: float) -> void:
+	var key := String(data.sp)
+	if not _whisker_cache.has(key):
+		var pen := Pen.new()
+		var n := 0
+		if sp.shape == "shark":       # mouth and nostrils under the snout
+			var pts := []
+			for k in range(9):
+				var a := PI * k / 8.0
+				var z := -0.4 - 0.035 * sin(a)
+				pts.append(Vector3(cos(a) * w * 0.26, _bot_y(z) * h * (0.98 - 0.12 * absf(cos(a))), L * z))
+			pen.tube(pts, range(9).map(func(_k): return L * 0.004), Color("3a2220"), 5)
+			n += 1
+		for sd in [-1.0, 1.0]:
+			var c := Color(look.get("col", "ffffff"))
+			if look.has("feelers"):          # long touch-sensitive pelvic rays
+				var pts := []
+				for k in range(9):
+					var q := k / 8.0
+					pts.append(Vector3(sd * w * (0.14 + 0.35 * q), _bot_y(-0.16) * h - L * float(look.feelers) * 0.55 * q * (1.0 - 0.3 * q), L * (-0.15 + 0.62 * float(look.feelers) * q * q)))
+				pen.tube(pts, range(9).map(func(k): return L * (0.009 - 0.0008 * k)), c, 5)
+				n += 1
+			if look.get("barbels", false) or sp.shape in ["cory", "pleco"]:
+				for b in range(3 if sp.shape == "pleco" else 2):
+					var pts := []
+					for k in range(5):
+						var q := k / 4.0
+						pts.append(Vector3(sd * w * (0.1 + 0.07 * b + 0.12 * q), _bot_y(-0.47) * h * 0.7 - (h if sp.shape != "shark" else L * 0.12) * 0.12 * q, -L * (0.485 - 0.03 * b + 0.05 * q * (1.0 - q))))
+					pen.tube(pts, range(5).map(func(k): return L * (0.006 - 0.001 * k)), Color(sp.c1.r, sp.c1.g, sp.c1.b).lightened(0.25), 4)
+					n += 1
+			if look.get("whiskers", false):  # the arowana's two chin barbels point forwards
+				pen.tube([Vector3(sd * w * 0.12, 0, -L * 0.49), Vector3(sd * w * 0.2, h * 0.03, -L * 0.54), Vector3(sd * w * 0.24, h * 0.12, -L * 0.58)], [L * 0.004, L * 0.003, L * 0.0015], Color("c8ccc8"), 5)
+				n += 1
+			if look.get("cirri", false):
+				var top := _top_y(-0.35) * h
+				pen.tube([Vector3(sd * w * 0.16, top * 0.9, -L * 0.35), Vector3(sd * w * 0.22, top + L * 0.035, -L * 0.35), Vector3(sd * w * 0.26, top + L * 0.06, -L * 0.33)], [L * 0.007, L * 0.005, L * 0.002], c.darkened(0.3), 5)
+				n += 1
+		if n == 0:
+			_whisker_cache[key] = null
+		else:
+			var at := Node3D.new()
+			pen.commit(at, Pen.mat(0.5))
+			var got := at.get_child(0) as MeshInstance3D
+			_whisker_cache[key] = [got.mesh, got.material_override if got.material_override else got.mesh.surface_get_material(0)]
+			at.free()
+	if _whisker_cache[key] != null:
+		FishLook.add(body_root, _whisker_cache[key], 6.0)
 
 ## Sharks, rays, shrimp and snails: merge the little parts of the body and of the tail.
 func _fuse_body() -> void:
 	if tail_pivot:
 		StaticBatch.fuse(tail_pivot, [], true)
-	StaticBatch.fuse(body_root, [tail_pivot] + wings + eye_nodes, true)
+	StaticBatch.fuse(body_root, [tail_pivot, body_root.get_node_or_null("Body")] + wings + eye_nodes, true)
 
 func _add_parts(parts: Array) -> void:
 	for d in parts:
@@ -355,15 +428,17 @@ func _mid_y(z: float) -> float:
 	return (sct.y + sct.z) * 0.5
 
 ## Smooth lofted fish body in unit space (x, y about -0.5..0.5, z = -0.5 nose .. 0.5 tail).
-static func _body_mesh(shape: String) -> ArrayMesh:
+static func _body_mesh(shape: String, pp: Dictionary) -> ArrayMesh:
 	if _mesh_cache.has(shape):
 		return _mesh_cache[shape]
-	var pp: Dictionary = PROFILES.get(shape, PROFILES["slim"])
 	var rings := 28
 	var seg := 18
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var pts := []
+	var uvs := []         # how high up the side (-1 belly .. 1 back), and how far round from back to belly
+	for j in range(seg + 1):
+		uvs.append(Vector2(cos(TAU * j / seg), 1.0 - absf(1.0 - 2.0 * j / seg)))
 	for i in range(rings + 1):
 		var u := float(i) / rings
 		u = u * u * (3.0 - 2.0 * u) * 0.5 + u * 0.5     # more rings at nose and tail
@@ -388,14 +463,14 @@ static func _body_mesh(shape: String) -> ArrayMesh:
 			var p01: Vector3 = pts[i][j2]
 			var p10: Vector3 = pts[i + 1][j]
 			var p11: Vector3 = pts[i + 1][j2]
-			for v in [p00, p10, p11, p00, p11, p01]:
-				st.add_vertex(v)
+			for v in [[p00, j], [p10, j], [p11, j + 1], [p00, j], [p11, j + 1], [p01, j + 1]]:
+				st.set_uv(uvs[v[1]])
+				st.add_vertex(v[0])
 	for j in range(seg):
 		var j2 := (j + 1) % seg
-		for v in [tip_n, pts[0][j], pts[0][j2]]:
-			st.add_vertex(v)
-		for v in [tip_t, pts[rings][j2], pts[rings][j]]:
-			st.add_vertex(v)
+		for v in [[tip_n, j], [pts[0][j], j], [pts[0][j2], j + 1], [tip_t, j], [pts[rings][j2], j + 1], [pts[rings][j], j]]:
+			st.set_uv(uvs[v[1]])
+			st.add_vertex(v[0])
 	st.index()
 	st.generate_normals()
 	var mesh := st.commit()
@@ -421,7 +496,125 @@ func _build_face(at: Node3D, h: float, w: float) -> void:
 	var my := _mid_y(-0.49) * h - h * 0.04
 	if sp.shape == "guppy":
 		my = _top_y(-0.48) * h * 0.55      # small upturned mouth
-	Mk.sphere(at, L * 0.022, Mk.mat(Color(0.1, 0.06, 0.06), 0.1, 0.3), Vector3(0, my, -L * 0.497), Vector3(1.4 * w / L * 3.0, 0.35, 0.4), 6)
+	_my = my
+	if not has_mouth():
+		Mk.sphere(at, L * 0.022, Mk.mat(Color(0.1, 0.06, 0.06), 0.1, 0.3), Vector3(0, my, -L * 0.497), Vector3(1.4 * w / L * 3.0, 0.35, 0.4), 6)
+
+const MOUTH_SHADER := preload("res://shaders/fish_mouth.gdshader")
+static var _mouth_mesh: ArrayMesh
+var _my := 0.0
+var mouth_node: MeshInstance3D
+var mouth_mat: ShaderMaterial
+var mouth_open := 0.1
+var mouth_jut := 0.0
+var _yawn := 0.0
+
+## Sharks, plecos (sucker underneath) and tiny fry keep the simple mouth.
+func has_mouth() -> bool:
+	return not (sp.shape in ["shark", "pleco", "ray", "jelly", "shrimp", "snail"]) and not Game.is_fry(data)
+
+func _build_mouth(h: float, w: float) -> void:
+	if not has_mouth():
+		return
+	_my = _mid_y(-0.49) * h - h * 0.04 if sp.shape != "guppy" else _top_y(-0.48) * h * 0.55
+	if _mouth_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rows := [0.0, 0.25, 0.42, 0.52, 0.6, 0.68, 0.8, 1.0]
+		for j in range(rows.size() - 1):
+			for i in range(18):
+				for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+					st.set_uv(Vector2(q[0] / 18.0, rows[q[1]]))
+					st.set_normal(Vector3.FORWARD)
+					st.add_vertex(Vector3(cos(TAU * q[0] / 18.0), sin(TAU * q[0] / 18.0), -rows[q[1]]))
+		_mouth_mesh = st.commit()
+	mouth_mat = ShaderMaterial.new()
+	mouth_mat.shader = MOUTH_SHADER
+	var r := clampf(_half_w(-0.455) * w * 0.62, L * 0.018, L * 0.045)
+	if data.sp in ["fancy_goldfish", "comet", "oscar", "jack_dempsey"]:
+		r *= 1.25
+	mouth_mat.set_shader_parameter("r", r)
+	mouth_mat.set_shader_parameter("reach", L * (0.032 if habit.has("sift") else 0.018))
+	var snout := Color(look.get("snout", FishLook.SNOUT.get(data.sp, sp.c1)))
+	mouth_mat.set_shader_parameter("col", snout)
+	mouth_mat.set_shader_parameter("lip", snout.lerp(Color(0.95, 0.68, 0.6), 0.28))
+	mouth_node = MeshInstance3D.new()
+	mouth_node.mesh = _mouth_mesh
+	mouth_node.material_override = mouth_mat
+	mouth_node.position = Vector3(0, _my, -L * 0.49)
+	mouth_node.custom_aabb = AABB(Vector3.ONE * -L * 0.1, Vector3.ONE * L * 0.2)
+	mouth_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body_root.add_child(mouth_node)
+
+## What the jaws are doing: always a slow pump of water over the gills, and wide open, chewing or
+## snapping when there's something to do.
+func _move_mouth(delta: float) -> void:
+	if mouth_node == null:
+		return
+	mouth_node.visible = tank.cam_d < 3.5
+	if not mouth_node.visible:
+		return
+	var o := 0.12 + 0.1 * sin(t * (7.0 if data.sick else 4.2) + phase)          # breathing
+	var j := 0.0
+	var quick := 14.0
+	match state:
+		"sift", "nibble", "graze", "root":
+			var big := state == "sift"
+			if state in ["graze", "root"]:
+				o = 0.35 + 0.3 * sin(t * 13.0)
+				j = 0.5
+			elif sift_step == 0:
+				var d := position.distance_to(target)
+				if d < L * 0.6:
+					o = 1.0 if big else 0.6
+					j = 1.0
+			elif sift_step == 1:                 # gulp it in, then shut
+				o = 1.0 if sift_t < (0.18 if big else 0.05) else 0.05
+				j = 1.0
+			elif sift_step == 2:                 # chewing: jaws work round and round
+				o = 0.28 + 0.26 * sin(sift_t * 15.0)
+				j = 0.3 + 0.35 * sin(sift_t * 15.0 + 1.2)
+			elif sift_t < 0.3 and big:           # out it comes
+				o = 1.0
+				j = 0.9
+				quick = 30.0
+		"air":
+			if sift_step == 1:
+				o = 0.5 + 0.5 * sin(sift_t * 11.0)
+				j = 0.4 + 0.5 * o
+				quick = 25.0
+		"eat":
+			if focus != null and is_instance_valid(focus) and position.distance_to(focus.position) < L * 1.4 + 0.02:
+				o = 1.0
+				j = 0.8
+				quick = 24.0
+			else:
+				o = maxf(o, 0.3)
+		"peck":
+			if peck_phase == "lunge":
+				o = 0.9
+				j = 0.7
+			elif peck_phase == "bite":
+				o = 0.25 + 0.25 * sin(peck_t * 40.0)
+				j = 0.7
+		"spew":
+			o = 0.35 + 0.3 * sin(sift_t * 22.0) if sift_step == 0 else (1.0 if sift_t < 1.0 else 0.2)
+			j = 0.5 if sift_step == 0 else 0.9
+			quick = 28.0
+		"flare":
+			o = 0.45 if quiver > 0.0 else o
+	# now and then a big slow yawn
+	_yawn -= delta
+	if _yawn < -45.0:
+		_yawn = randf_range(0.8, 1.1) if state in ["wander", "hover", "pair", "rest"] else -40.0 + randf_range(0.0, 20.0)
+	if _yawn > 0.0 and state in ["wander", "hover", "pair", "rest"]:
+		o = 1.0
+		j = 0.7
+		quick = 5.0
+	mouth_open = lerpf(mouth_open, clampf(o, 0.0, 1.0), minf(1.0, delta * quick))
+	mouth_jut = lerpf(mouth_jut, clampf(j, 0.0, 1.0), minf(1.0, delta * quick))
+	mouth_mat.set_shader_parameter("open", mouth_open)
+	mouth_mat.set_shader_parameter("jut", mouth_jut)
 
 static var _tail_cache := {}      # tail shapes are the same for every fish of a species
 const FIN_SHADER := preload("res://shaders/fin.gdshader")
@@ -470,13 +663,14 @@ func _fancy_tail(ts: float, ped: float, style: String) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = FIN_SHADER
 	fin_mats.append(m)
-	var main_c: Color = sp.c3 if sp.shape == "guppy" else (sp.c2.lerp(sp.c1, 0.3) if sp.shape == "betta" else sp.c1)
-	var accent: Color = sp.c2 if sp.shape == "guppy" else (sp.c1 if sp.shape == "betta" else sp.c2)
-	m.set_shader_parameter("c0", sp.c1.lerp(Color(0.9, 0.9, 0.9), 0.4))
+	var tails: Dictionary = {"betta": [Color("2038d8"), Color("d01848")], "fancy_goldfish": [Color("ee7026"), Color("f8c890")]}
+	var main_c: Color = tails[data.sp][0] if tails.has(data.sp) else sp.c3 if sp.shape == "guppy" else (sp.c2.lerp(sp.c1, 0.3) if sp.shape == "betta" else sp.c1)
+	var accent: Color = tails[data.sp][1] if tails.has(data.sp) else sp.c2 if sp.shape == "guppy" else (sp.c1 if sp.shape == "betta" else sp.c2)
+	m.set_shader_parameter("c0", {"fancy_goldfish": Color("ea6420"), "betta": Color("1c2a9c")}.get(data.sp, sp.c1.lerp(Color(0.8, 0.8, 0.8), 0.4)))
 	m.set_shader_parameter("c1", main_c)
 	m.set_shader_parameter("c2", accent.lightened(0.15))
 	m.set_shader_parameter("ripple", ts * 0.2)
-	m.set_shader_parameter("spots", 1.0 if sp.shape == "guppy" else 0.3)
+	m.set_shader_parameter("spots", 1.0 if sp.shape == "guppy" else 0.0)
 	m.set_shader_parameter("seed", randf() * 10.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tail_cache[key]
@@ -591,7 +785,7 @@ func _build_shark(h: float, w: float, fin_col: Color) -> void:
 			Vector3(s * w * 0.3, -h * 0.35, L * 0.28)], fc)
 	# heterocercal tail: long upper lobe
 	tail_pivot = Node3D.new()
-	tail_pivot.position = Vector3(0, h * 0.05, L * 0.62)
+	tail_pivot.position = Vector3(0, _mid_y(0.47) * h, L * 0.47)
 	body_root.add_child(tail_pivot)
 	var ts := L * 0.35
 	Mk.fan(tail_pivot, [Vector3.ZERO, Vector3(0, ts * 0.75, ts * 0.95), Vector3(0, ts * 0.6, ts * 1.05),
@@ -612,15 +806,15 @@ var tentacles := []
 
 ## Stingray: a flat round disc with rippling wing edges, eyes on top and a long thin tail.
 func _build_ray() -> void:
-	var w := L * 0.95
-	Mk.sphere(body_root, 0.5, body_mat, Vector3(0, L * 0.03, 0), Vector3(w * 0.55, L * 0.13, L * 0.8), 14)
-	for side in [-1, 1]:
-		var pv := Node3D.new()
-		pv.position = Vector3(side * w * 0.22, L * 0.03, 0)
-		body_root.add_child(pv)
-		wings.append(pv)
-		var wing := Mk.sphere(pv, 0.5, body_mat, Vector3(side * w * 0.2, 0, 0.0), Vector3(w * 0.45, L * 0.06, L * 0.72), 12)
-		wing.name = "Wing"
+	var w := L * (0.95 if data.sp != "cownose_ray" else 1.35)
+	var disc := MeshInstance3D.new()
+	disc.name = "Body"
+	disc.mesh = _ray_mesh(data.sp == "cownose_ray")
+	disc.material_override = body_mat
+	disc.scale = Vector3(w, L * 0.17, L * (0.86 if data.sp != "cownose_ray" else 0.72))
+	disc.position.y = L * 0.02
+	disc.extra_cull_margin = L
+	body_root.add_child(disc)
 	for side in [-1, 1]:   # eyes and spiracles on top
 		Mk.sphere(body_root, L * 0.035, Color(0.1, 0.08, 0.05), Vector3(side * L * 0.09, L * 0.09, -L * 0.18), Vector3(1, 0.8, 1), 6)
 		Mk.sphere(body_root, L * 0.025, Color(0.25, 0.2, 0.15), Vector3(side * L * 0.1, L * 0.08, -L * 0.1), Vector3(1, 0.5, 1), 6)
@@ -632,8 +826,52 @@ func _build_ray() -> void:
 	tail.rotation.x = -PI * 0.5
 	if data.sp == "blue_spotted_ray":   # blue tail stripes
 		Mk.cyl(tail_pivot, L * 0.012, L * 0.016, tl * 0.25, sp.c2, Vector3(0, 0, tl * 0.35), 6).rotation.x = -PI * 0.5
-	if data.sp == "cownose_ray":   # the "cow nose" bump
-		Mk.sphere(body_root, L * 0.09, body_mat, Vector3(0, L * 0.02, -L * 0.4), Vector3(1.3, 0.8, 0.8), 8)
+	if data.sp == "cownose_ray":   # the notched "cow nose"
+		for side in [-1, 1]:
+			var nose := Mk.sphere(body_root, L * 0.06, Color("71604e"), Vector3(side * L * 0.045, 0, -L * 0.34), Vector3(1.0, 0.6, 1.0), 12)
+			nose.name = "Nose%d" % side
+
+static var _ray_meshes := {}
+
+## One smooth disc: domed over the back, thin at the wing edges, flat underneath.
+static func _ray_mesh(pointed: bool) -> ArrayMesh:
+	if _ray_meshes.has(pointed):
+		return _ray_meshes[pointed]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx := 28
+	var nz := 16
+	for sf in [1.0, -1.0]:
+		var g := []
+		for i in range(nx + 1):
+			var x := sin((float(i) / nx - 0.5) * PI) * 0.5
+			var ax := absf(x) * 2.0
+			var zf := -0.5 * sqrt(maxf(0.0, 1.0 - ax * ax)) - 0.06 * exp(-ax * ax * 30.0)
+			var zb := 0.5 * pow(maxf(0.0, 1.0 - ax * ax), 0.45)
+			if pointed:                 # swept-back, wing-like tips
+				zf = -0.5 + 0.62 * pow(ax, 1.35)
+				zb = 0.42 - 0.28 * pow(ax, 0.7) + 0.0 * ax
+				zb = maxf(zb, zf + 0.002)
+			var row := []
+			for j in range(nz + 1):
+				var v := 0.5 - 0.5 * cos(PI * j / nz)
+				var z := lerpf(zf, zb, v)
+				var thick := pow(maxf(0.0, sin(PI * v)), 0.7) * pow(maxf(0.0, 1.0 - ax), 1.1) * 0.62
+				thick += 0.28 * exp(-pow(ax / 0.24, 2.0)) * exp(-pow((z + 0.16) / 0.24, 2.0)) * sin(PI * v)      # head and back
+				row.append(Vector3(x, thick * (1.0 if sf > 0.0 else -0.22), z))
+			g.append(row)
+		for i in range(nx):
+			for j in range(nz):
+				var qs := [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]
+				if sf < 0.0:
+					qs.reverse()
+				for q in qs:
+					st.set_uv(Vector2(sf, float(q[1]) / nz))
+					st.set_smooth_group(0 if sf > 0.0 else 1)
+					st.add_vertex(g[q[0]][q[1]])
+	st.generate_normals()
+	_ray_meshes[pointed] = st.commit()
+	return _ray_meshes[pointed]
 
 ## Jellyfish: a see-through glowing bell that pulses, with frilly oral arms and long trailing tentacles.
 func _build_jelly() -> void:
@@ -848,6 +1086,16 @@ const HABITS := {
 	"lawnmower_blenny": {"pace": 0.9, "do": [["graze", 0.35], ["rest", 0.35]]},
 	"watchman_goby": {"pace": 0.7, "do": [["sift", 0.35], ["rest", 0.45]], "sift": [8, 0.6, 1.2, 3]},
 	"lionfish": {"pace": 0.4, "do": [["hover", 0.5], ["rest", 0.2]], "night": true},
+	"cherry_shrimp": {"pace": 1.0, "do": [["pick", 0.75]]},
+	"amano_shrimp": {"pace": 1.2, "do": [["pick", 0.7]]},
+	"cleaner_shrimp": {"pace": 0.9, "do": [["pick", 0.65], ["rest", 0.2]]},
+	"peppermint_shrimp": {"pace": 1.0, "do": [["pick", 0.6]], "night": true},
+	"hermit_crab": {"pace": 1.3, "do": [["pick", 0.75]]},
+	"mystery_snail": {"pace": 1.0, "do": [["graze", 0.55]]},
+	"turbo_snail": {"pace": 0.9, "do": [["graze", 0.7]]},
+	"blue_spotted_ray": {"pace": 0.9, "do": [["bury", 0.35], ["root", 0.35], ["patrol", 0.15]]},
+	"yellow_ray": {"pace": 0.8, "do": [["bury", 0.4], ["root", 0.35]]},
+	"cownose_ray": {"pace": 1.1, "do": [["patrol", 0.85]]},
 	"mandarin": {"pace": 0.5, "do": [["nibble", 0.75]], "sift": [1, 0.15, 0.4, 8]},
 	"coral_catshark": {"pace": 0.7, "do": [["rest", 0.5], ["root", 0.2]], "night": true},
 	"bamboo_shark": {"pace": 0.7, "do": [["rest", 0.45], ["root", 0.3]], "night": true},
@@ -869,6 +1117,9 @@ var quiver := 0.0
 var step_t := 0.0
 var lap := 1.0
 var peel_t := 0.0
+var _was_down := true
+var cheeks := 0.0                # how much food is crammed in its mouth
+var poop_t := randf_range(8.0, 60.0)
 var gills: Array = []
 
 func _night() -> bool:
@@ -878,9 +1129,16 @@ func _night() -> bool:
 func _habit() -> bool:
 	if habit.is_empty() or Game.is_fry(data):
 		return false
+	if tank.is_salt() and not crawler and randf() < 0.06:        # queue up to be cleaned by the shrimp
+		for f in tank.fish_nodes:
+			if is_instance_valid(f) and f.data.sp == "cleaner_shrimp" and not f.data.dead and _start_habit("hover"):
+				target = tank.clamp_point(f.position + Vector3(0, L * 0.6 + 0.02, 0), L)
+				return true
 	var chance := 1.0
 	if _night() and not habit.get("night", false) and not tank.is_salt() and randf() < 0.55:
 		return _start_habit("hover")               # day fish doze through the dark
+	if tank.td.dirt > 65.0 and sp.zone != "bottom" and randf() < 0.4:
+		return _start_habit("air")                 # stale, dirty water: gasping at the surface
 	var r := randf()
 	for h in habit.do:
 		var c: float = h[1] * chance
@@ -898,12 +1156,19 @@ func _tip_fits(spot: Vector3, fwd: Vector3) -> bool:
 
 func _clear_floor_spot() -> Vector3:
 	var fy: float = tank.floor_y()
-	for k in range(6):
+	var fall_back := Vector3.INF
+	for k in range(10):
 		var p: Vector3 = tank.clamp_point(Vector3(randf_range(-0.5, 0.5) * tank.W, fy, randf_range(-0.5, 0.5) * tank.D), L * 0.8)
 		p.y = fy
 		if tank.push_out_of_decor(p + Vector3(0, 0.02, 0), L * 0.4, null, true).distance_to(p + Vector3(0, 0.02, 0)) < 0.003:
-			return p
-	return Vector3.INF
+			fall_back = p
+			var open_way := true              # rather a spot it can glide straight to than one behind the driftwood
+			for q in [0.35, 0.6, 0.85]:
+				if tank.inside_decor(position.lerp(p + Vector3(0, L * 0.25, 0), q), L * 0.35):
+					open_way = false
+			if open_way:
+				return p
+	return fall_back
 
 func _mate(any := false):
 	var out := []
@@ -941,6 +1206,12 @@ func _start_habit(h: String) -> bool:
 				return false
 			target = tank.clamp_point(spot, L * 0.5)
 			timer = randf_range(5.0, 10.0)
+		"pick":
+			var spot := _clear_floor_spot()
+			if spot == Vector3.INF:
+				return false
+			target = spot
+			timer = randf_range(8.0, 16.0)
 		"rest", "bury":
 			if h == "bury" and _bw <= 0.0 and sp.shape != "ray":
 				return false
@@ -950,6 +1221,8 @@ func _start_habit(h: String) -> bool:
 			target = tank.clamp_point(spot, L * 0.5)
 			timer = randf_range(9.0, 18.0)
 		"graze":
+			if crawler:
+				sift_step = 0
 			var side := randi() % 4         # front pane twice as often: that's where you see the sucker mouth
 			var y: float = randf_range(tank.floor_y() + L, tank.water_h * 0.8)
 			var in_by := maxf(_bh * 0.5, L * 0.07) + 0.004
@@ -965,7 +1238,8 @@ func _start_habit(h: String) -> bool:
 				return false
 			timer = randf_range(8.0, 16.0)
 		"air":
-			target = Vector3(position.x, tank.water_h - 0.004, position.z)
+			target = tank.clamp_point(Vector3(position.x, tank.water_h, position.z), L * 0.5)
+			target.y = tank.water_h - L * 0.36
 			timer = 5.0
 		"flare":
 			# at its own reflection, another long-finned fish, or you
@@ -1009,7 +1283,7 @@ func _lap_point() -> Vector3:
 	return tank.clamp_point(Vector3(lap * tank.W * 0.5, p.y, p.z), L * 0.7)
 
 func _mouth() -> Vector3:
-	return transform * Vector3(0, 0, -L * 0.48)
+	return transform * Vector3(0, _my, -L * (0.51 + 0.04 * mouth_jut))
 
 func _drop_mouthful() -> void:
 	if not mouthful.is_empty():
@@ -1055,6 +1329,8 @@ func _do_habit(delta: float, spd: float) -> Array:
 			return [spd * (0.12 if on else 0.7), false]
 		"bury":
 			var on := position.distance_to(target) < L * 0.4 or sink > 0.0
+			if not on and sift_t < 14.0:
+				timer = maxf(timer, 6.0)             # still on its way down
 			if not on:
 				if timer <= 0.0:
 					_pick_action()
@@ -1097,15 +1373,27 @@ func _do_habit(delta: float, spd: float) -> Array:
 				_pick_action()
 			return [0.012 + 0.02 * L, true]
 		"air":
-			if sift_step == 0:
-				if position.y > tank.water_h - L * 0.35 - 0.02 or timer < 2.0:
+			var quick: bool = data.sp == "cory" or data.sp == "clown_loach"
+			if sift_step == 0:           # up to the surface
+				if position.distance_to(target) < L * 0.45 or timer < 2.0:
 					sift_step = 1
+					sift_t = 0.0
+					sift_left = 1 if quick else randi_range(2, 5)
+					sift_fwd = Vector3(vel.x, 0, vel.z).normalized() if Vector2(vel.x, vel.z).length() > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, phase)
+					timer = 0.5 if quick else sift_left * 0.571
+			elif sift_step == 1:         # lips at the surface, gulping
+				look_dir = sift_fwd * 0.7 + Vector3.UP * 0.7
+				if step_t <= 0.0:
+					step_t = 0.571
+					_air_bubble()
+				if timer <= 0.0:
+					sift_step = 2
 					target = tank.random_point(sp.zone, L)
 					timer = 4.0
-					_air_bubble()
+				return [spd * 0.5, true]
 			elif position.distance_to(target) < L or timer <= 0.0:
 				_pick_action()
-			return [spd * (2.4 if data.sp == "cory" else 1.1), false]
+			return [spd * (2.4 if quick else 1.1), false]
 		"flare":
 			var on := position.distance_to(target) < L * 0.6
 			if on:
@@ -1147,6 +1435,20 @@ func _do_habit(delta: float, spd: float) -> Array:
 			if gap < L * 0.5:
 				look_dir = -focus.transform.basis.z.normalized()
 			return [spd * clampf(gap / L, 0.4, 1.5), false]
+		"pick":        # shrimp and crabs: tiny claws picking at one spot after another
+			var on := position.distance_to(target) < L * 0.6
+			if on and step_t <= 0.0:
+				step_t = randf_range(0.8, 2.2)
+				if bed and randf() < 0.5:
+					bed.push(Vector3(position.x, tank.floor_y(), position.z) - transform.basis.z.normalized() * L * 0.45, L * 0.12 + 0.003, 0.03, Vector3.ZERO, 0.4)
+				if randf() < 0.4:
+					target = tank.clamp_point(position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * L * 1.5, L)
+			if on:
+				body_root.rotation.x = sin(t * 11.0) * 0.05          # the busy little bob
+			if timer <= 0.0:
+				body_root.rotation.x = 0.0
+				_pick_action()
+			return [spd * (0.4 if on else 1.0), false]
 		"hover":
 			var gap := position.distance_to(target)
 			if step_t <= 0.0 and gap < L:
@@ -1263,6 +1565,27 @@ func _air_bubble() -> void:
 	var tw := b.create_tween()
 	tw.tween_property(b, "position:y", tank.water_h - 0.002, 0.5)
 	tw.tween_callback(b.queue_free)
+	if _ring_mesh == null:
+		_ring_mesh = TorusMesh.new()
+		_ring_mesh.inner_radius = 0.9
+		_ring_mesh.outer_radius = 1.0
+		_ring_mesh.rings = 24
+		_ring_mesh.ring_segments = 4
+	var ring := MeshInstance3D.new()
+	ring.mesh = _ring_mesh
+	var rm := StandardMaterial3D.new()
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.albedo_color = Color(0.9, 1, 1, 0.35)
+	ring.material_override = rm
+	ring.position = Vector3(_mouth().x, tank.water_h + 0.001, _mouth().z)
+	ring.scale = Vector3(0.004, 0.002, 0.004)
+	tank.water_root.add_child(ring)
+	var tr := ring.create_tween().set_parallel()
+	tr.tween_property(ring, "scale", Vector3(0.035, 0.002, 0.035), 0.9)
+	tr.tween_property(rm, "albedo_color:a", 0.0, 0.9)
+	tr.chain().tween_callback(ring.queue_free)
+
+static var _ring_mesh: TorusMesh
 
 func _pick_action() -> void:
 	# a fish inside a decoration swims out through the doorway first
@@ -1434,6 +1757,12 @@ func _process(frame_delta: float) -> void:
 		_process_jelly(delta)
 		return
 	timer -= delta
+	cheeks = maxf(0.0, cheeks - delta * 0.12)
+	poop_t -= delta
+	if poop_t <= 0.0:
+		poop_t = randf_range(45.0, 120.0) * (0.6 if data.hunger < 35.0 else 1.3)      # well-fed fish go more often
+		if tank.debris and tank.cam_d < 4.0 and not Game.is_fry(data):
+			tank.debris.poop(self)
 	var spd := speed * (0.35 if data.sick else 1.0) * clampf(data.health / 60.0, 0.4, 1.0)
 	if Game.is_fry(data):
 		spd *= 0.75
@@ -1444,7 +1773,7 @@ func _process(frame_delta: float) -> void:
 	spd *= pace
 	quiver = 0.0
 	match state:
-		"sift", "nibble", "root", "rest", "bury", "graze", "air", "flare", "court", "chase", "flee", "pair", "hover", "patrol":
+		"sift", "nibble", "root", "rest", "bury", "graze", "air", "flare", "court", "chase", "flee", "pick", "pair", "hover", "patrol":
 			var hr := _do_habit(delta, spd)
 			spd = hr[0]
 			direct = hr[1]
@@ -1460,6 +1789,18 @@ func _process(frame_delta: float) -> void:
 		"wander", "sick":
 			if position.distance_to(target) < L * 0.5 or timer <= 0.0:
 				_pick_action()
+		"spew":        # cheeks bulging, chews a moment, then out it all comes
+			sift_t += delta
+			target = position
+			look_dir = Vector3(-transform.basis.z.x, -0.1, -transform.basis.z.z).normalized()
+			spd *= 0.2
+			if sift_step == 0 and sift_t > 0.7:
+				sift_step = 1
+				cheeks = 0.0
+				if tank.debris:
+					tank.debris.spew(_mouth(), look_dir, L)
+			if timer <= 0.0:
+				_pick_action()
 		"eat":
 			if focus == null or not is_instance_valid(focus):
 				_pick_action()
@@ -1469,6 +1810,16 @@ func _process(frame_delta: float) -> void:
 				if position.distance_to(target) < L * 0.6 + 0.012:
 					tank.eat_food(focus, self)
 					bites += 1
+					cheeks += 1.0
+					# already full and still stuffing itself: it can't hold it all
+					if data.hunger < 14.0 and tank.debris and cheeks > 1.5 and randf() < 0.55 and not crawler and sp.shape != "ray":
+						state = "spew"
+						focus = null
+						timer = 1.5
+						sift_t = 0.0
+						sift_step = 0
+						target = position
+						return
 					_pick_action()   # usually straight on to the next bite while food lasts
 				elif timer <= 0.0:
 					_pick_action()
@@ -1578,7 +1929,7 @@ func _process(frame_delta: float) -> void:
 					tank.wiggle_plant(focus)
 				if timer <= 0.0:
 					_pick_action()
-	if crawler:
+	if crawler and state != "graze":
 		target.y = tank.floor_y() + L * 0.05
 	var to := target - position
 	var desired := Vector3.ZERO
@@ -1614,6 +1965,8 @@ func _process(frame_delta: float) -> void:
 			peel_t = 0.0
 		else:
 			position = position.move_toward(open, delta * (0.12 + L))
+	if state == "graze":
+		_was_down = false
 	var cling := state == "graze" or peel_t > 0.0          # on the glass: nearer the pane than a swimming fish gets
 	if state != "hiding" and state != "go_hide" and not cling:
 		position = tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble"] else L * 0.3)
@@ -1621,8 +1974,14 @@ func _process(frame_delta: float) -> void:
 	var inside_ok = hide_node if state in ["go_hide", "hiding", "leave_hide"] else null
 	if state == "go_door" and state_was_inside_roomy() and position.distance_to(hide_door) < L * 1.5:
 		inside_ok = hide_node   # lined up on the doorway: the shell mustn't shove it back off the opening
-	if crawler:
-		position.y = tank.floor_y() + L * 0.02   # stay on the gravel (before the push, so it can't undo it)
+	if crawler and not cling:
+		if position.y > tank.floor_y() + L * 0.5 and not _was_down:
+			position.y -= delta * 0.14               # let go of the glass: sinks back to the bottom
+			if position.y <= tank.floor_y() + L * 0.5:
+				_was_down = true
+		else:
+			_was_down = true
+			position.y = tank.floor_y() + L * 0.02   # stay on the gravel (before the push, so it can't undo it)
 	# inside the hollow skull its own shell keeps the neighbours out, so nothing should shove the fish
 	# (same on the short way in and out: get_hide_point only offers openings that are clear)
 	if not (state in ["go_hide", "hiding", "leave_hide"] and state_was_inside_roomy()):
@@ -1654,6 +2013,7 @@ func _process(frame_delta: float) -> void:
 		body_root.position.y -= sink * maxf(0.0, position.y - tank.floor_y())
 	if sp.shape == "betta" and data.sp == "betta":
 		_flare_gills(delta)
+	_move_mouth(delta)
 	var tilt := 0.0
 	if data.sick:
 		tilt = 0.5 + sin(t * 1.3) * 0.2
@@ -1723,7 +2083,7 @@ func _update_growth() -> void:
 			_fry_face.queue_free()
 			_fry_face = null
 			eye_nodes.clear()
-			_add_parts(_detail_cache[String(data.sp)].face)
+			_grown_face(_bh, _bw)
 	var belly := 1.0
 	if data.has("gravid"):
 		var tot: float = data.get("gest_total", 20.0)
@@ -1816,7 +2176,7 @@ func update_look(delta := 1.0) -> void:
 	var h := Vector2(d.x, d.z).length()
 	if h < 0.0005:
 		return
-	var slope := 0.27 if sp.shape == "ray" else (1.0 if state in ["sift", "nibble"] else 0.84)
+	var slope := 0.27 if sp.shape == "ray" else (1.0 if state in ["sift", "nibble", "air"] else 0.84)
 	d.y = clampf(d.y, -h * slope, h * slope)
 	if d.length() < 0.001:
 		return

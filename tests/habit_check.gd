@@ -21,7 +21,7 @@ func _ready() -> void:
 		k += 1
 		if part >= 0 and k % 4 != part:
 			continue
-		if Data.FISH[sp].shape in ["jelly", "shrimp", "snail"]:
+		if Data.FISH[sp].shape in ["jelly"]:
 			continue
 		t.td.water = Data.FISH[sp].water
 		t.td.fish = []
@@ -83,6 +83,13 @@ func _ready() -> void:
 				for q in range(500):
 					await get_tree().process_frame
 					most = maxi(most, me.mouthful.size())
+			while h[0] == "bury" and deepest > 0.4 and tries < 4:
+				tries += 1
+				me._start_habit("bury")
+				for q in range(900):
+					await get_tree().process_frame
+					if me.sink > 0.0:
+						deepest = minf(deepest, 1.0 - me.sink)
 			ok(frames < 2400, "%s stuck in %s" % [sp, h[0]])
 			ok(jump < 0.05, "%s %s jumps %.3f" % [sp, h[0], jump])
 			if h[0] == "sift":

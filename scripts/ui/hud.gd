@@ -364,7 +364,7 @@ func show_main_menu() -> void:
 		var cb := _btn("Continue", func(): _start(true))
 		cb.custom_minimum_size.y = 50
 		v.add_child(cb)
-	var nb := _btn("New Game", func(): _start(false))
+	var nb := _btn("New Game", func(): _pick_difficulty(v))
 	nb.custom_minimum_size.y = 50
 	v.add_child(nb)
 	var ib := _btn("Load Save File...", import_save_file)
@@ -385,7 +385,40 @@ func show_main_menu() -> void:
 	v.add_child(c)
 	root.add_child(main_menu)
 
-func _start(load_save: bool) -> void:
+## New Game: how tough should it be? The menu buttons make way for three choices.
+func _pick_difficulty(menu: VBoxContainer) -> void:
+	if main_menu == null or main_menu.has_meta("loading"):
+		return
+	menu.visible = false
+	var v := VBoxContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		v.set("anchor_" + side, 0.5)
+	v.offset_left = -300
+	v.offset_right = 300
+	v.offset_top = -210
+	v.add_theme_constant_override("separation", 12)
+	main_menu.add_child(v)
+	var t := _lbl("How tough should business be?", 32, Color(0.5, 0.95, 1.0))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	if Game.has_save():
+		var w := _lbl("This replaces your saved store as soon as the new one is saved.", 16, Color(1, 0.8, 0.5))
+		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(w)
+	for i in range(Data.DIFFICULTY.size()):
+		var d: Dictionary = Data.DIFFICULTY[i]
+		var b := _btn("%s  -  start with %s" % [d.name, Mk.money(d.money)], func(): _start(false, i))
+		b.name = "Diff%d" % i
+		b.custom_minimum_size.y = 50
+		v.add_child(b)
+		var l := _lbl(d.desc, 16, Color(0.75, 0.85, 0.95))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	v.add_child(_btn("Back", func():
+		v.queue_free()
+		menu.visible = true))
+
+func _start(load_save: bool, how_hard := 1) -> void:
 	if main_menu == null or main_menu.has_meta("loading"):
 		return
 	main_menu.set_meta("loading", true)
@@ -410,7 +443,7 @@ func _start(load_save: bool) -> void:
 	await get_tree().process_frame
 	main_menu.queue_free()
 	main_menu = null
-	main.start_game(load_save)
+	main.start_game(load_save, how_hard)
 	# the first frames of the store are the slow ones (the graphics get prepared): keep the loading
 	# screen up until the game is actually drawing smoothly, then fade it out
 	var calm := 0
@@ -1143,7 +1176,7 @@ func _tab_expansion(tab: Control) -> void:
 		var e: Dictionary = Data.EXPANSIONS[i]
 		var done := i < Game.expansion
 		var next := i == Game.expansion
-		var txt := "%s - %s (requires level %d) - adds 6 furniture spots, rent %s/day" % [e.name, Mk.money(e.cost), e.level, Mk.money(Data.RENT[i + 1])]
+		var txt := "%s - %s (requires level %d) - adds 6 furniture spots, rent %s/day" % [e.name, Mk.money(e.cost), e.level, Mk.money(Game.rent_for(i + 1))]
 		var col := Color(0.5, 1, 0.5) if done else (Color.WHITE if next else Color(0.6, 0.6, 0.6))
 		var row := _hbox([_fixed(_lbl(txt, 17, col), 820)])
 		if done:

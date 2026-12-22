@@ -15,7 +15,7 @@ func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
-	main.hud._start(false)
+	main.hud._start(false, int(OS.get_environment("DIFF")) if OS.get_environment("DIFF") != "" else 1)
 	while not main.world_ready:
 		await get_tree().process_frame
 	seed(int(OS.get_environment("SEED")) if OS.get_environment("SEED") != "" else 1)

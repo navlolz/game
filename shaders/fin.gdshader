@@ -44,7 +44,7 @@ void fragment() {
 	col = mix(col, c2.rgb, smoothstep(0.55, 0.8, n) * smoothstep(0.25, 0.55, v) * 0.55 * spots);
 	// fine fin rays fanning out from the base
 	float ray = abs(fract(UV.x * 30.0) - 0.5);
-	col *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.14, ray)) * smoothstep(0.08, 0.35, v);
+	col *= 1.0 - 0.34 * (1.0 - smoothstep(0.0, 0.14, ray)) * smoothstep(0.08, 0.35, v);
 	// small dark spots
 	vec2 sp = vec2(u * 10.0, v * 8.0);
 	float d = length(fract(sp) - 0.5);
@@ -52,10 +52,10 @@ void fragment() {
 	col = mix(col, vec3(0.04, 0.04, 0.06), dark * 0.75);
 	// iridescent sheen depending on the viewing angle
 	float fres = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
-	col += vec3(0.25, 0.45, 0.6) * fres * 0.35;
-	ALBEDO = col;
+	col += vec3(0.25, 0.45, 0.6) * fres * 0.18;
+	ALBEDO = col * 0.7;
 	ALPHA = clamp(mix(0.35, 0.88, smoothstep(0.02, 0.35, v)) * mix(1.0, 0.45, smoothstep(0.82, 1.0, v)), 0.0, 1.0);
 	ROUGHNESS = 0.3;
 	SPECULAR = 0.6;
-	BACKLIGHT = col * 0.6;
+	BACKLIGHT = col * 0.22;
 }

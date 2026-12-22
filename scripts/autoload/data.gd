@@ -90,6 +90,14 @@ var EXPANSIONS := [
 
 ## Rent per day by number of expansions.
 const RENT := [45.0, 170.0, 360.0, 650.0]
+## Picked at New Game. upkeep: rent, power, water and wages; creep: how much suppliers put their prices up per
+## store level (and the most it can add up to); fussy: how much less over the usual price people accept;
+## harm: how hard bad experiences hit your reputation.
+const DIFFICULTY := [
+	{"name": "Relaxed", "desc": "Low bills, steady supplier prices, forgiving customers.", "money": 400.0, "upkeep": 0.75, "creep": 0.0, "cap": 0.0, "fussy": -0.05, "harm": 0.6},
+	{"name": "Normal", "desc": "Bills and supplier prices grow along with your store.", "money": 300.0, "upkeep": 1.2, "creep": 0.03, "cap": 0.24, "fussy": 0.0, "harm": 1.0},
+	{"name": "Hard", "desc": "Less cash, steep bills, picky customers. Every fish counts.", "money": 220.0, "upkeep": 1.6, "creep": 0.05, "cap": 0.4, "fussy": 0.08, "harm": 1.6},
+]
 var STAFF := {
 	"cashier": {"name": "Cashier", "wage": 60, "unlock": 0, "max": 1,
 		"desc": "Runs the register and checks out customers for you."},

@@ -467,7 +467,7 @@ static func _side_trim(car: Node3D, k: Dictionary, sx: float, color: Color, blac
 		var top := []
 		for i in range(7):
 			pts.append(_on_side(k, sx, y, lerpf(z[0], z[1], i / 6.0), 0.006))
-			top.append(_on_side(k, sx, y, lerpf(z[0] + 0.012, z[1] - 0.012, i / 6.0), 0.016))
+			top.append(_on_side(k, sx, y, lerpf(z[0] + 0.012, z[1] - 0.012, i / 6.0), 0.021))
 		_line(car, pts, 0.03, chrome)
 		_line(car, top, 0.018, black)
 
