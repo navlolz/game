@@ -44,6 +44,7 @@ func _ready() -> void:
 		main.spawn_box({"type": "fish" if i % 3 == 0 else "product", "id": "neon_tetra" if i % 3 == 0 else "flakes", "count": 6, "delivery": true},
 			Vector3(3.0 + (i % 3) * 0.7, 0.3, -8.8 - (i / 3) * 0.6))
 	await frames(40)
+	main.hand_truck.position = Vector3(1.95, 0, -7.1)
 	p.position = Vector3(2.0, 0.1, -8.6)
 	t.interact(p, "interact")
 	ok(p.pushing == t, "couldn't take the handle")

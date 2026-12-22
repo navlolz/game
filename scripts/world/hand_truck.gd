@@ -343,8 +343,8 @@ func to_save() -> Dictionary:
 	return {"x": global_position.x, "z": global_position.z, "yaw": yaw}
 
 func from_save(d: Dictionary) -> void:
-	var x := float(d.get("x", 1.95))
-	var z := float(d.get("z", -7.1))
+	var x := float(d.get("x", 6.7))
+	var z := float(d.get("z", -7.3))
 	if is_finite(x) and is_finite(z) and x > -8.0 and x < main.right_x() and z > -11.0 and z < 30.0:
 		position = Vector3(x, 0, z)
 		yaw = float(d.get("yaw", 0.0))
