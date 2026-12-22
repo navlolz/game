@@ -203,7 +203,7 @@ func _c_clear(_a: Array) -> void:
 
 func _c_level(a: Array) -> void:
 	var n := maxi(1, int(_num(a, 0, Game.level() + 1)))
-	Game.xp = 400.0 * (n - 1) * (n - 1)
+	Game.xp = Game.LEVEL_XP * (n - 1) * (n - 1)
 	Game.emit_signal("state_changed")
 	_out("Store is now level %d" % Game.level())
 

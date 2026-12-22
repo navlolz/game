@@ -87,6 +87,8 @@ var EXPANSIONS := [
 	{"name": "Expansion 3: Aquatic Superstore", "cost": 15000, "level": 6},
 ]
 
+## Rent per day by number of expansions.
+const RENT := [45.0, 170.0, 360.0, 650.0]
 var STAFF := {
 	"cashier": {"name": "Cashier", "wage": 60, "unlock": 0, "max": 1,
 		"desc": "Runs the register and checks out customers for you."},

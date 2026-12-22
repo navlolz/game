@@ -70,6 +70,10 @@ external art assets.
   customer leaves you get an **end-of-day report**, then sleep to start the next day (auto-save).
 - **Bills:** electricity, water and rent build up daily and are billed every 3 days. Late bills get fees; very
   late ones cut the power (filters/lights off), shut off the water, or lock you out.
+  Running costs grow with the store: rent is $45, $170, $360 and $650 a day with 0-3 expansions, wages rise 40%
+  and electricity 25% per expansion.
+- **Levels and reputation:** level 2 needs $900 in sales, level 3 $3,600, level 4 $8,100, and so on. Reputation takes a
+  good store about two weeks to fill, gets harder to earn the higher it is, and bad service costs it quickly.
 - **Checkout:** press E at the register to step behind the counter. Customers put their items on the counter:
   click each one to scan it. Cash customers put their money down: click it, the drawer opens, then click
   bills and coins in the drawer to count the change into the tray (click the tray to put one back) and press

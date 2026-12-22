@@ -1143,7 +1143,7 @@ func _tab_expansion(tab: Control) -> void:
 		var e: Dictionary = Data.EXPANSIONS[i]
 		var done := i < Game.expansion
 		var next := i == Game.expansion
-		var txt := "%s - %s (requires level %d) - adds 6 furniture spots" % [e.name, Mk.money(e.cost), e.level]
+		var txt := "%s - %s (requires level %d) - adds 6 furniture spots, rent %s/day" % [e.name, Mk.money(e.cost), e.level, Mk.money(Data.RENT[i + 1])]
 		var col := Color(0.5, 1, 0.5) if done else (Color.WHITE if next else Color(0.6, 0.6, 0.6))
 		var row := _hbox([_fixed(_lbl(txt, 17, col), 820)])
 		if done:
@@ -1152,7 +1152,7 @@ func _tab_expansion(tab: Control) -> void:
 			row.add_child(_btn("Expand!" if Game.level() >= e.level else "Need level %d" % e.level, func(): Game.buy_expansion(),
 				Game.level() < e.level or not Game.can_afford(e.cost)))
 		tab.add_child(row)
-	tab.add_child(_lbl("\nExpansions knock out the east wall and add floor space. Rent goes up with each expansion.", 15,
+	tab.add_child(_lbl("\nExpansions knock out the east wall and add floor space. Rent, electricity and staff wages go up with each expansion.", 15,
 		Color(0.75, 0.85, 0.95)))
 
 func _tab_staff(tab: Control) -> void:
@@ -1162,7 +1162,7 @@ func _tab_staff(tab: Control) -> void:
 		var locked: bool = Game.xp < s.unlock
 		var full: bool = Game.staff_count(id) >= s.max
 		var iid: String = id
-		var b := _btn("Hire (%s/day)" % Mk.money(s.wage), func(): Game.hire(iid), locked or full)
+		var b := _btn("Hire (%s/day)" % Mk.money(Game.staff_wage(iid)), func(): Game.hire(iid), locked or full)
 		var info: String = s.desc + ("  [Unlocks at %s lifetime earnings]" % Mk.money(s.unlock) if locked else "")
 		var d := _lbl(info, 14, Color(0.75, 0.8, 0.85))
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1793,7 +1793,7 @@ func _tab_store(tab: Control) -> void:
 	tab.add_child(_lbl("\nToday so far", 20, Color(0.6, 0.9, 1)))
 	tab.add_child(_lbl("Revenue: %s   Customers: %d   Items sold: %d   Fish sold: %d   Fish deaths: %d" % [
 		Mk.money(t.revenue), t.customers, t.items_sold, t.fish_sold, t.fish_died]))
-	tab.add_child(_lbl("Store level %d - %s lifetime revenue - reputation %d%%" % [Game.level(), Mk.money(Game.xp),
+	tab.add_child(_lbl("Store level %d - %s lifetime revenue - reputation %d%%" % [Game.level(), Mk.money(float(Game.stats.get("revenue", 0.0))),
 		int(Game.reputation)]))
 	tab.add_child(_lbl("\nPending deliveries: %d" % Game.pending_orders.size()))
 	tab.add_child(_lbl("\nTanks", 20, Color(0.6, 0.9, 1)))

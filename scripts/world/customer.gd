@@ -63,14 +63,14 @@ func _next_item() -> void:
 				target_node = pt
 				go_to(pt.approach_point())
 				return
-			_complain("Out of stock: %s" % Data.item_name(current.id), "Out of stock", 0.4)
+			_complain("Out of stock: %s" % Data.item_name(current.id), "Out of stock", 0.15)
 			_delay_next()
 			return
 		target_node = r[0]
 	else:
 		var t = main.find_tank_with(current.id)
 		if t == null:
-			_complain("No %s?!" % Data.item_name(current.id), "Fish out of stock", 0.4)
+			_complain("No %s?!" % Data.item_name(current.id), "Fish out of stock", 0.15)
 			_delay_next()
 			return
 		target_node = t
@@ -113,11 +113,11 @@ func _at_item() -> void:
 			refresh_hands()
 			say("What a nice %s!" % Data.item_name(current.id), 2.0, Color(0.7, 1, 0.8))
 		else:
-			_complain("Out of stock: %s" % Data.item_name(current.id), "Out of stock", 0.4)
+			_complain("Out of stock: %s" % Data.item_name(current.id), "Out of stock", 0.15)
 	elif current.kind == "product":
 		var i: int = target_node.slot_with(current.id)
 		if i < 0:
-			_complain("Out of stock: %s" % Data.item_name(current.id), "Out of stock", 0.4)
+			_complain("Out of stock: %s" % Data.item_name(current.id), "Out of stock", 0.15)
 		else:
 			var n: int = target_node.take(i, current.qty)
 			cart.append({"kind": "product", "id": current.id, "qty": n, "price": price})

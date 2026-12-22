@@ -31,8 +31,8 @@ func _ready() -> void:
 
 func _skip_ahead() -> void:
 	Game.expansion = stage
-	Game.xp = [0, 5000, 15000, 40000][stage]
-	Game.reputation = 100.0
+	Game.xp = [0, 12000, 34000, 90000][stage]
+	Game.reputation = 90.0
 	Game.money = 3000.0 * stage
 	Game.upgrades = {"advertising": stage, "store_music": 1, "comfy_queue": 1}
 	for l in (["lic_planted", "lic_equipment"] if stage == 1 else ["lic_planted", "lic_equipment", "lic_cichlid", "lic_reef"] + (["lic_exotic"] if stage == 3 else [])):

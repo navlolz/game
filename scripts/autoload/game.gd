@@ -420,14 +420,20 @@ func earn(v: float) -> void:
 	today.revenue += v
 	emit_signal("money_changed", money)
 
+const LEVEL_XP := 900.0        # sales needed for level 2; level n+1 needs n * n times this
+
 func level() -> int:
-	return 1 + int(sqrt(xp / 400.0))
+	return 1 + int(sqrt(xp / LEVEL_XP))
 
 func next_level_xp() -> float:
 	var l := level()
-	return 400.0 * l * l
+	return LEVEL_XP * l * l
 
+## Good word spreads slowly, and the better known the store is, the harder it is to impress people more.
+## Bad experiences always count in full.
 func change_rep(d: float) -> void:
+	if d > 0.0:
+		d *= 0.33 * clampf((100.0 - reputation) / 50.0, 0.15, 2.0)
 	reputation = clampf(reputation + d, 0.0, 100.0)
 	track_max("reputation", reputation)
 
@@ -596,12 +602,16 @@ func advance(delta: float) -> void:
 			emit_signal("notify", "It's 8:00 PM - turn the front door sign to CLOSED when you're ready to end the day.",
 				Color(1, 0.85, 0.5))
 
+## Daily pay: a bigger store is more work, so everybody earns 40% more with each expansion.
+func staff_wage(type: String) -> float:
+	return roundf(float(Data.STAFF[type].wage) * (1.0 + 0.4 * expansion))
+
 ## Called when the night report is dismissed. Computes daily expenses and starts the next day.
 func end_day_finances() -> Dictionary:
 	var res := {"wages": 0.0, "electric": 0.0, "water": 0.0, "rent": 0.0, "new_bills": []}
 	# wages paid immediately
 	for e in employees:
-		res.wages += Data.STAFF[e.type].wage
+		res.wages += staff_wage(e.type)
 	if res.wages > 0:
 		money -= res.wages
 		today.wages += res.wages
@@ -618,9 +628,9 @@ func end_day_finances() -> Dictionary:
 			water_tanks += Data.FIXTURES[f.type].cap / 20.0
 	var e_mult := 0.7 if upgrade_level("efficient_leds") > 0 else 1.0
 	var w_mult := 0.7 if upgrade_level("water_recycling") > 0 else 1.0
-	res.electric = (10.0 + 4.0 * tanks + equip + 6.0 * expansion) * e_mult
+	res.electric = (10.0 + 4.0 * tanks + equip + 6.0 * expansion) * (1.0 + 0.25 * expansion) * e_mult
 	res.water = (3.0 + 1.5 * water_tanks + 4.0 * today.water_changes) * w_mult
-	res.rent = 45.0 + 35.0 * expansion
+	res.rent = Data.RENT[expansion]
 	accrued.Electricity += res.electric
 	accrued.Water += res.water
 	accrued.Rent += res.rent
@@ -772,7 +782,7 @@ func _ser(v):
 func save_game(world_boxes: Array) -> void:
 	boxes = world_boxes
 	var d := {
-		"version": 1, "store_name": store_name, "money": money, "day": day, "reputation": reputation,
+		"version": 2, "store_name": store_name, "money": money, "day": day, "reputation": reputation,
 		"xp": xp, "expansion": expansion, "upgrades": upgrades, "licenses": licenses, "prices": prices,
 		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "employees": employees, "bills": bills,
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
@@ -813,6 +823,8 @@ func load_game() -> bool:
 	day = int(d.day)
 	reputation = float(d.reputation)
 	xp = float(d.xp)
+	if int(d.get("version", 1)) < 2:
+		xp *= LEVEL_XP / 400.0      # levels take more sales now: older saves keep the level they had
 	expansion = int(d.expansion)
 	upgrades = d.upgrades
 	licenses = d.licenses
