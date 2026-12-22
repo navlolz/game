@@ -67,6 +67,10 @@ func _ready() -> void:
 			sh.interact(p, "interact", hit)
 			ok(int(sh.sd.slots[slot].count) == k + 1 and drawn(sh, slot) == before, "%s: item %d pops up on the shelf" % [q[0], k])
 			await frames(6)
+			if k == n - 1 and p.held == null and q[0] == "flakes":
+				for w in range(4):
+					await frames(5)
+					await snap("fold_%d" % w)
 			if k == 2 or n < 3 and k == 0:
 				await snap("fly_%s" % q[0])
 		await frames(40)

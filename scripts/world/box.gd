@@ -229,6 +229,11 @@ func item_place(k: int) -> Transform3D:
 	return Transform3D(Basis.from_scale(Vector3.ONE * q[3]), Vector3((k % q[0] - (q[0] - 1) * 0.5) * cx,
 		-size.y * 0.5 + WALL + layer * one.y, (row - (q[1] - 1) * 0.5) * cz))
 
+## (a stocker's box empties one by one, its count is already right)
+func show_left(n: int) -> void:
+	for mm in goods:
+		mm.visible_instance_count = clampi(n, 0, room())
+
 func _show_goods() -> void:
 	if goods.is_empty():
 		return      # not opened yet
@@ -294,12 +299,42 @@ func refresh() -> void:
 func consume(n: int) -> void:
 	content.count -= n
 	if content.count <= 0:
+		if main.player.held == self and content.type == "product":
+			_fold_away()
 		queue_free()
 		if main.player.held == self:
 			main.player.held = null
 			main.on_held_changed()
 	else:
 		refresh()
+
+## The empty carton folds flat and drops out of your hands: no trip to a bin for every box.
+func _fold_away() -> void:
+	set_open(true)
+	var flat := Node3D.new()
+	main.add_child(flat)
+	flat.global_transform = global_transform
+	for mm in goods:
+		mm.visible_instance_count = 0
+	inside.visible = true
+	remove_child(inside)
+	flat.add_child(inside)
+	var down: Vector3 = flat.position + Vector3(0, -0.75, 0)
+	var bin: Recycling = main.recycling          # (the box itself is gone when the callback runs)
+	var keep: bool = bin.wanted()      # a stocker will come and pick it up
+	var feet: Vector3 = main.player.global_position + main.player.global_basis * Vector3(randf_range(0.2, 0.5), 0, randf_range(-0.1, 0.35))
+	var tw := flat.create_tween()
+	tw.tween_interval(0.12)
+	tw.tween_property(inside, "scale", Vector3(1.12, 0.05, 1.12), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(Sfx.play.bind("carton", -15.0, 1.25))
+	if keep:
+		tw.tween_callback(func():
+			bin.lay_down(feet, flat.global_transform)
+			flat.queue_free())
+		return
+	tw.tween_property(flat, "position", down, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(flat, "scale", flat.scale * 0.45, 0.26)
+	tw.tween_callback(flat.queue_free)
 
 func add_units(n: int) -> void:
 	content.count += n

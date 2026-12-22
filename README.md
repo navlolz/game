@@ -49,6 +49,8 @@ external art assets.
   mouse and hold to push it into the gravel; the dirty water and gunk flow up the tube into a bucket.
   Get it spotless for a bonus. The quick one-click versions are still there.
 - **Shelves:** carry a product box to a shelf slot and press E to stock it. Customers take items off shelves.
+  The box opens in front of the shelf and every item flies to its spot (hold E for a steady stream). Empty boxes fold
+  away by themselves; with a stocker they stay on the floor and the stocker takes them to the cardboard bin.
   With empty hands, E takes one item off a slot into a box and F takes the whole slot, so you can rearrange
   shelves without packing them up. An empty slot takes any product.
 - **Fish:** carry a fish box to a tank and press E (one fish) or F (all). Saltwater fish need a saltwater tank; sharks need the Shark Tank.

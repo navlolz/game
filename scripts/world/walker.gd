@@ -11,6 +11,8 @@ var bubble: Label3D
 var bubble_t := 0.0
 var walk_t := 0.0
 var legs := []
+var hugging := false         # both arms around a box
+var hug_k := 0.0
 var arms := []
 var holds := []          # per-arm attachment nodes that stay upright (things carried in hands)
 var arm_swing := [0.4, 0.4]
@@ -389,6 +391,7 @@ func _animate(moving: bool, delta: float) -> void:
 	else:
 		walk_t = lerpf(walk_t, round(walk_t / PI) * PI, clampf(delta * 6.0, 0, 1))
 	crouch_k = move_toward(crouch_k, 1.0 if crouching else 0.0, delta * 1.7)
+	hug_k = move_toward(hug_k, 1.0 if hugging else 0.0, delta * 4.0)
 	reach_k = move_toward(reach_k, 1.0 if reaching else 0.0, delta * 3.0)
 	for i in range(legs.size()):
 		var sgn := 1.0 if i == 0 else -1.0
@@ -408,6 +411,13 @@ func _animate(moving: bool, delta: float) -> void:
 			arms[i].rotation.x = lerpf(arms[i].rotation.x, 1.12, k)
 			if i < elbows.size():
 				elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.12, k)
+		if hug_k > 0.0:
+			# both arms around a box: elbows bent, hands under its sides
+			var hk := smoothstep(0.0, 1.0, hug_k)
+			arms[i].rotation.x = lerpf(arms[i].rotation.x, 0.42 + sin(walk_t * 2.0) * 0.015, hk)
+			arms[i].rotation.z = lerpf(arms[i].rotation.z, 0.1 * (-1.0 if i == 0 else 1.0), hk)
+			if i < elbows.size():
+				elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.95, hk)
 	if crouch_k > 0.0 or body_root.position != Vector3.ZERO:
 		_squat(smoothstep(0.0, 1.0, crouch_k))
 	if _aside != Vector3.ZERO:

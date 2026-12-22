@@ -1063,6 +1063,12 @@ func _build_backroom() -> void:
 			p.release_held()
 			refresh_storage_vis()
 	refresh_storage_vis()
+	recycling = Recycling.new()
+	recycling.position = Vector3(-1.2, 0.02, -10.6)
+	add_child(recycling)
+	recycling.setup(self)
+
+var recycling: Recycling
 
 func _backstock_total() -> int:
 	var n := 0
@@ -1492,6 +1498,11 @@ func find_stock_task(_emp) -> Dictionary:
 			continue
 		b.set_meta("claimed", true)
 		return {"kind": "haul", "box": b}
+	# flattened cartons left on the shop floor: into the bin with them
+	var flat = recycling.next_loose(_emp.global_position) if _emp != null else null
+	if flat != null:
+		flat.set_meta("claimed", true)
+		return {"kind": "trash", "flat": flat}
 	# 3) products in storage that aren't on any shelf yet: put them in an empty slot
 	var on_shelf := {}
 	for s in shelves + vendors:
@@ -1941,6 +1952,7 @@ func sleep_and_start_next_day() -> void:
 	save_now()
 
 func _on_new_day(_d: int) -> void:
+	recycling.empty()
 	_no_space_warned.clear()      # remind the player again each day
 	spawn_t = 3.0
 

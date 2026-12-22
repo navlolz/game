@@ -25,6 +25,7 @@ func setup(p_main, p_info: Dictionary) -> void:
 	state = "idle"
 
 func _process(delta: float) -> void:
+	hugging = carried != null and is_instance_valid(carried) or fish_box != null and is_instance_valid(fish_box) or not flats.is_empty()
 	walk_process(delta)
 	match type:
 		"cashier":
@@ -208,6 +209,11 @@ func _stocker(delta: float) -> void:
 					go_to(main.stocker_rest_point(self))
 				return
 			resting = false
+			if task.get("kind", "stock") == "trash":
+				state = "to_flat"
+				wait_t = 25.0
+				go_to(task.flat.global_position)
+				return
 			if task.get("kind", "stock") == "haul":
 				state = "to_box"
 				wait_t = 25.0
@@ -246,6 +252,52 @@ func _stocker(delta: float) -> void:
 				carried = null
 				main.refresh_storage_vis()
 				_release_stock()
+		"to_flat":
+			wait_t -= delta
+			if not is_instance_valid(task.flat) or wait_t <= 0.0:
+				if is_instance_valid(task.flat):
+					task.flat.queue_free()      # can't be reached: gone
+				_release_stock()
+				if not flats.is_empty():
+					_to_bin()
+				return
+			if arrived or global_position.distance_to(task.flat.global_position) < 0.9:
+				_take_flat(task.flat)
+				var more = main.recycling.next_loose(global_position)
+				if more != null and flats.size() < 6:
+					more.set_meta("claimed", true)
+					task.flat = more
+					wait_t = 25.0
+					go_to(more.global_position)
+				else:
+					task = {}
+					_to_bin()
+		"unpacking":
+			wait_t -= delta
+			if carried != null and is_instance_valid(carried):
+				carried.set_open(true)
+			if wait_t <= 0.0:
+				_drop_carried()
+				var f := Recycling.flat_carton()
+				add_child(f)
+				f.position = Vector3(0, 1.0, -0.4)      # where the box was
+				_take_flat(f)
+				_to_bin()
+		"to_bin":
+			if arrived:
+				face(main.recycling.global_position)
+				state = "binning"
+				wait_t = 0.3
+		"binning":
+			wait_t -= delta
+			if wait_t <= 0.0:
+				wait_t = 0.22
+				if flats.is_empty():
+					_release_stock()
+				else:
+					var f = flats.pop_back()
+					if is_instance_valid(f):
+						main.recycling.toss(f)
 		"to_storage":
 			if arrived:
 				state = "grab"
@@ -263,11 +315,14 @@ func _stocker(delta: float) -> void:
 				if Game.backstock[task.pid] <= 0:
 					Game.backstock.erase(task.pid)
 				say("Got %d %s" % [task.qty, Data.item_name(task.pid)], 2.0)
+				carried = main.spawn_box({"type": "product", "id": task.pid, "count": task.qty}, global_position)
+				_carry(carried)
 				state = "to_shelf"
 				go_to(task.shelf.approach_point())
 		"to_shelf":
 			if not is_instance_valid(task.shelf):
 				Game.backstock[task.pid] = Game.backstock.get(task.pid, 0) + task.qty
+				_drop_carried()
 				_release_stock()
 				return
 			if arrived:
@@ -276,6 +331,8 @@ func _stocker(delta: float) -> void:
 				wait_t = 2.0
 		"stocking":
 			wait_t -= delta
+			if carried != null and is_instance_valid(carried) and wait_t < 1.4:
+				carried.set_open(true)
 			if wait_t <= 0.0:
 				var sh = task.shelf
 				var sl: int = task.slot
@@ -283,12 +340,48 @@ func _stocker(delta: float) -> void:
 				sh.expect(sl, task.qty)
 				var added: int = sh.add(sl, task.pid, task.qty)
 				sh.unexpect(sl, task.qty - added)
-				for k in range(added):      # out of their hands, one after the other
-					sh.fly_in(sl, task.pid, global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.05, -0.35)), was + k, k * 0.09)
+				var box = carried if carried != null and is_instance_valid(carried) else null
+				for k in range(added):      # out of the box, one after the other
+					var top: Transform3D = box.top_item() if box != null else global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.05, -0.35))
+					sh.fly_in(sl, task.pid, top, was + k, k * 0.09)
+					if box != null:
+						box.content.count = maxi(0, int(box.content.count) - 1)
+						box.create_tween().tween_callback(box.show_left.bind(box.content.count)).set_delay(k * 0.09)
 				var left: int = task.qty - added
 				if left > 0:
 					Game.backstock[task.pid] = Game.backstock.get(task.pid, 0) + left
 				_release_stock()
+				if box != null:
+					state = "unpacking"
+					wait_t = 0.45 + added * 0.09
+
+var flats := []      # flattened cartons on the way to the bin
+
+func _carry(b) -> void:
+	b.freeze = true
+	b.collision_layer = 0
+	b.collision_mask = 0
+	b.reparent(self, false)
+	b.position = Vector3(0, 1.0, -0.38)
+	b.rotation = Vector3.ZERO
+
+func _drop_carried() -> void:
+	if carried != null and is_instance_valid(carried):
+		carried.queue_free()
+	carried = null
+
+func _take_flat(f: Node3D) -> void:
+	main.recycling.loose.erase(f)
+	if f.get_parent() != self:
+		f.reparent(self)
+	flats.append(f)
+	var tw := f.create_tween().set_parallel()
+	tw.tween_property(f, "position", Vector3(0, 0.95 + flats.size() * 0.016, -0.36), 0.25)
+	tw.tween_property(f, "rotation", Vector3(0, 0.1 * (flats.size() % 3 - 1), 0), 0.25)
+
+func _to_bin() -> void:
+	state = "to_bin"
+	go_to(main.recycling.drop_point())
 
 var carried = null   # box the stocker is carrying to the storage rack
 
