@@ -604,13 +604,14 @@ func computer() -> void:
 		if b.content.type == "product" and not on_shelf(b.content.id):
 			empty -= 1
 	var cats := {}
+	empty = mini(empty, 3)       # a few new lines at a time: unsold stock is money asleep
 	while empty > 0:
 		var best := ""
 		var bv := 0.0
 		for pid in Data.PRODUCTS:
 			var pr: Dictionary = Data.PRODUCTS[pid]
 			if pr.cat == "Snacks" or picked.has(pid) or on_shelf(pid) or coming(pid) or int(Game.backstock.get(pid, 0)) > 0 or not Game.is_unlocked(pr.lic) \
-					or Game.unit_order_cost("product", pid) > purse[0] * 0.5:
+					or Game.unit_order_cost("product", pid) > purse[0] * 0.3:
 				continue
 			var v: float = (pr.price - pr.cost) / (1.0 + 2.0 * int(cats.get(pr.cat, 0)))
 			if v > bv:
@@ -653,6 +654,13 @@ func invest() -> void:
 		for u in Data.UPGRADES:
 			if Game.upgrade_level(u) < Data.UPGRADES[u].max and Game.level() >= Data.UPGRADES[u].level:
 				opts.append(["upgrade", u])
+	# what brings in customers pays for the rest; the comforts wait until there is money to spare
+	for u in ["advertising", "store_music"]:
+		if Game.day >= 3 and Game.upgrade_level(u) < Data.UPGRADES[u].max and Game.level() >= Data.UPGRADES[u].level:
+			opts.append(["upgrade", u])
+	for u in Data.UPGRADES:
+		if Game.upgrade_level(u) < Data.UPGRADES[u].max and Game.level() >= Data.UPGRADES[u].level and spare > Game.upgrade_cost(u) * 3.0:
+			opts.append(["upgrade", u])
 	# a licence now and then before the store is full: new things to sell are the fun part
 	if Game.day >= 4:
 		for l in ["lic_equipment", "lic_planted", "lic_reef", "lic_cichlid"]:

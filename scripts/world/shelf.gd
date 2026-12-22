@@ -35,6 +35,13 @@ func _build() -> void:
 	var pb := ShaderMaterial.new()
 	pb.shader = PEG
 	Mk.box(self, Vector3(W - 0.032, top, 0.02), pb, Vector3(0, top * 0.5, -DEPTH * 0.5 + 0.012))   # fits between the side panels
+	# the back faces the aisle behind: warm wood with the store's three stripes instead of a bare white sheet
+	var bz := -DEPTH * 0.5
+	Mk.box(self, Vector3(W - 0.032, top - 0.002, 0.004), Mk.mat(Color(0.47, 0.29, 0.16), 0.55), Vector3(0, top * 0.5, bz))
+	for k in range(3):
+		Mk.box(self, Vector3(W - 0.032, 0.05, 0.003), Mk.mat([Color(0.95, 0.68, 0.2), Color(0.88, 0.4, 0.14), Color(0.68, 0.17, 0.12)][k], 0.5),
+				Vector3(0, top - 0.2 - k * 0.062, bz - 0.0025))
+	Mk.box(self, Vector3(W - 0.032, 0.12, 0.003), Mk.mat(Color(0.07, 0.36, 0.36), 0.5), Vector3(0, 0.06, bz - 0.0025))
 	var slot_mat := Mk.mat(Color(0.12, 0.12, 0.13), 0.8)
 	for sx in [-1, 1]:
 		var x: float = sx * (W * 0.5 - 0.038)   # just inside the end panel: flush faces would flicker

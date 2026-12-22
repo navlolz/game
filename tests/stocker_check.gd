@@ -32,6 +32,7 @@ func _ready() -> void:
 	main.spawn_box({"type": "product", "id": "gravel_black", "count": 6, "delivery": true}, Vector3(1.5, 0.3, -3.0))
 	main.spawn_box({"type": "product", "id": "decor_volcano", "count": 4, "delivery": true}, Vector3(1.0, 0.3, -3.5))
 	var b2 = main.spawn_box({"type": "product", "id": "decor_skull", "count": 4}, Vector3(0.5, 0.3, -3.0))
+	b2.set_meta("dropped_ms", -60000)      # set down a (real) minute ago
 	print("shelves ", main.shelves.size(), " stocker ", st != null)
 
 func _on_shelf(pid: String) -> int:

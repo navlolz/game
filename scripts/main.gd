@@ -1487,28 +1487,16 @@ func find_stock_task(_emp) -> Dictionary:
 			if int(sl.count) < cap * 0.5 and Game.backstock.get(sl.pid, 0) > 0:
 				stock_claims[key] = true
 				return {"kind": "stock", "shelf": s, "slot": i, "pid": sl.pid, "qty": cap - int(sl.count), "key": key}
-	# 2) delivery boxes left lying around: carry them to the storage rack
-	for b in box_root.get_children():
-		if b.is_queued_for_deletion() or b.has_meta("claimed") or b.content.type != "product":
-			continue
-		# a box the player set down themselves is left alone for a minute (they may be mid-stocking)
-		if not b.content.get("delivery", false) and Time.get_ticks_msec() - int(b.get_meta("dropped_ms", 0)) < 60000:
-			continue
-		if not Data.PRODUCTS.has(b.content.id):
-			continue
-		b.set_meta("claimed", true)
-		return {"kind": "haul", "box": b}
-	# flattened cartons left on the shop floor: into the bin with them
-	var flat = recycling.next_loose(_emp.global_position) if _emp != null else null
-	if flat != null:
-		flat.set_meta("claimed", true)
-		return {"kind": "trash", "flat": flat}
-	# 3) products in storage that aren't on any shelf yet: put them in an empty slot
+	# 2) products in storage that aren't on any shelf yet: put them in an empty slot. This comes before the hauling:
+	# a big order used to keep the stocker carrying boxes all day while the new shelves stood empty.
 	var on_shelf := {}
+	var sold_out := {}
 	for s in shelves + vendors:
 		for sl in s.sd.slots:
 			if sl.pid != "" and int(sl.count) > 0:
 				on_shelf[sl.pid] = true
+			elif sl.pid != "":
+				sold_out[sl.pid] = true
 	for pid in Game.backstock:
 		if on_shelf.has(pid) or int(Game.backstock[pid]) <= 0 or not Data.PRODUCTS.has(pid):
 			continue
@@ -1519,6 +1507,29 @@ func find_stock_task(_emp) -> Dictionary:
 			_no_space_warned[pid] = true
 			Game.emit_signal("notify", ("Stocker: no free shelf space for %s. Buy another shelf or clear a slot." if Data.PRODUCTS[pid].cat != "Snacks"
 				else "Stocker: no free row for %s in a Snack Vending Machine.") % Data.item_name(pid), Color(1, 0.8, 0.45))
+	# 3) delivery boxes left lying around: carry them to the storage rack
+	var haul: Node = null
+	for b in box_root.get_children():
+		if b.is_queued_for_deletion() or b.has_meta("claimed") or b.content.type != "product":
+			continue
+		# a box the player set down themselves is left alone for a minute (they may be mid-stocking)
+		if not b.content.get("delivery", false) and Time.get_ticks_msec() - int(b.get_meta("dropped_ms", 0)) < 60000:
+			continue
+		if not Data.PRODUCTS.has(b.content.id):
+			continue
+		if haul == null:
+			haul = b
+		if sold_out.has(b.content.id):      # customers are asking for this one: it goes first
+			haul = b
+			break
+	if haul != null:
+		haul.set_meta("claimed", true)
+		return {"kind": "haul", "box": haul}
+	# flattened cartons left on the shop floor: into the bin with them
+	var flat = recycling.next_loose(_emp.global_position) if _emp != null else null
+	if flat != null:
+		flat.set_meta("claimed", true)
+		return {"kind": "trash", "flat": flat}
 	# 4) nothing urgent: fill up the gaps on shelves that are only partly sold
 	for s in shelves + vendors:
 		for i in range(s.sd.slots.size()):
@@ -1547,6 +1558,14 @@ var _no_space_warned := {}
 ## An empty slot for a new product: a truly empty one first, else a sold-out slot whose
 ## old product has nothing left in storage (its label gets swapped).
 func _free_slot_for(pid: String) -> Dictionary:
+	# a sold-out label stays while more of it waits in a delivery box or is on order
+	var due := {}
+	for b in box_root.get_children():
+		if not b.is_queued_for_deletion() and b.content.type == "product":
+			due[b.content.id] = true
+	for o in Game.pending_orders:
+		for it in o.items:
+			due[it.id] = true
 	for pass_i in 2:
 		for s in shelves + vendors:
 			if not s.accepts(pid):
@@ -1557,7 +1576,7 @@ func _free_slot_for(pid: String) -> Dictionary:
 					continue
 				var sl: Dictionary = s.sd.slots[i]
 				var ok: bool = sl.pid == "" if pass_i == 0 else \
-						(int(sl.count) <= 0 and int(Game.backstock.get(sl.pid, 0)) <= 0)
+						(int(sl.count) <= 0 and int(Game.backstock.get(sl.pid, 0)) <= 0 and not due.has(sl.pid))
 				if ok:
 					stock_claims[key] = true
 					return {"kind": "stock", "shelf": s, "slot": i, "pid": pid, "qty": Data.slot_capacity(pid), "key": key}
