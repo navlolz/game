@@ -207,6 +207,10 @@ func _update_look() -> void:
 	if pushing != null and (look_target == null or look_target == pushing):
 		look_target = _box_near_truck(1.7)      # no need to aim over the truck: the box next to it will do
 
+	# a box of goods opens up in front of a shelf it can go on
+	if held != null and is_instance_valid(held) and held.content.type == "product" and look_target is Shelf and look_target.accepts(held.content.id):
+		held.set_open(true)
+
 func _look_at_what() -> void:
 	look_target = null
 	if not ray.is_colliding():

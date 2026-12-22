@@ -244,25 +244,31 @@ func accepts(pid: String) -> bool:
 func approach_point() -> Vector3:
 	return to_global(STAND)
 
+func item_spot(_pid: String, k: int) -> Vector3:
+	return Vector3(0, 0.007, SF - 0.038 - k * STEP)
+
+func front_z() -> float:
+	return F
+
 func refresh_slot(i: int) -> void:
 	var n: Node3D = slot_nodes[i]
 	var s: Dictionary = sd.slots[i]
-	var sig := "%s|%d|%.2f" % [s.pid, int(s.count), Game.get_price(s.pid) if s.pid != "" else 0.0]
+	var sig := "%s|%d|%.2f" % [s.pid, shown(i), Game.get_price(s.pid) if s.pid != "" else 0.0]
 	if n.get_meta("sig", "") == sig:
 		return
 	n.set_meta("sig", sig)
 	for c in n.get_children():
 		c.queue_free()
 	tag_labels[i].text = "%s  %s" % [code(i), Mk.money(Game.get_price(s.pid)) if s.pid != "" else "- - -"]
-	if s.pid == "" or int(s.count) <= 0:
+	if s.pid == "" or shown(i) <= 0:
 		return
 	for d in _item_parts(s.pid, Data.PRODUCTS[s.pid], Vector3.ZERO):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = d[0]
-		mm.instance_count = int(s.count)
-		for k in range(int(s.count)):
-			mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, Vector3(0, 0.007, SF - 0.038 - k * STEP)) * d[3])
+		mm.instance_count = shown(i)
+		for k in range(shown(i)):
+			mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, item_spot(s.pid, k)) * d[3])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.material_override = d[1]

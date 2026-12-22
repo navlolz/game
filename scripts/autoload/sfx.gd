@@ -247,6 +247,16 @@ func _build_sounds() -> void:
 	_tone(b, 0, 0.15, 120, 70, 0.5, 25.0)
 	sounds.drop = _wav(b)
 	await _breathe()
+	b = _buf(0.07)      # something set down on a shelf
+	_noise(b, 0, 0.05, 0.3, 70.0, 0.8, 0.002)
+	_tone(b, 0, 0.07, 240, 170, 0.4, 60.0)
+	sounds.place = _wav(b)
+	await _breathe()
+	b = _buf(0.26)      # cardboard flaps
+	_noise(b, 0, 0.1, 0.5, 30.0, 0.75, 0.01)
+	_noise(b, int(0.11 * RATE), 0.14, 0.42, 26.0, 0.8, 0.012)
+	sounds.carton = _wav(b)
+	await _breathe()
 	b = _buf(1.4)
 	_tone(b, 0.0, 1.0, 988, 988, 0.3, 4.0, 0.25)
 	_tone(b, 0.45, 0.95, 784, 784, 0.3, 4.0, 0.25)

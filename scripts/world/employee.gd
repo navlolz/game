@@ -277,7 +277,14 @@ func _stocker(delta: float) -> void:
 		"stocking":
 			wait_t -= delta
 			if wait_t <= 0.0:
-				var added: int = task.shelf.add(task.slot, task.pid, task.qty)
+				var sh = task.shelf
+				var sl: int = task.slot
+				var was: int = int(sh.sd.slots[sl].count) if sh.sd.slots[sl].pid == task.pid else 0
+				sh.expect(sl, task.qty)
+				var added: int = sh.add(sl, task.pid, task.qty)
+				sh.unexpect(sl, task.qty - added)
+				for k in range(added):      # out of their hands, one after the other
+					sh.fly_in(sl, task.pid, global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.05, -0.35)), was + k, k * 0.09)
 				var left: int = task.qty - added
 				if left > 0:
 					Game.backstock[task.pid] = Game.backstock.get(task.pid, 0) + left

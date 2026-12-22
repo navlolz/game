@@ -42,9 +42,16 @@ func _skip_ahead() -> void:
 	Game.xp = [0, 12000, 34000, 90000][stage]
 	Game.reputation = 90.0
 	Game.money = 3000.0 * stage
+	var full := OS.get_environment("FULL") == "1"      # everything there is to own, from the start (then saved)
 	Game.upgrades = {"advertising": stage, "store_music": 1, "comfy_queue": 1}
 	for l in (["lic_planted", "lic_equipment"] if stage == 1 else ["lic_planted", "lic_equipment", "lic_cichlid", "lic_reef"] + (["lic_exotic"] if stage == 3 else [])):
 		Game.licenses[l] = true
+	if full:
+		Game.money = 60000.0
+		for u in Data.UPGRADES:
+			Game.upgrades[u] = Data.UPGRADES[u].max
+		for l in Data.LICENSES:
+			Game.licenses[l] = true
 	main._build_shell()
 	for st in ["cashier", "aquarist", "stocker"]:
 		Game.hire(st)
@@ -53,6 +60,8 @@ func _skip_ahead() -> void:
 		if main.slot_taken(sl.id):
 			continue
 		var type: String = ["shelf_small", "tank_75", "shelf_large", "salt_40" if stage > 1 else "tank_40"][k % 4]
+		if full:
+			type = ["shelf_large", "tank_125", "salt_40", "shelf_large", "reef_150", "tank_75", "shelf_large", "reef_90", "jelly_30", "shark_300"][k % 10]
 		var f := {"uid": Game.next_uid(), "type": type, "slot": sl.id}
 		if Data.FIXTURES[type].kind == "tank":
 			f.tank = Game.new_tank_data(type)
@@ -103,6 +112,10 @@ func _process(d: float) -> void:
 			get_tree().quit()
 			return
 		if Game.day >= days:
+			if OS.get_environment("FULL") == "1":
+				for t2 in main.tanks:
+					t2.process_mode = Node.PROCESS_MODE_INHERIT
+				main.save_now()
 			get_tree().quit()
 			return
 		main.hud.report_open = false
@@ -148,8 +161,8 @@ func _tend(morning: bool) -> void:
 		if endgame:      # surplus babies are given away, a tank full of snails sells nothing
 			var n: Dictionary = t.species_counts()
 			for sp in n:
-				if int(n[sp]) > 10:
-					t.take_fish(sp, int(n[sp]) - 10)
+				if int(n[sp]) > 24:
+					t.take_fish(sp, int(n[sp]) - 24)
 		if morning:
 			Game.today.water_changes += 1
 

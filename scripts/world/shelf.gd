@@ -1,3 +1,4 @@
+class_name Shelf
 extends Node3D
 ## Store shelf with labelled product slots.
 
@@ -87,11 +88,58 @@ func slot_at(hit: Vector3) -> int:
 	var l := clampi(int((lp.y - 0.1) / LEVEL_H), 0, levels - 1)
 	return l * cols + c
 
+var flying := {}      # slot -> items that belong to it already but are still in the air
+
+## How many are to be seen standing in a slot.
+func shown(i: int) -> int:
+	return maxi(0, int(sd.slots[i].count) - int(flying.get(i, 0)))
+
+## [across, deep, size of one] for a product.
+static func layout(p: Dictionary) -> Array:
+	match p.size:
+		"m": return [2, 3, Vector3(0.15, 0.17, 0.12)]
+		"l": return [1, 3, Vector3(0.26, 0.24, 0.13)]
+		"xl": return [1, 1, Vector3(0.48, 0.32, 0.36)]
+	return [3, 4, Vector3(0.07, 0.13, 0.07)]
+
+## Where the k-th item of a slot stands, seen from the slot.
+func item_spot(pid: String, k: int) -> Vector3:
+	var g := layout(Data.PRODUCTS[pid])
+	var nx: int = g[0]
+	var sw := W / cols - 0.06
+	@warning_ignore("integer_division")
+	return Vector3(-sw * 0.5 + (k % nx + 0.5) * sw / nx, 0, DEPTH * 0.5 - 0.06 - (k / nx) * (DEPTH - 0.08) / float(g[1]))
+
+static func item_parts(pid: String) -> Array:
+	return _item_parts(pid, Data.PRODUCTS[pid], layout(Data.PRODUCTS[pid])[2])
+
+func front_z() -> float:
+	return DEPTH * 0.5
+
+## An item that has just been added to a slot arrives through the air instead of popping up there.
+## Call before add(): the slot keeps showing one less until it lands.
+func expect(i: int, n := 1) -> void:
+	flying[i] = int(flying.get(i, 0)) + n
+
+func unexpect(i: int, n := 1) -> void:
+	flying[i] = maxi(0, int(flying.get(i, 0)) - n)
+	refresh_slot(i)
+
+func fly_in(i: int, pid: String, from: Transform3D, k: int, wait := 0.0) -> void:
+	var spot := item_spot(pid, k)
+	var goal: Transform3D = slot_nodes[i].global_transform * Transform3D(Basis.IDENTITY, spot)
+	var gate := global_transform.basis * Vector3(0, 0.05, front_z() - spot.z + 0.14)
+	ItemFlight.send(main, pid, from, Vector3(0, 0.24, 0), func(): return goal, gate, _landed.bind(i), wait)
+
+func _landed(i: int) -> void:
+	unexpect(i)
+	Sfx.play_3d("place", to_global(slot_pos(i)), -16.0, randf_range(0.9, 1.15))
+
 func refresh_slot(i: int) -> void:
 	var n: Node3D = slot_nodes[i]
 	var s: Dictionary = sd.slots[i]
 	# every sale refreshes every shelf: only touch the slots that really changed
-	var sig := "%s|%d|%.2f" % [s.pid, int(s.count), Game.get_price(s.pid) if s.pid != "" else 0.0]
+	var sig := "%s|%d|%.2f" % [s.pid, shown(i), Game.get_price(s.pid) if s.pid != "" else 0.0]
 	if n.get_meta("sig", "") == sig:
 		return
 	n.set_meta("sig", sig)
@@ -102,26 +150,11 @@ func refresh_slot(i: int) -> void:
 		return
 	var p: Dictionary = Data.PRODUCTS[s.pid]
 	tag_labels[i].text = "%s  %s" % [_short(p.name), Mk.money(Game.get_price(s.pid))]
-	var cap := Data.slot_capacity(s.pid)
-	var nx := 3
-	var nz := 4
-	var size := Vector3(0.07, 0.13, 0.07)
-	match p.size:
-		"m":
-			nx = 2; nz = 3; size = Vector3(0.15, 0.17, 0.12)
-		"l":
-			nx = 1; nz = 3; size = Vector3(0.26, 0.24, 0.13)
-		"xl":
-			nx = 1; nz = 1; size = Vector3(0.48, 0.32, 0.36)
-	var sw := W / cols - 0.06
+	var size: Vector3 = layout(p)[2]
 	var spots := []
-	for k in range(mini(int(s.count), cap)):
-		@warning_ignore("integer_division")
-		var iz := k / nx
-		var ix := k % nx
-		var x := -sw * 0.5 + (ix + 0.5) * sw / nx
-		var z := DEPTH * 0.5 - 0.06 - iz * (DEPTH - 0.08) / nz
-		spots.append(Vector3(x, 0, z))
+	for k in range(mini(shown(i), Data.slot_capacity(s.pid))):
+		spots.append(item_spot(s.pid, k))
+	var nx: int = layout(p)[0]
 	if not StaticBatch.enabled:
 		for v in spots:
 			make_item(n, p, size, v)
@@ -278,10 +311,16 @@ func interact(player, action: String, hit := Vector3.ZERO) -> void:
 		if s.pid != "" and s.pid != pid and int(s.count) > 0:
 			Game.emit_signal("notify", "This slot holds a different product. Take it out first (E / F with empty hands).", Color(1, 0.7, 0.4))
 			return
+		var from: Transform3D = box.top_item()
+		expect(i)
 		if add(i, pid, 1) == 1:
+			fly_in(i, pid, from, int(s.count) - 1)
 			box.consume(1)
 		else:
+			unexpect(i)
 			Game.emit_signal("notify", "This slot is full.", Color(1, 0.7, 0.4))
 	elif action == "secondary" and s.pid == pid and int(s.count) > 0:
+		var spot: Transform3D = slot_nodes[i].global_transform * Transform3D(Basis.IDENTITY, item_spot(pid, int(s.count) - 1))
 		take(i, 1)
+		box.fly_back(pid, spot, global_transform.basis * Vector3(0, 0.05, front_z() - to_local(spot.origin).z + 0.14))
 		box.add_units(1)
