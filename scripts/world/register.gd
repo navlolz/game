@@ -819,6 +819,8 @@ func _process(delta: float) -> void:
 	if c != null and cust != c:
 		_put_items_on_counter(c)
 	_follow_hand()
+	if player_busy and overlay != null and hover_area != null and Engine.get_process_frames() % 6 == 0:
+		_update_hover(get_viewport().get_mouse_position())      # things move out from under a mouse that keeps still
 	if phase == "done":
 		done_t -= delta
 		if done_t <= 0.0 and cust != null:

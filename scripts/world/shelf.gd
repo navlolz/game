@@ -230,8 +230,20 @@ func get_prompt(player, hit := Vector3.ZERO) -> String:
 	if not accepts(box.content.id):
 		return desc + ("   (snacks go in the vending machine)" if not is_vending() else "   (snacks only)")
 	if s.pid == "" or s.pid == box.content.id or int(s.count) == 0:
-		return desc + "   [E] Stock 1   [F] Take 1 back"
+		if s.pid == box.content.id and int(s.count) > 0:
+			return desc + ("" if int(s.count) >= Data.slot_capacity(s.pid) else "   [E] Stock (hold for more)") + "   [F] Take back"
+		return desc + "   [E] Stock (hold for more)"
 	return desc + "   (different product)"
+
+## Holding the button down keeps stocking (or taking back) while you stay on the same slot.
+func can_repeat(player, action: String, hit: Vector3, slot: int) -> bool:
+	var box = player.held
+	if box == null or not is_instance_valid(box) or box.content.type != "product" or slot_at(hit) != slot:
+		return false
+	var s: Dictionary = sd.slots[slot]
+	if s.pid != box.content.id:
+		return false
+	return int(s.count) < Data.slot_capacity(s.pid) if action == "interact" else (action == "secondary" and int(s.count) > 0)
 
 func interact(player, action: String, hit := Vector3.ZERO) -> void:
 	var i := slot_at(hit)

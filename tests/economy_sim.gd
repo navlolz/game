@@ -3,6 +3,7 @@ extends Node
 ## It keeps tanks clean and fed (one water change per tank a day), restocks every hour, hires a cashier
 ## from day 2, pays bills straight away and buys the cheapest useful thing it can afford.
 ## Run: godot --headless --fixed-fps 15 --path . res://tests/economy_sim.tscn   (DAYS=n, SEED=n,
+## SNACKS=0: take the snack machine out,
 ## STAGE=1..3: skip ahead to a furnished store with that many expansions and buy nothing more)
 var main
 var days := int(OS.get_environment("DAYS")) if OS.get_environment("DAYS") != "" else 14
@@ -26,6 +27,10 @@ func _ready() -> void:
 			for i in range(int(b.content.count)):
 				main.tanks[0].add_fish(b.content.id)
 		b.queue_free()
+	if OS.get_environment("SNACKS") == "0":
+		for v in main.vendors.duplicate():
+			main.vendors.erase(v)
+			v.queue_free()
 	if stage > 0:
 		_skip_ahead()
 
@@ -79,6 +84,10 @@ func _process(d: float) -> void:
 		var run: float = t.revenue - t.stock_spent + invested - t.wages - t.bills_paid
 		print("DAY %2d  served %3d  sales %6.0f  stock %5.0f  wages %3.0f  bills %4.0f  day profit %6.0f  invested %5.0f  cash %6.0f  lvl %d  rep %3.0f  %s" % [Game.day, t.customers,
 			t.revenue, t.stock_spent - invested, t.wages, t.bills_paid, run, invested, Game.money, Game.level(), Game.reputation, ", ".join(bought)])
+		var sn: int = int(Game.stats.get("snacks_sold", 0)) - snack_seen
+		snack_seen += sn
+		print("      snacks sold %d, about $%.0f in, $%.0f spent on stock" % [sn, sn * 1.6, snack_cost])
+		snack_cost = 0.0
 		invested = 0.0
 		bought = []
 		if Game.day >= days:
@@ -138,6 +147,7 @@ func _restock() -> void:
 					_buy_box(s.pid)
 				var n: int = sh.add(i, s.pid, int(Game.backstock.get(s.pid, 0)))
 				Game.backstock[s.pid] = int(Game.backstock.get(s.pid, 0)) - n
+	_snacks()
 	for t in main.tanks:
 		var have: Dictionary = t.species_counts()
 		var ids := []
@@ -158,6 +168,36 @@ func _restock() -> void:
 				t.add_fish(sp)
 			have = t.species_counts()
 
+## Every row of the machine filled, each with a snack of its own.
+var snack_cost := 0.0
+var snack_seen := 0
+func _snacks() -> void:
+	for v in main.vendors:
+		var used := {}
+		for q in v.sd.slots:
+			if int(q.count) > 0:
+				used[q.pid] = true
+		for i in range(v.sd.slots.size()):
+			var s: Dictionary = v.sd.slots[i]
+			if int(s.count) > 2:
+				continue
+			var pid: String = s.pid
+			if pid == "":
+				for k in Data.PRODUCTS:
+					if Data.PRODUCTS[k].cat == "Snacks" and not used.has(k):
+						pid = k
+						break
+			if pid == "":
+				continue
+			used[pid] = true
+			if int(Game.backstock.get(pid, 0)) <= 0:
+				var was := Game.money
+				if not _buy_box(pid):
+					continue
+				snack_cost += was - Game.money
+			var n: int = v.add(i, pid, int(Game.backstock.get(pid, 0)))
+			Game.backstock[pid] = int(Game.backstock.get(pid, 0)) - n
+
 func _buy_box(pid: String) -> bool:
 	var c := Game.unit_order_cost("product", pid)
 	if Game.money < c + 40.0:
@@ -175,7 +215,7 @@ func _new_product() -> String:
 	var bv := 0.0
 	for pid in Data.PRODUCTS:
 		var p: Dictionary = Data.PRODUCTS[pid]
-		if used.has(pid) or not Game.is_unlocked(p.lic):
+		if used.has(pid) or p.cat == "Snacks" or not Game.is_unlocked(p.lic):
 			continue
 		var c: float = Game.unit_order_cost("product", pid)
 		if Game.backstock.get(pid, 0) > 0:

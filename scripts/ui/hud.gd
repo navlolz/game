@@ -963,6 +963,7 @@ func _shop_app(tab: Control) -> void:
 	right.add_child(cart_total)
 	right.add_child(_lbl("Truck arrives ~%d game minutes after ordering" % int(Game.delivery_minutes()), 14, Color(0.7, 0.8, 0.9)))
 	var po := _btn("Place Order", _place_order)
+	cart_btn = po
 	po.custom_minimum_size.y = 44
 	right.add_child(po)
 	right.add_child(_btn("Clear cart", func():
@@ -1071,10 +1072,15 @@ func _refresh_cart() -> void:
 		var plus := _btn("+", func():
 			cc.count += 1
 			_refresh_cart())
-		cart_box.add_child(_hbox([_fixed(_lbl("%dx %s" % [c.count, Data.item_name(c.id)], 15), 220), minus, plus], 4))
+		cart_box.add_child(_hbox([_fixed(_lbl("%dx %s" % [c.count, Data.item_name(c.id)], 14), 178), _fixed(_lbl(Mk.money(Game.order_cost([c])), 14, Color(0.6, 1, 0.65)), 66), minus, plus], 4))
 	var total := Game.order_cost(cart)
 	cart_total.text = "Total: %s   (You have %s)" % [Mk.money(total), Mk.money(Game.money)]
 	cart_total.add_theme_color_override("font_color", Color.WHITE if Game.can_afford(total) else Color(1, 0.4, 0.4))
+	if is_instance_valid(cart_btn):
+		cart_btn.disabled = cart.is_empty() or not Game.can_afford(total)
+		cart_btn.text = "Place Order" if Game.can_afford(total) else "Not enough money"
+
+var cart_btn: Button
 
 func _place_order() -> void:
 	if Game.place_order(cart):

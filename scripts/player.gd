@@ -71,7 +71,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("crouch"):
 		crouch_toggle = not crouch_toggle
 
+var _hold_shelf = null           # stocking a shelf: keep the button down and the items keep going
+var _hold_slot := -1
+var _hold_action := ""
+var _hold_t := 0.0
+
+func _hold_stock(delta: float) -> void:
+	if _hold_shelf == null:
+		return
+	var down := Input.is_action_pressed("interact") or Input.is_action_pressed("click")
+	if _hold_action == "secondary":
+		down = Input.is_action_pressed("secondary") or Input.is_action_pressed("rclick")
+	if not enabled or not down or not is_instance_valid(_hold_shelf) or look_target != _hold_shelf \
+			or not _hold_shelf.can_repeat(self, _hold_action, look_hit, _hold_slot):
+		_hold_shelf = null
+		return
+	_hold_t -= delta
+	if _hold_t <= 0.0:
+		_hold_t = 0.085
+		_hold_shelf.interact(self, _hold_action, look_hit)
+
 func _use(action: String) -> void:
+	_hold_shelf = null
+	if action != "pack" and held != null and look_target != null and is_instance_valid(look_target) and look_target.has_method("can_repeat"):
+		_hold_shelf = look_target
+		_hold_slot = look_target.slot_at(look_hit)
+		_hold_action = action
+		_hold_t = 0.3
 	if look_target != null and is_instance_valid(look_target) and look_target.has_method("interact"):
 		look_target.interact(self, action, look_hit)
 
@@ -101,6 +127,7 @@ func _physics_process(delta: float) -> void:
 		step_t += delta * spd * 2.2
 	cam.position.y = eye_h + (sin(step_t) * (0.012 if crouching else 0.025) if dir.length() > 0.1 else 0.0)
 	_update_look()
+	_hold_stock(delta)
 	if held != null and is_instance_valid(held):
 		hand.position.y = -0.42 + sin(step_t * 0.5) * 0.01
 
