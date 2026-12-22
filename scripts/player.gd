@@ -208,7 +208,7 @@ func _update_look() -> void:
 		look_target = _box_near_truck(1.7)      # no need to aim over the truck: the box next to it will do
 
 	# a box of goods opens up in front of a shelf it can go on
-	if held != null and is_instance_valid(held) and held.content.type == "product" and look_target is Shelf and look_target.accepts(held.content.id):
+	if held != null and is_instance_valid(held) and held.content.type == "product" and look_target is Shelf and not look_target.from_behind(self) and look_target.accepts(held.content.id):
 		held.set_open(true)
 
 func _look_at_what() -> void:

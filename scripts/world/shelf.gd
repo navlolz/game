@@ -247,7 +247,13 @@ func add(i: int, pid: String, n: int) -> int:
 func approach_point() -> Vector3:
 	return global_transform * Vector3(0, 0, DEPTH * 0.5 + 0.65)
 
+## Standing at the back panel: nothing to reach from here.
+func from_behind(player) -> bool:
+	return to_local(player.global_position).z < -0.05
+
 func get_prompt(player, hit := Vector3.ZERO) -> String:
+	if from_behind(player):
+		return "The back of a %s: go round to the front" % ("machine" if is_vending() else "shelf")
 	var i := slot_at(hit)
 	var s: Dictionary = sd.slots[i]
 	var desc := "Empty slot" if s.pid == "" else "%s (%d/%d)" % [Data.PRODUCTS[s.pid].name, s.count, Data.slot_capacity(s.pid)]
@@ -279,6 +285,8 @@ func can_repeat(player, action: String, hit: Vector3, slot: int) -> bool:
 	return int(s.count) < Data.slot_capacity(s.pid) if action == "interact" else (action == "secondary" and int(s.count) > 0)
 
 func interact(player, action: String, hit := Vector3.ZERO) -> void:
+	if from_behind(player):
+		return
 	var i := slot_at(hit)
 	var s: Dictionary = sd.slots[i]
 	var box = player.held
