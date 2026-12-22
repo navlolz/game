@@ -50,7 +50,7 @@ func process(delta: float) -> void:
 			continue
 		_advance(d, delta)
 		if d.m != null and d.f != null and d.i < d.acts.size() and not d.acts[d.i] in ["kiss", "wrap", "ride"]:
-			_apart(d.m, d.f, delta)
+			_apart(d.m, d.f, delta, 0.05 * delta if not d.lock and d.wait > 2.0 else 0.0)
 	_tick -= delta
 	if _tick > 0.0:
 		return
@@ -88,11 +88,11 @@ static func overlap(a, b) -> Array:
 		flat = a.transform.basis.x.normalized() * 0.0005
 	return [maxf(0.0, wide - flat.length()), flat.normalized()]
 
-func _apart(a, b, delta: float) -> void:
+func _apart(a, b, delta: float, over: float) -> void:
 	var o := overlap(a, b)
 	if o[0] <= 0.0:
 		return
-	var by: Vector3 = o[1] * minf(o[0] * 0.5, delta * 0.12)
+	var by: Vector3 = o[1] * minf(o[0] * 0.5, delta * 0.12) + Vector3(0, over if b.position.y >= a.position.y else -over, 0)      # in each other's way: one goes over the other
 	a.position = tank.clamp_point(a.position - by, minf(a.L * 0.1, 0.02))
 	b.position = tank.clamp_point(b.position + by, minf(b.L * 0.1, 0.02))
 
@@ -175,7 +175,7 @@ func _find_room(d: Dictionary, x) -> bool:
 		c.x = clampf(c.x, -tank.W * 0.5 + L * 1.3, tank.W * 0.5 - L * 1.3)
 		var tall: float = L * (0.72 if x.sp.shape in x.SAIL_FINS else 0.3)      # room for the long fins, above and below
 		var low: float = tank.floor_y() + tall
-		var high: float = maxf(tank.water_h - tall - 0.02, 0.0)
+		var high: float = minf(maxf(tank.water_h - tall - 0.02, 0.0), minf(x._highest(), other._highest()) - 0.025)
 		c.y = clampf(c.y, low, high) if low < high else (tank.floor_y() + tank.water_h) * 0.5
 		var ok := true
 		for q in [-1.2, -0.55, 0.0, 0.55, 1.2]:
@@ -184,7 +184,7 @@ func _find_room(d: Dictionary, x) -> bool:
 				ok = ok and not tank.inside_decor(c + u.cross(Vector3.UP) * L * q * 0.7, L * 0.25)
 		if ok:
 			d.c = c
-			d.u = u
+			d.u = -u if d.m != null and d.f != null and (d.m.position - d.f.position).dot(u) > 0.0 else u       # nobody has to swap sides
 			return true
 	return false
 
@@ -222,11 +222,16 @@ func _ready(d: Dictionary, act: String) -> bool:
 		return d.m._mouth().distance_to(d.f._mouth()) < d.m.L * 0.13
 	if act == "ride":
 		return d.m.position.distance_to(d.f.position) < d.f.L * 1.2
-	if d.wait > 4.0 and act != "ride" and d.m.vel.length() < d.m.L * 0.25 and d.f.vel.length() < d.f.L * 0.25:
+	if d.wait > 13.0 and not act in ["ride", "kiss"]:
+		d.forced = d.get("forced", 0) + 1
+		return true
+	if d.wait > 4.0 and not act in ["ride", "kiss"] and d.m.vel.length() < d.m.L * 0.25 and d.f.vel.length() < d.f.L * 0.25:
 		return true                  # as close as they'll get: something is in the way
 	for x in [d.m, d.f]:
 		if x.position.distance_to(x.target) > x.L * (0.3 if act != "rows" else 0.7):
-			return false
+			# side by side at one small spot they can't both be dead on it
+			if not (act == "clean" and d.wait > 3.0 and x.position.distance_to(x.target) < x.L * 0.7):
+				return false
 	return true
 
 # ------------------------------------------------------------------ the moves
@@ -273,6 +278,9 @@ func step(x, _delta: float, spd: float) -> Array:
 		"side":                          # flank to flank, fins up, beating their tails at each other
 			var drift := u * sin(t * 0.7) * L * 0.5
 			var across := u.cross(Vector3.UP)
+			if not d.has("flank") or d.flank[0] != d.i:       # each stays on the side it is already on
+				d.flank = [d.i, -1.0 if (d.m.position - d.f.position).dot(across) > 0.0 else 1.0]
+			across *= d.flank[1]
 			x.look_dir = u
 			x.target = c + drift + across * s * (x._bw * 0.5 + o._bw * 0.5 + L * 0.12) * 0.75 + u * s * L * 0.08
 			x.quiver = 0.8 if d.lock and fmod(t + (0.0 if he else 1.1), 2.2) < 0.9 else 0.0
@@ -292,7 +300,10 @@ func step(x, _delta: float, spd: float) -> Array:
 			x.roll = 0.25 * sin(t * 1.4) if d.lock else 0.0
 			return _to(x, spd * 0.6)
 		"clean":                         # both scrub the chosen spot with their mouths
-			var side: Vector3 = _along(d.out) * s * L * 0.22
+			var al: Vector3 = _along(d.out)
+			if not d.has("flank") or d.flank[0] != d.i:       # nobody has to swap sides here either
+				d.flank = [d.i, -1.0 if (d.m.position - d.f.position).dot(al) > 0.0 else 1.0]
+			var side: Vector3 = al * d.flank[1] * s * L * 0.22
 			var nip := absf(sin(t * 5.5 + s)) * L * 0.09
 			x.look_dir = _facing(d.out)
 			x.mate_o = 0.2 + 0.6 * absf(cos(t * 5.5 + s))
@@ -370,7 +381,8 @@ func step(x, _delta: float, spd: float) -> Array:
 				x.target = at
 				x.look_dir = u.cross(Vector3.UP)
 			else:
-				x.target = at + u * (L * 0.5 + o._bw * 0.5 + 0.001)
+				var there: bool = d.lock or Vector2(o.position.x - at.x, o.position.z - at.z).length() < o.L * 0.25
+				x.target = at + u * (L * (0.5 if there else 1.2) + o._bw * 0.5 + 0.001)       # waits until he lies across
 				x.look_dir = -u
 				x.mate_o = 0.4
 			x.quiver = 0.6 if d.lock else 0.0
@@ -437,7 +449,7 @@ func step(x, _delta: float, spd: float) -> Array:
 ## Swim there normally, then settle exactly.
 func _to(x, spd: float) -> Array:
 	var near: bool = x.position.distance_to(x.target) < x.L * 0.5
-	return [maxf(spd * (0.7 if near else 1.3), 0.03), near]
+	return [maxf(spd * (0.7 if near else (1.3 if x.position.distance_to(x.target) < x.L * 1.5 else 2.4)), 0.03), near]      # a long way: hurry
 
 ## Bring the mouth, not the middle, to a point (coming straight at the surface from in front of it).
 func _mouth_at(x, at: Vector3, out: Vector3, spd: float) -> Array:
@@ -446,7 +458,7 @@ func _mouth_at(x, at: Vector3, out: Vector3, spd: float) -> Array:
 	if not lined:
 		x.target += out * x.L * 0.35
 	var close: bool = x.position.distance_to(x.target) < x.L * 0.6
-	return [maxf(spd * (0.8 if close else 1.3), 0.04), close]
+	return [maxf(spd * (0.8 if close else (1.3 if x.position.distance_to(x.target) < x.L * 1.5 else 2.4)), 0.04), close]
 
 ## Sideways along a surface that faces `out`.
 func _along(out: Vector3) -> Vector3:

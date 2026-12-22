@@ -86,6 +86,8 @@ func _ready() -> void:
 			ok(frames < 60 * 100, "%s %s never ended" % [sp, what])
 			for act in d.acts:
 				ok(locked.has(act), "%s %s: never got into place for '%s'" % [sp, what, act])
+			if d.get("forced", 0) > 0:
+				print("COURT forced ", sp, " ", what, " ", d.forced)
 			ok(jump < 0.03, "%s %s: jumped %.3f" % [sp, what, jump])
 			if sp == "angelfish" and what == "show":
 				ok(lips < m.L * 0.13, "angelfish lips %.3f apart" % lips)

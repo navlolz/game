@@ -308,7 +308,7 @@ func _stocker(delta: float) -> void:
 			if wait_t <= 0.0:
 				var have: int = Game.backstock.get(task.pid, 0)
 				task.qty = mini(have, task.qty)
-				if task.qty <= 0:
+				if task.qty <= 0 or not is_instance_valid(task.shelf):      # sold out, or the shelf was packed up
 					_release_stock()
 					return
 				Game.backstock[task.pid] = have - task.qty
@@ -331,6 +331,11 @@ func _stocker(delta: float) -> void:
 				wait_t = 2.0
 		"stocking":
 			wait_t -= delta
+			if not is_instance_valid(task.shelf):        # packed up under the stocker's hands
+				Game.backstock[task.pid] = Game.backstock.get(task.pid, 0) + task.qty
+				_drop_carried()
+				_release_stock()
+				return
 			if carried != null and is_instance_valid(carried) and wait_t < 1.4:
 				carried.set_open(true)
 			if wait_t <= 0.0:
