@@ -23,6 +23,11 @@ var shots := [
 	{"pos": Vector3(-2.5, 0, 14.0), "yaw": -0.15, "pitch": 0.25, "name": "s_storm", "time": 21 * 60 + 30, "weather": "storm", "strike": true},
 	{"pos": Vector3(1.8, 0, 4.4), "yaw": PI - 0.2, "pitch": 0.0, "name": "s_window_dry", "time": 12 * 60},
 	{"pos": Vector3(0.5, 0, 13.0), "yaw": 0.1, "pitch": -0.05, "name": "s_umbrella", "time": 11 * 60, "weather": "rainy", "spawn": 4, "yaw2": 0.0},
+	{"pos": Vector3(-6.0, 0, 12.0), "yaw": PI, "pitch": 0.08, "name": "s_cinema", "time": 14 * 60},
+	{"pos": Vector3(-14.5, 0, 11.2), "yaw": 0.12, "pitch": 0.06, "name": "s_video", "time": 13 * 60},
+	{"pos": Vector3(-14.5, 0, 11.2), "yaw": 0.12, "pitch": 0.06, "name": "s_video_night", "time": 21 * 60},
+	{"pos": Vector3(-34.0, 0, 13.0), "yaw": PI, "pitch": 0.06, "name": "s_lane_night", "time": 21 * 60},
+	{"pos": Vector3(34.0, 0, 13.0), "yaw": PI, "pitch": 0.06, "name": "s_lane2", "time": 12 * 60},
 	{"pos": Vector3(0, 0, 13.0), "yaw": 0.0, "pitch": 0.05, "name": "s_fog", "time": 8 * 60, "weather": "foggy"},
 ]
 var i := 0

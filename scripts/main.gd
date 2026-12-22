@@ -428,84 +428,23 @@ func _build_street_lights(g: Node3D) -> void:
 ## Shops on either side of the store, so it sits on a real street. The right-hand ones start past the
 ## largest expansion.
 func _build_neighbours(g: Node3D) -> void:
-	var shops := [
-		[-31.0, -20.5, "Sunrise Bakery", Color(0.85, 0.55, 0.3), 3, 4.2],
-		[-20.0, -8.6, "Corner Books", Color(0.25, 0.4, 0.3), 1, 6.4],
-		[32.8, 43.0, "Bean There Coffee", Color(0.45, 0.28, 0.2), 4, 4.0],
-		[43.5, 56.0, "Hometown Hardware", Color(0.75, 0.2, 0.15), 3, 6.0],
-	]
-	for sh in shops:
-		_build_shop(g, sh[0], sh[1], sh[2], sh[3], sh[4], sh[5])
+	# [left, right, shop (TownArt.SHOPS), wall finish, height]
+	for sh in [[-31.0, -20.5, "donut", 4, 4.9], [-20.0, -8.6, "video", 3, 6.6], [32.8, 43.0, "arcade", 3, 5.0], [43.5, 56.0, "hardware", 1, 6.6]]:
+		_build_shop(g, sh)
 	# the row across the road faces the store: built the same way, turned around. A shop built with
 	# its front at local z 6.1 ends up with its front at world z 22.3, just behind the far sidewalk.
 	var across := Node3D.new()
 	across.rotation.y = PI
 	across.position = Vector3(0, 0, 28.4)
 	g.add_child(across)
-	var far := [
-		[-58.0, -46.0, "Fresh Market", Color(0.2, 0.55, 0.25), 3, 4.4],
-		[-45.5, -36.0, "Pizza Palace", Color(0.8, 0.15, 0.1), 4, 6.6],
-		[-34.0, -24.0, "Bright Smile Dental", Color(0.2, 0.5, 0.75), 4, 4.2],
-		[-23.5, -12.5, "Main St. Barber", Color(0.15, 0.2, 0.45), 3, 6.4],
-		[-12.0, -2.0, "Green Leaf Florist", Color(0.45, 0.65, 0.3), 4, 4.0],
-		[0.5, 11.0, "Town Library", Color(0.35, 0.25, 0.2), 3, 7.0],
-		[11.5, 22.0, "Golden Wok", Color(0.75, 0.55, 0.1), 4, 4.4],
-		[24.0, 35.0, "QuickWash Laundry", Color(0.25, 0.6, 0.8), 4, 4.0],
-		[35.5, 46.0, "Paws & Claws Vet", Color(0.6, 0.3, 0.55), 3, 6.2],
-		[46.5, 58.0, "City Bank", Color(0.25, 0.3, 0.35), 4, 7.2],
-	]
-	for sh in far:
-		_build_shop(across, sh[0], sh[1], sh[2], sh[3], sh[4], sh[5])
+	for sh in [[-58.0, -46.0, "market", 3, 5.2], [-45.5, -36.0, "pizza", 4, 6.8], [-34.0, -24.0, "photo", 4, 4.9], [-23.5, -12.5, "barber", 3, 6.6],
+			[-12.0, -2.0, "records", 4, 5.0], [0.5, 11.0, "cinema", 3, 7.2], [11.5, 22.0, "wok", 4, 4.9], [24.0, 35.0, "laundry", 4, 5.0],
+			[35.5, 46.0, "computer", 3, 6.6], [46.5, 58.0, "lanes", 4, 6.8]]:
+		_build_shop(across, sh)
 
-func _build_shop(g: Node3D, x0: float, x1: float, name: String, accent: Color, wall_mode: int, h: float) -> void:
-	var w := x1 - x0
-	var cx := (x0 + x1) * 0.5
-	var fz := 6.1
-	var facade := _omat(wall_mode, Color(1, 1, 1) if wall_mode == 3 else Color(0.95, 0.9, 0.8), 1.5)
-	Mk.box(g, Vector3(w, h, 12.0), facade, Vector3(cx, h * 0.5, 0.1))
-	Mk.collider(g, Vector3(w, h, 12.0), Vector3(cx, h * 0.5, 0.1))
-	# coping on the parapet
-	Mk.box(g, Vector3(w + 0.1, 0.12, 0.4), Mk.mat(Color(0.6, 0.6, 0.58), 0.8), Vector3(cx, h + 0.06, fz - 0.1))
-	# shop windows with a warm interior glow behind, mullions, a door and a stall riser
-	var glass := Mk.mat(Color(0.12, 0.15, 0.18), 0.05, 0.6)
-	var inner := Mk.mat(Color(0.95, 0.85, 0.65), 0.8, 0.0, 0.35)
-	var frame := Mk.mat(Color(0.12, 0.12, 0.13), 0.5, 0.5)
-	var win_w := w - 1.2
-	Mk.box(g, Vector3(win_w, 2.0, 0.02), inner, Vector3(cx, 1.65, fz + 0.005))
-	var gl := Mk.box(g, Vector3(win_w, 2.0, 0.02), glass, Vector3(cx, 1.65, fz + 0.03))
-	gl.transparency = 0.35
-	Mk.box(g, Vector3(win_w + 0.1, 0.08, 0.08), frame, Vector3(cx, 2.68, fz + 0.04))
-	Mk.box(g, Vector3(win_w + 0.1, 0.08, 0.08), frame, Vector3(cx, 0.62, fz + 0.04))
-	var panes := int(win_w / 1.6)
-	for m in range(panes + 1):
-		Mk.box(g, Vector3(0.06, 2.1, 0.08), frame, Vector3(cx - win_w * 0.5 + m * win_w / panes, 1.65, fz + 0.04))
-	Mk.box(g, Vector3(win_w, 0.6, 0.05), Mk.mat(accent.darkened(0.4), 0.6), Vector3(cx, 0.3, fz + 0.03))
-	Mk.box(g, Vector3(1.0, 2.2, 0.05), Mk.mat(accent.darkened(0.2), 0.5), Vector3(cx + win_w * 0.3, 1.1, fz + 0.05))
-	# sloped awning in the shop's colour, stripes and a scalloped valance
-	var aw := Node3D.new()
-	aw.position = Vector3(cx, 2.95, fz + 0.55)
-	aw.rotation.x = 0.38
-	g.add_child(aw)
-	var stripes := int(w / 0.5)
-	for k in range(stripes):
-		var c := accent if k % 2 == 0 else Color(0.95, 0.93, 0.88)
-		Mk.box(aw, Vector3(w / stripes, 0.02, 1.2), Mk.mat(c, 0.85), Vector3((-w * 0.5 + (k + 0.5) * w / stripes) * 0.996, 0, 0))
-		Mk.box(aw, Vector3(w / stripes, 0.22, 0.02), Mk.mat(c, 0.85), Vector3((-w * 0.5 + (k + 0.5) * w / stripes) * 0.996, -0.103, 0.6))
-	# sign board with raised lettering
-	Mk.box(g, Vector3(minf(w - 1.0, 7.0), 0.75, 0.12), Mk.mat(Color(0.1, 0.1, 0.11), 0.5), Vector3(cx, 3.6, fz + 0.08))
-	var lab := Mk.label(g, name, 90, Vector3(cx, 3.6, fz + 0.15), Color(0.98, 0.95, 0.85))
-	lab.outline_size = 8
-	# upper floor: a row of sash windows with sills
-	if h > 5.5:
-		var nw := maxi(2, int(w / 2.2))
-		for k in range(nw):
-			var wx := x0 + (k + 0.5) * w / nw
-			Mk.box(g, Vector3(1.0, 1.3, 0.03), Mk.mat(Color(0.12, 0.15, 0.2), 0.08, 0.5), Vector3(wx, 5.0, fz + 0.01))
-			Mk.box(g, Vector3(1.12, 0.07, 0.06), frame, Vector3(wx, 5.68, fz + 0.03))
-			Mk.box(g, Vector3(1.12, 0.07, 0.12), Mk.mat(Color(0.75, 0.73, 0.7), 0.8), Vector3(wx, 4.32, fz + 0.05))
-			Mk.box(g, Vector3(0.99, 0.04, 0.04), frame, Vector3(wx, 5.0, fz + 0.03))
-	# rooftop AC unit
-	Mk.box(g, Vector3(1.4, 0.8, 1.0), Mk.mat(Color(0.7, 0.7, 0.72), 0.5, 0.5), Vector3(cx + 1.0, h + 0.4, -2.0))
+func _build_shop(g: Node3D, sh: Array) -> void:
+	var tint := Color(1, 1, 1) if sh[3] == 3 else Color(0.95, 0.9, 0.8)
+	TownArt.build(g, sh[0], sh[1], sh[2], _omat(sh[3], tint, 1.5), sh[4], _omat(1, Color(0.92, 0.9, 0.86), 1.5))
 
 func _build_cars(g: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -1839,6 +1778,7 @@ func _update_daylight() -> void:
 	if neon_mat:
 		neon_mat.emission_energy_multiplier = 4.5 if dark_out else 1.6
 		neon_glow_mat.set_shader_parameter("strength", 0.55 if dark_out else 0.05)
+	TownArt.set_dark(dark_out)
 	for sl in sign_lamps:
 		if is_instance_valid(sl[0]):
 			sl[0].visible = dark_out

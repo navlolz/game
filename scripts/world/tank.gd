@@ -1319,6 +1319,16 @@ func refresh_equipment() -> void:
 			var an := TAU * k / 8.0
 			wind.append(Vector3(cos(an) * 0.0072, (float(k) / (turns * 8) - 0.5) * hl * 0.62, sin(an) * 0.0072))
 		wire.tube(wind, 0.0013, Color.WHITE, 4)
+		# both ends run on as straight leads: one up from the top turn, one from the bottom turn up through
+		# the hollow core, into the thermostat block under the cap
+		var top_y := hl * 0.31
+		var into := hl * 0.5
+		wire.tube([wind[-1], Vector3(0.0066, top_y + 0.004, 0.0), Vector3(0.0045, top_y + 0.014, 0.0), Vector3(0.0045, into, 0.0)], 0.0012, Color.WHITE, 5)
+		wire.tube([wind[0], Vector3(0.0066, -top_y - 0.005, 0.0), Vector3(0.0, -top_y - 0.012, 0.0), Vector3(-0.0062, -top_y - 0.006, 0.0),
+			Vector3(-0.0062, -top_y, 0.0)], 0.0012, Color.WHITE, 5)
+		wire.tube([Vector3(-0.0045, hl * 0.33, 0.0), Vector3(-0.0045, into, 0.0)], 0.0012, Color.WHITE, 5)
+		Mk.box(equip_root, Vector3(0.014, 0.022, 0.006), Color(0.16, 0.34, 0.2), hp + Vector3(0, hl * 0.41, 0))         # thermostat board
+		Mk.cyl(equip_root, 0.0075, 0.0075, 0.006, Color(0.72, 0.6, 0.35), hp + Vector3(0, hl * 0.215, 0), 12)            # brass collar on the core
 		_heater_elem = wire.commit(equip_root, null)
 		_heater_elem.position = hp - Vector3(0, hl * 0.12, 0)
 		Mk.box(equip_root, Vector3(0.012, 0.03, 0.001), Color(0.9, 0.9, 0.88), hp + Vector3(0, hl * 0.33, 0.0125))     # printed scale
