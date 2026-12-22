@@ -335,6 +335,7 @@ func new_game() -> void:
 	var shelf := new_shelf_data("shelf_small")
 	shelf.slots[0] = {"pid": "flakes", "count": 8}
 	fixtures.append({"uid": next_uid(), "type": "shelf_small", "slot": "isl_1_0_f", "shelf": shelf})
+	fixtures.append(snack_machine())
 	reset_today()
 	running = true
 	emit_signal("state_changed")
@@ -349,6 +350,13 @@ func new_tank_data(type: String) -> Dictionary:
 	return {"fish": [], "plants": [], "decor": [], "substrate": "aragonite" if salt else "gravel_natural",
 		"dirt": 5.0, "algae": 0.0, "filter": 1, "light": (3 if Data.FIXTURES[type].get("jelly", false) else 4) if salt else 1, "heater": true, "air": false,
 		"co2": false, "fert": 0.0, "medicated": 0.0, "fed": 0.0}
+
+## The vending machine every store comes with, in the front corner by the checkout.
+func snack_machine() -> Dictionary:
+	var sh := new_shelf_data("vending")
+	for q in [[0, "snack_chips"], [4, "snack_gummies"], [6, "snack_choco"], [8, "snack_cola"]]:
+		sh.slots[q[0]] = {"pid": q[1], "count": 5}
+	return {"uid": next_uid(), "type": "vending", "slot": "snack_corner", "shelf": sh}
 
 func new_shelf_data(type: String) -> Dictionary:
 	var n: int = Data.FIXTURES[type].levels * Data.FIXTURES[type].cols
@@ -786,7 +794,7 @@ func _ser(v):
 func save_game(world_boxes: Array) -> void:
 	boxes = world_boxes
 	var d := {
-		"version": 2, "store_name": store_name, "money": money, "day": day, "reputation": reputation,
+		"version": 3, "store_name": store_name, "money": money, "day": day, "reputation": reputation,
 		"xp": xp, "expansion": expansion, "upgrades": upgrades, "licenses": licenses, "prices": prices,
 		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "employees": employees, "bills": bills,
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
@@ -859,6 +867,8 @@ func load_game() -> bool:
 		for it in o.items:
 			it.count = int(it.count)
 	uid_counter = int(d.uid_counter)
+	if int(d.get("version", 1)) < 3:
+		fixtures.append(snack_machine())        # older saves get the snack machine too
 	power_out = bool(d.get("power_out", false))
 	store_lights = bool(d.get("store_lights", true))
 	water_off = bool(d.get("water_off", false))

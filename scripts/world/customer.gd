@@ -106,8 +106,7 @@ func _at_item() -> void:
 		return
 	face(target_node.global_position)
 	if current.kind == "snack":
-		_buy_snack()
-		_delay_next()
+		_pick_snack()
 		return
 	var price := Game.get_price(current.id)
 	var market := Data.market_price(current.id)
@@ -151,19 +150,91 @@ func _at_item() -> void:
 
 var snack := ""
 
-func _buy_snack() -> void:
-	var rows: Array = target_node.on_sale()
+var snack_row := -1
+var snack_step := 0
+var snack_t := 0.0
+var snack_node: Node3D
+
+func _pick_snack() -> void:
+	var v = target_node
+	var rows: Array = [] if v.busy() else v.on_sale()
 	rows.shuffle()
 	for i in rows:
-		var pid: String = target_node.sd.slots[i].pid
+		var pid: String = v.sd.slots[i].pid
 		if Game.get_price(pid) <= Data.market_price(pid) * _tolerance():
-			snack = target_node.vend(i)
-			say("Mmm, %s!" % Data.item_name(snack), 2.0, Color(0.7, 1, 0.8))
-			Game.change_rep(0.1)
-			refresh_hands()
+			snack_row = i
+			snack_step = 0
+			snack_t = 0.0
+			v.user = self
+			face(v.to_global(v.STAND + Vector3(0, 0, -1)))
+			reaching = true
+			state = "snack"
 			return
 	if not rows.is_empty():
 		say("That much for a snack?", 2.5, Color(1, 0.7, 0.5))
+	_delay_next()
+
+## At the machine: type the code, pay, wait for it to drop, squat down and take it out through the flap.
+func _snack_process(delta: float) -> void:
+	var v = target_node
+	snack_t += delta
+	if not is_instance_valid(v) or snack_t > 12.0:       # packed up under their nose
+		reaching = false
+		crouching = false
+		if is_instance_valid(snack_node):
+			snack_node.queue_free()
+		if is_instance_valid(v):
+			v.done()
+		_delay_next()
+		return
+	match snack_step:
+		0:
+			if snack_t > 0.45:
+				v.press(snack_row, 0)
+				snack_step = 1
+		1:
+			if snack_t > 0.95:
+				v.press(snack_row, 1)
+				snack_step = 2
+		2:
+			if snack_t > 1.7:
+				snack = ""
+				if v.on_sale().has(snack_row):
+					current.id = v.vend(snack_row)
+					snack_step = 3
+				else:
+					say("Hey! It's not working!", 2.5, Color(1, 0.7, 0.5))
+					snack_t = 99.0
+				reaching = false
+		3:
+			if v.landed():
+				crouching = true
+				snack_step = 4
+		4:
+			v.push(smoothstep(0.55, 1.0, crouch_k))
+			if crouch_k >= 1.0:
+				snack_node = v.collect()
+				if snack_node != null:
+					snack_node.reparent(holds[1])
+				snack_step = 5
+				snack_t = 5.0
+		5:
+			# into the hand, then up again
+			var k := clampf(delta * 9.0, 0.0, 1.0)
+			if is_instance_valid(snack_node):
+				snack_node.transform = snack_node.transform.interpolate_with(Transform3D(Basis.IDENTITY, Vector3(0, -0.1, 0)), k)
+			if snack_t > 5.4:
+				crouching = false
+				v.push(smoothstep(0.55, 1.0, crouch_k))
+				if crouch_k <= 0.0:
+					v.done()
+					snack = current.id
+					say("Mmm, %s!" % Data.item_name(snack), 2.0, Color(0.7, 1, 0.8))
+					Game.change_rep(0.1)
+					if is_instance_valid(snack_node):
+						snack_node.queue_free()
+					refresh_hands()
+					_delay_next()
 
 func total() -> float:
 	var t := 0.0
@@ -196,7 +267,6 @@ func refresh_hands() -> void:
 	arm_out = [0.0, 0.0]
 	if snack != "" and hands_mode != "counter" and not (hands_mode == "carry" and _has_bags()):
 		var sn := ItemVis.product(snack)          # the snack they bought, in the free hand
-		sn.scale = Vector3.ONE * 0.8
 		sn.position = Vector3(0.0, -0.1, 0.0)
 		holds[1].add_child(sn)
 	if hands_mode == "counter" or cart.is_empty():
@@ -370,6 +440,8 @@ func _process(delta: float) -> void:
 			wait_t -= delta
 			if wait_t <= 0.0:
 				_at_item()
+		"snack":
+			_snack_process(delta)
 		"to_queue":
 			if arrived:
 				state = "waiting" if queue_index == 0 else "queue"

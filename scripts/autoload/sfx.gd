@@ -355,6 +355,18 @@ func _build_sounds() -> void:
 	_noise(b, 0.95, 0.12, 0.22, 25.0, 0.2)
 	sounds.printer = _wav(b)
 	await _breathe()
+	# vending machine: a geared motor turning the spiral once
+	b = _buf(1.2)
+	for k in range(26):
+		_tone(b, k * 0.042, 0.05, 150 + (k % 2) * 14, 140, 0.09, 12.0, 0.3)
+		_noise(b, k * 0.042, 0.02, 0.05, 60.0, 0.3)
+	sounds.vend = _wav(b)
+	b = _buf(0.35)
+	_tone(b, 0, 0.16, 120, 60, 0.4, 22.0)
+	_noise(b, 0, 0.1, 0.35, 40.0, 0.35)
+	_noise(b, 0.12, 0.08, 0.14, 45.0, 0.3)
+	sounds.thunk = _wav(b)
+	await _breathe()
 	_build_water_sounds()
 
 ## Water for tanks: a long, seamless filter-trickle bed (no audible repeat) plus a set of

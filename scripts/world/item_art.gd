@@ -15,7 +15,7 @@ const TILES := ["white", "flakes", "pellets", "bloodworms", "shark_food", "algae
 	"reef_test_kit", "ro_water", "coral_glue", "frag_rack", "net", "air_pump", "air_stone", "algae_scraper",
 	"gravel_vac", "co2_kit", "betta_bowl", "kit_10", "kit_29", "kit_75", "kit_nano_reef", "kit_reef_40", "barcode",
 	"snack_chips", "snack_nacho", "snack_pretzel", "snack_crackers", "snack_gummies", "snack_cookies", "snack_choco",
-	"snack_peanut", "snack_cola", "snack_orange", "snack_lemon", "snack_water", "vend_top", "vend_side"]
+	"snack_peanut", "snack_cola", "snack_orange", "snack_lemon", "snack_water", "vend_pad", "vend_pay", "vend_info", "vend_top", "vend_side"]
 const WHITE := Color(1, 1, 1)
 const BLACK := Color(0.06, 0.06, 0.07)
 const STEEL := Color(0.75, 0.78, 0.8)

@@ -532,7 +532,12 @@ func get_slots(expansion: int) -> Array:
 				out.append({"id": "front_%d_%d" % [s, i], "pos": Vector3(x, 0, 5.35), "rot": PI})
 	return out
 
+## The corner between the front window and the checkout: made for the snack machine, nothing else goes there.
+const SNACK_CORNER := {"id": "snack_corner", "pos": Vector3(-7.53, 0, 5.1), "rot": PI * 0.5}
+
 func slot_by_id(expansion: int, id: String) -> Dictionary:
+	if id == "snack_corner":
+		return SNACK_CORNER
 	for s in get_slots(expansion):
 		if s.id == id:
 			return s

@@ -2,8 +2,8 @@ extends Node3D
 ## Pictures of the parked cars, one of each kind.
 func _ready() -> void:
 	var i := 0
-	for k in ["sedan", "hatch", "suv"]:
-		CarBuild.build(self, Vector3((i - 1) * 3.0, 0, 0), 0.0, [Color(0.55, 0.04, 0.04), Color(0.5, 0.52, 0.55), Color(0.06, 0.16, 0.36)][i], k)
+	for k in ["cruiser", "wagon", "box", "muscle", "suv"]:
+		CarBuild.build(self, Vector3((i - 2) * 3.0, 0, 0), 0.0, [Color(0.1, 0.25, 0.3), Color(0.62, 0.6, 0.48), Color(0.85, 0.66, 0.1), Color(0.72, 0.05, 0.04), Color(0.09, 0.16, 0.36)][i], k)
 		i += 1
 	Mk.box(self, Vector3(60, 0.02, 60), Color(0.27, 0.27, 0.28), Vector3(0, -0.01, 0))
 	var l := DirectionalLight3D.new()
@@ -22,7 +22,7 @@ func _ready() -> void:
 	cam.fov = 45
 	add_child(cam)
 	cam.make_current()
-	for v in [["a", Vector3(3.4, 1.6, 5.6), Vector3(0.6, 0.6, 0.4)], ["b", Vector3(-3.4, 1.7, -5.8), Vector3(-0.6, 0.6, -0.4)], ["c", Vector3(-6.6, 1.3, 3.4), Vector3(-3.2, 0.7, 0.2)]]:
+	for v in [["a", Vector3(8.5, 2.6, 9.5), Vector3(0.8, 0.5, 0)], ["b", Vector3(-8.5, 2.6, -9.5), Vector3(-0.8, 0.5, 0)], ["c", Vector3(-10.4, 1.5, 4.6), Vector3(-5.0, 0.75, 0.4)]]:
 		cam.position = v[1]
 		cam.look_at(v[2])
 		for k in range(4):

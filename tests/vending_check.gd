@@ -19,6 +19,10 @@ func _ready() -> void:
 	while not main.world_ready:
 		await get_tree().process_frame
 	Game.money = 5000.0
+	ok(main.vendors.size() == 1 and int(main.vendors[0].sd.slots[0].count) == 5, "the store should start with a machine")
+	main.pack_fixture(main.vendors[0])
+	for q in main.box_root.get_children():
+		q.free()
 	var free := ""
 	for s in Data.get_slots(Game.expansion):
 		if not main.slot_taken(s.id):
@@ -26,7 +30,9 @@ func _ready() -> void:
 			break
 	var b = main.spawn_box({"type": "fixture", "id": "vending", "count": 1}, Vector3(0, 1, 2))
 	main.player.pick_up(b)
-	main.place_fixture(free, b)
+	main._rebuild_markers()
+	ok(main.marker_root.get_children().filter(func(q): return q.position == Data.SNACK_CORNER.pos).size() >= 1, "no marker in the snack corner")
+	main.place_fixture("snack_corner", b)
 	await get_tree().process_frame
 	ok(main.vendors.size() == 1, "machine not built")
 	var v = main.vendors[0]
@@ -67,6 +73,10 @@ func _ready() -> void:
 	ok(c.snack == "snack_chips", "shopper didn't get a snack (state %s)" % c.state)
 	ok(absf(Game.money - m0 - 1.75) < 0.01, "money went up by %.2f" % (Game.money - m0))
 	ok(int(v.sd.slots[0].count) == 7, "row not reduced")
+	ok(c.crouch_k == 0.0 and not v.busy() and v.sold == null, "machine not free again")
+	# packed up in the middle of a sale: the shopper just moves on
+	c.wants = [{"kind": "snack", "id": "", "qty": 1}]
+	c.snack = ""
 	# power cut: nothing for sale
 	Game.power_out = true
 	ok(v.on_sale().is_empty(), "sells without power")

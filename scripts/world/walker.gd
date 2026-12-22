@@ -132,9 +132,9 @@ func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := f
 	var w := 1.0 - fem * 0.08
 	_lathe(body_root, pants_m, [[0.82, 0.03, 0.03], [0.85, 0.15 + fem * 0.02, 0.095], [0.93, 0.158 + fem * 0.025, 0.1],
 		[1.0, 0.148 + fem * 0.012, 0.096]])
-	Mk.cyl(body_root, 0.151 + fem * 0.012, 0.151 + fem * 0.012, 0.03, _m(Color(0.12, 0.1, 0.08), 0.5),
-		Vector3(0, 1.0, 0), 16).scale = Vector3(1.0, 1.0, 0.66)   # belt
-	Mk.box(body_root, Vector3(0.035, 0.028, 0.01), Mk.mat(Color(0.75, 0.68, 0.45), 0.3, 0.7), Vector3(0, 1.0, -0.1))  # buckle
+	Mk.cyl(body_root, 0.157 + fem * 0.012, 0.157 + fem * 0.012, 0.03, _m(Color(0.12, 0.1, 0.08), 0.5),
+		Vector3(0, 1.0, 0), 18).scale = Vector3(1.0, 1.0, 0.67)   # belt
+	Mk.box(body_root, Vector3(0.035, 0.028, 0.01), Mk.mat(Color(0.75, 0.68, 0.45), 0.3, 0.7), Vector3(0, 1.0, -0.106))  # buckle
 	var top_m: StandardMaterial3D = jacket_m if jacket else shirt_m
 	torso_node = _lathe(body_root, top_m, [[0.99, 0.15 + fem * 0.012, 0.098], [1.08, 0.142 - fem * 0.02, 0.094],
 		[1.2, 0.158 * w + 0.01, 0.1 + fem * 0.012], [1.31, 0.17 * w + 0.012, 0.106 + fem * 0.006],
@@ -342,6 +342,8 @@ func walk_process(delta: float) -> void:
 var _wait_total := 0.0
 var reaching := false   # right arm held out in front
 var reach_k := 0.0
+var crouching := false  # squatting down to pick something up low in front
+var crouch_k := 0.0
 
 func _animate(moving: bool, delta: float) -> void:
 	# alive when standing still: breathing, and now and then a glance around
@@ -363,6 +365,7 @@ func _animate(moving: bool, delta: float) -> void:
 		walk_t += delta * walk_speed * 5.0
 	else:
 		walk_t = lerpf(walk_t, round(walk_t / PI) * PI, clampf(delta * 6.0, 0, 1))
+	crouch_k = move_toward(crouch_k, 1.0 if crouching else 0.0, delta * 1.7)
 	reach_k = move_toward(reach_k, 1.0 if reaching else 0.0, delta * 3.0)
 	for i in range(legs.size()):
 		var sgn := 1.0 if i == 0 else -1.0
@@ -382,5 +385,23 @@ func _animate(moving: bool, delta: float) -> void:
 			arms[i].rotation.x = lerpf(arms[i].rotation.x, 1.12, k)
 			if i < elbows.size():
 				elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.12, k)
-		if holds[i].get_child_count() > 0:
-			holds[i].global_basis = body_root.global_basis
+	if crouch_k > 0.0 or body_root.position != Vector3.ZERO:
+		_squat(smoothstep(0.0, 1.0, crouch_k))
+	for h in holds:
+		if h.get_child_count() > 0:
+			h.global_basis = global_basis * Basis.from_scale(body_root.scale)
+
+## Knees bent, heels up, leaning in with the right arm reaching forward and down. Feet stay where they are.
+func _squat(k: float) -> void:
+	var lean := 0.7 * k
+	var th := 1.5 * k          # thigh forward, shin back
+	var sh := 0.8 * k
+	var sy := body_root.scale.y
+	var hip := Vector3(0, (0.02 + 0.44 * cos(th) + 0.42 * cos(sh) + 0.13 * sin(sh)) * sy, 0.44 * sin(th) - 0.42 * sin(sh))
+	body_root.rotation.x = -lean
+	body_root.position = Vector3.ZERO if k <= 0.0 else hip - Basis(Vector3.RIGHT, -lean) * Vector3(0, 0.88 * sy, 0)
+	for i in range(legs.size()):
+		legs[i].rotation.x = lerpf(legs[i].rotation.x, th + lean, k)
+		knees[i].rotation.x = lerpf(knees[i].rotation.x, -(th + sh), k)
+		arms[i].rotation.x = lerpf(arms[i].rotation.x, 1.3 if i == 1 else 1.0, k)
+		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.05 if i == 1 else 0.5, k)

@@ -451,16 +451,17 @@ func _build_shop(g: Node3D, sh: Array) -> void:
 func _build_cars(g: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
-	var colors := [Color(0.75, 0.05, 0.05), Color(0.08, 0.1, 0.13), Color(0.85, 0.86, 0.88), Color(0.12, 0.22, 0.45),
-		Color(0.5, 0.52, 0.55), Color(0.95, 0.95, 0.95), Color(0.15, 0.3, 0.2), Color(0.55, 0.42, 0.25)]
-	var kinds := ["sedan", "hatch", "suv", "sedan"]
+	# [kind, period paint]: every parked car is a different one
+	var cars := [["wagon", Color(0.62, 0.6, 0.48)], ["muscle", Color(0.72, 0.05, 0.04)], ["cruiser", Color(0.1, 0.25, 0.3)], ["box", Color(0.85, 0.66, 0.1)],
+		["suv", Color(0.09, 0.16, 0.36)], ["cruiser", Color(0.45, 0.06, 0.09)], ["box", Color(0.32, 0.58, 0.62)], ["muscle", Color(0.9, 0.4, 0.05)],
+		["wagon", Color(0.2, 0.26, 0.16)], ["box", Color(0.88, 0.87, 0.8)], ["suv", Color(0.5, 0.2, 0.08)], ["cruiser", Color(0.75, 0.68, 0.5)]]
 	# bay lines are at x = 6k + 3, so bay centres are at multiples of 6 (and none on the crosswalk, x -11..-4.5)
-	var bays := [-30.0, -18.0, 6.0, 18.0, 30.0, 36.0, 48.0]
-	for x in bays:
-		CarBuild.build(g, Vector3(x, -0.12, 12.25), PI * 0.5 if rng.randf() < 0.7 else -PI * 0.5,
-			colors[rng.randi() % colors.size()], kinds[rng.randi() % kinds.size()])
-	for x in [-36.0, -24.0, 0.0, 12.0, 42.0]:
-		CarBuild.build(g, Vector3(x, -0.12, 18.75), -PI * 0.5, colors[rng.randi() % colors.size()], kinds[rng.randi() % kinds.size()])
+	var n := 0
+	for q in [[12.25, [-30.0, -18.0, 6.0, 18.0, 30.0, 36.0, 48.0]], [18.75, [-36.0, -24.0, 0.0, 12.0, 42.0]]]:
+		for x in q[1]:
+			var yaw := -PI * 0.5 if q[0] > 15.0 or rng.randf() < 0.3 else PI * 0.5
+			CarBuild.build(g, Vector3(x, -0.12, q[0]), yaw, cars[n % cars.size()][1], cars[n % cars.size()][0])
+			n += 1
 
 ## Real 3D grass: clumps of blades swaying in the wind on the lawns you can see from the store.
 func _build_grass_blades(g: Node3D) -> void:
@@ -1095,7 +1096,10 @@ func _rebuild_markers() -> void:
 		player.held.content.type == "fixture"
 	if not show:
 		return
-	for s in Data.get_slots(Game.expansion):
+	var spots: Array = Data.get_slots(Game.expansion)
+	if Data.FIXTURES[player.held.content.id].kind == "vending":
+		spots.append(Data.SNACK_CORNER)
+	for s in spots:
 		if slot_taken(s.id):
 			continue
 		var m := Node3D.new()
@@ -1504,7 +1508,7 @@ func find_shelf_with(pid: String) -> Array:
 
 ## A snack machine with something in it, or null.
 func find_snacks():
-	var opts := vendors.filter(func(v): return not v.on_sale().is_empty())
+	var opts := vendors.filter(func(v): return not v.busy() and not v.on_sale().is_empty())
 	return null if opts.is_empty() else opts.pick_random()
 
 func find_tank_with(sp: String):

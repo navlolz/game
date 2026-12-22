@@ -249,10 +249,26 @@ func add_lounge() -> void:
 	var l := Node3D.new()
 	l.name = "Lounge"
 	add_child(l)
-	Mk.box(l, Vector3(0.5, 0.45, 1.6), Color(0.5, 0.3, 0.2), Vector3(2.6, 0.22, 2.4))
-	Mk.box(l, Vector3(0.08, 0.9, 1.4), Color(0.05, 0.05, 0.05), Vector3(-0.9, 2.0, 2.6))
-	Mk.box(l, Vector3(0.02, 0.8, 1.3), Color(0.2, 0.5, 0.9), Vector3(-0.85, 2.0, 2.6)).material_override = \
-		Mk.mat(Color(0.2, 0.5, 0.9), 0.5, 0.0, 1.5)
+	# waiting bench: padded seat and back on steel legs, facing the counter
+	var p := Pen.new()
+	var o := Vector3(2.6, 0, 2.4)
+	var teal := Color(0.1, 0.42, 0.45)
+	for k in range(3):
+		var z := (k - 1) * 0.55
+		p.box(Vector3(0.48, 0.09, 0.53), o + Vector3(0, 0.44, z), teal, 0.035)
+		p.box(Vector3(0.08, 0.4, 0.53), o + Vector3(0.24, 0.72, z), teal, 0.035, Basis(Vector3.BACK, -0.14))
+	p.commit(l, Pen.mat(0.55))
+	var st := Pen.new()
+	for sz in [-1.0, 1.0]:
+		for sx in [-1.0, 1.0]:
+			st.tube([o + Vector3(sx * 0.2, 0.02, sz * 0.7), o + Vector3(sx * 0.18, 0.4, sz * 0.7)], 0.014, Color(0.75, 0.76, 0.78), 10)
+		st.tube([o + Vector3(-0.2, 0.39, sz * 0.7), o + Vector3(0.2, 0.39, sz * 0.7), o + Vector3(0.26, 0.86, sz * 0.7)], 0.013, Color(0.75, 0.76, 0.78), 10)
+	st.commit(l, Pen.mat(0.25, 0.85))
+	# TV on the wall behind the counter
+	Mk.box(l, Vector3(0.05, 0.78, 1.3), Color(0.04, 0.04, 0.045), Vector3(-1.95, 2.55, 0.0))
+	Mk.box(l, Vector3(0.004, 0.72, 1.24), Mk.mat(Color(0.08, 0.35, 0.62), 0.2, 0.0, 0.9), Vector3(-1.923, 2.55, 0.0))
+	var t := Mk.label(l, "RELAX...\nyou're next!", 60, Vector3(-1.918, 2.55, 0.0), Color(0.95, 1, 1))
+	t.rotation.y = PI * 0.5
 
 # ------------------------------------------------------------------ queue
 func customer_spot() -> Vector3:
