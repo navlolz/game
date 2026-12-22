@@ -997,7 +997,7 @@ func decor_score() -> int:
 		sc += 1
 	if not decor.floor in ["gray", "caramel"]:
 		sc += 2
-	if not decor.get("mural", "none") in ["none", Data.DECOR_START.mural]:
+	if Data.MURALS.get(decor.get("mural", "none"), Data.MURALS.none).cost > 0:
 		sc += 1
 	# what the store came with doesn't count; different things you picked yourself do
 	var mine := {}

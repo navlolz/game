@@ -44,6 +44,29 @@ func _ready() -> void:
 			get_tree().quit()
 			return
 	else:
+		if OS.has_environment("NEWGAME"):
+			var total := 0.0
+			var skip := OS.get_environment("NEWGAME").split(",")
+			for n in [main] + main.find_children("*", "", true, false):
+				if n.get_script() and n.get_script().resource_path.get_file() in skip:
+					n.process_mode = Node.PROCESS_MODE_DISABLED
+			for k in range(60):
+				var t0 := Time.get_ticks_usec()
+				await get_tree().process_frame
+				var ms := (Time.get_ticks_usec() - t0) / 1000.0
+				total += ms
+				if ms > 40.0:
+					print("BIGPERF slow frame %d: %.0f ms" % [k, ms])
+			print("BIGPERF first 60 frames: %.0f ms in all" % total)
+			for k in range(8):
+				print("BIGPERF new game, second %d: %.2f ms/frame" % [k, await _time()])
+			for what in [["fish", "fish.gd"], ["tanks", "tank.gd"], ["decor", "decor_item.gd"], ["main", "main.gd"]]:
+				for n in [main] + main.find_children("*", "", true, false):
+					if n.get_script() and n.get_script().resource_path.ends_with("/" + what[1]):
+						n.process_mode = Node.PROCESS_MODE_DISABLED
+				print("BIGPERF new game without %s: %.2f ms/frame" % [what[0], await _time()])
+			get_tree().quit()
+			return
 		print("BIGPERF new game: %.2f ms/frame" % await _time())
 	Game.xp = 1e6
 	Game.money = 1e6
@@ -101,6 +124,19 @@ func _ready() -> void:
 		await _views("big store")
 		get_tree().quit()
 		return
+	if not rendered:
+		for what in ["walking map", "decorate"]:
+			for w in range(30):
+				await get_tree().process_frame
+			var worst := 0.0
+			if what == "decorate":
+				main.build_decor()
+			main.rebake_nav()
+			for w in range(90):
+				var t0 := Time.get_ticks_usec()
+				await get_tree().process_frame
+				worst = maxf(worst, (Time.get_ticks_usec() - t0) / 1000.0)
+			print("BIGPERF worst frame after %s: %.0f ms" % [what, worst])
 	print("BIGPERF big store: %.2f ms/frame" % await _time())
 	var groups := {"fish": [], "tanks": main.tanks, "customers": main.customers, "staff": main.staff_nodes, "hud": [main.hud],
 		"particles": main.find_children("*", "CPUParticles3D", true, false), "main": [main]}

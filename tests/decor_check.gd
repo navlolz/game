@@ -14,7 +14,7 @@ func _ready() -> void:
 		if not c:
 			print("PROBLEM ", what)
 		return c
-	ok = say.call(Game.decor.mural == "retro" and Game.decor_score() == 0 and main.decor_root.get_child_count() == Data.DECOR_START.items.size(), "starter look") and ok
+	ok = say.call(Game.decor.mural == Data.DECOR_START.mural and Game.decor_score() == 0 and main.decor_root.get_child_count() == Data.DECOR_START.items.size(), "starter look") and ok
 	ok = ok and Game.set_decor("wall", "ocean") and Game.set_decor("trim", "gold") and Game.set_decor("floor", "oak") and Game.set_decor("mural", "reef")
 	ok = say.call(is_equal_approx(m0 - Game.money, 150.0 + 120.0 + 400.0 + 220.0), "spent %.2f" % (m0 - Game.money)) and ok
 	# switching back to an owned/free option costs nothing

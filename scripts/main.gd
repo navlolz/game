@@ -719,12 +719,6 @@ func _build_shell() -> void:
 	Mk.box(shell, Vector3(rx - 1.012, 0.3, 0.05), accent, Vector3((rx + 1.012) * 0.5, 0.15, -5.98))
 	var stripe := Mk.box(shell, Vector3(width, 0.5, 0.03), accent, Vector3(cx, 3.0, -5.99))
 	stripe.name = "Stripe"
-	for q in [["Tropical Fish", -4.4], ["Plants & Supplies", 4.4]]:      # departments, lettered along the band
-		if Game.decor.get("mural", "none") == "retro":
-			var dl := Mk.label(shell, q[0], 110, Vector3(q[1], 3.0, -5.968), Color(0.97, 0.88, 0.68))
-			dl.font = StoreDecor.LOBSTER
-			dl.pixel_size = 0.0034
-			dl.outline_size = 0
 	Mk.label(shell, "EMPLOYEES ONLY", 40, Vector3(0, 2.62, -5.98), Color(1, 1, 1))
 	_build_staff_doors(shell)
 	# front wall: windows + door at x in [-1.2, 1.2]
@@ -1248,7 +1242,19 @@ func rebake_nav() -> void:
 	nm.filter_baking_aabb = AABB(Vector3(-16, -1, -12), Vector3(rx + 32, 5, 25))
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(nm, src, self)
-	NavigationServer3D.bake_from_source_geometry_data(nm, src)
+	_bake_id += 1
+	if nav_region == null:
+		NavigationServer3D.bake_from_source_geometry_data(nm, src)      # the first one, behind the loading screen
+		_use_nav(nm, _bake_id)
+	else:
+		# on another thread: placing a plant or a shelf must not freeze the game
+		NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _use_nav.bind(nm, _bake_id))
+
+var _bake_id := 0
+
+func _use_nav(nm: NavigationMesh, id: int) -> void:
+	if id != _bake_id:
+		return      # a newer one is on its way
 	# Swap in a brand-new region each time: updating an existing region's mesh
 	# never reaches the navigation server on newer Godot versions (4.5+).
 	var old := nav_region

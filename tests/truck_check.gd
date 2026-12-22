@@ -20,7 +20,7 @@ func inside() -> bool:
 	for sx in [-0.44, 0.44]:
 		for sz in [-0.44, 0.44]:
 			var c: Vector3 = t.to_global(Vector3(sx, 0, sz))
-			if c.x < -8.05 or c.x > 8.05 or c.z < -11.05 or (c.z > 6.05 and absf(c.x) > 1.3 and c.z < 6.2):
+			if (absf(c.x) > 8.05 and c.z < 6.2) or c.z < -11.05 or (c.z > 6.05 and absf(c.x) > 1.3 and c.z < 6.2):
 				return false
 	return q.is_finite()
 

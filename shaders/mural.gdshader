@@ -2,7 +2,7 @@ shader_type spatial;
 // Painted wall graphics. UV = metres along the walls (left wall, back wall, right wall in one go) and height.
 uniform vec4 wall : source_color = vec4(0.86, 0.9, 0.92, 1.0);
 uniform vec4 trim : source_color = vec4(0.1, 0.42, 0.62, 1.0);
-uniform int mode = 1;          // 1 retro stripes, 2 waves, 3 reef, 4 wood panelling
+uniform int mode = 1;          // 1 retro stripes, 2 waves, 3 reef, 4 wood panelling, 5 panelling with a wave border
 
 float hash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 float noise(vec2 p) {
@@ -27,42 +27,22 @@ float panelling(float x, float y, float top, float aa, inout vec3 col) {
 	return m;
 }
 
-float swoop(float x) {        // where the bands run low (0) and high (1)
-	float t = fract(x / 11.0 + 0.27);
-	return smoothstep(0.0, 0.17, t) - smoothstep(0.5, 0.67, t);
-}
-
-// a school of flat, seventies-style fish with bubbles, in the clear part of the wall above or below the bands
-void fishes(float x, float y, float aa, vec3 teal, inout vec3 col) {
-	const float cell = 1.05;
-	for (int o = -1; o <= 1; o++) {
-		float id = floor(x / cell) + float(o);
-		float r = hash(id * 1.31 + 4.0);
-		float cx = (id + 0.5) * cell;
-		float s0 = swoop(cx);
-		if (s0 > 0.08 && s0 < 0.92) { continue; }              // not where the bands climb
-		float cy = (s0 < 0.5 ? 2.16 : 1.33) + (r - 0.5) * 0.34;
-		float size = 0.2 + 0.09 * hash(id + 9.0);
-		vec2 q = vec2(x - cx, y - cy) / size;
-		if (r < 0.2) {                                             // bubbles instead of a fish
-			for (int k = 0; k < 3; k++) {
-				float f = float(k);
-				float d = length(q - vec2(sin(f * 2.3 + id) * 0.35, (f - 1.0) * 0.62)) - (0.3 - f * 0.07);
-				col = mix(col, teal, cover(abs(d) * size - 0.009, aa));
-			}
-			continue;
-		}
-		float body = (length(vec2(q.x, q.y * (1.75 + 0.5 * q.x))) - 0.86) * size * 0.6;
-		float tail = max(abs(q.y) - (-q.x - 0.62) * 0.95, max(-q.x - 1.32 + 0.22 * (1.0 - abs(q.y) * 2.0), q.x + 0.6)) * size * 0.7;
-		float top = max(max(q.y - 0.72 + max(0.0, q.x) * 0.7, 0.2 - q.y), abs(q.x + 0.08) - 0.42) * size * 0.7;
-		vec3 c = r < 0.5 ? teal : (r < 0.76 ? vec3(0.86, 0.33, 0.1) : vec3(0.9, 0.56, 0.1));
-		vec3 c2 = r < 0.5 ? vec3(0.93, 0.62, 0.16) : vec3(0.95, 0.88, 0.74);
-		col = mix(col, c * 0.8, cover(min(tail, top), aa));
-		col = mix(col, c, cover(body, aa));
-		float band = min(abs(q.x - 0.18) - 0.075, abs(q.x + 0.3) - 0.075) * size;
-		col = mix(col, c2, cover(band, aa) * cover(body + 0.012, aa));
-		col = mix(col, vec3(0.97, 0.93, 0.82), cover((length(q - vec2(0.56, 0.1)) - 0.12) * size, aa));
-		col = mix(col, vec3(0.08), cover((length(q - vec2(0.58, 0.1)) - 0.06) * size, aa));
+// a slim painted border right above the chair rail: rolling waves with small fish swimming over them.
+// It stays under 1.3 m, so posters and signs hang on plain wall.
+void tide_line(float x, float y, float aa, vec3 paint, vec3 teal, inout vec3 col) {
+	const float cell = 0.92;
+	float id = floor(x / cell);
+	float r = hash(id + 3.0);
+	float size = 0.062;
+	vec2 q = vec2(x - (id + 0.5 + (r - 0.5) * 0.4) * cell, y - 1.2 - (hash(id + 8.0) - 0.5) * 0.05) / size;
+	float body = (length(vec2(q.x, q.y * (1.8 + 0.5 * q.x))) - 0.86) * size * 0.6;
+	float tail = max(abs(q.y) - (-q.x - 0.62) * 0.95, max(-q.x - 1.3, q.x + 0.6)) * size * 0.7;
+	vec3 fish = r < 0.3 ? vec3(0.86, 0.4, 0.14) : mix(paint, teal, 0.62);
+	if (r > 0.12) { col = mix(col, fish, cover(min(body, tail), aa)); }
+	for (int i = 0; i < 3; i++) {
+		float f = float(i);
+		float top = 1.085 - f * 0.055 + sin(x * 7.0 + f * 2.2) * 0.02 + sin(x * 3.1 + f) * 0.008;
+		col = mix(col, mix(mix(paint, teal, 0.3), teal, f / 2.0), cover(y - top, aa));
 	}
 }
 
@@ -92,7 +72,6 @@ void fragment() {
 		col = mix(col, c2, cover(abs(d - w * 0.5) - w * 0.44, aa));
 		col = mix(col, c3, cover(abs(d + w * 0.5) - w * 0.44, aa));
 		col = mix(col, trim.rgb, cover(abs(d + w * 1.5) - w * 0.44, aa));
-		fishes(x, y, aa, trim.rgb, col);
 		rough = mix(rough, 0.45, panelling(x, y, 0.88, aa, col));
 	} else if (mode == 2) {
 		for (int i = 0; i < 4; i++) {
@@ -133,6 +112,9 @@ void fragment() {
 		}
 		float floor_y = 0.16 + noise(vec2(x * 0.8, 1.0)) * 0.22;
 		col = mix(col, trim.rgb * 0.13, cover(y - floor_y, aa));
+	} else if (mode == 5) {
+		tide_line(x, y, aa, wall.rgb, trim.rgb, col);
+		rough = mix(rough, 0.45, panelling(x, y, 0.88, aa, col));
 	} else {
 		rough = mix(rough, 0.45, panelling(x, y, 1.12, aa, col));
 	}

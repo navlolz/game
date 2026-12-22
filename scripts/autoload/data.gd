@@ -588,6 +588,7 @@ const FLOORS := {
 }
 const MURALS := {
 	"none": {"name": "Plain walls", "mode": 0, "color": Color(0.86, 0.9, 0.92), "cost": 0},
+	"tide": {"name": "Tide Line", "mode": 5, "color": Color(0.06, 0.34, 0.36), "cost": 0},
 	"retro": {"name": "Retro Stripes", "mode": 1, "color": Color(0.88, 0.36, 0.13), "cost": 0},
 	"waves": {"name": "Ocean Waves", "mode": 2, "color": Color(0.3, 0.55, 0.75), "cost": 120},
 	"panel": {"name": "Wood Panelling", "mode": 4, "color": Color(0.42, 0.25, 0.12), "cost": 160},
@@ -626,12 +627,12 @@ var DECOR_KINDS := {"wall": WALL_PAINTS, "trim": TRIMS, "floor": FLOORS, "mural"
 	"bench": BENCHES, "sign": WALL_SIGNS, "poster": POSTERS}
 const DECOR_PLACED := ["rug", "plant", "bench", "sign", "poster"]      # put wherever you like
 const MAX_DECOR_ITEMS := 60
-const DECOR_START := {"wall": "cream", "trim": "teal", "floor": "caramel", "mural": "retro", "items": [
+const DECOR_START := {"wall": "cream", "trim": "teal", "floor": "caramel", "mural": "tide", "items": [
 	{"kind": "rug", "id": "retro", "x": 0.1, "z": 3.0, "yaw": 0.0}, {"kind": "rug", "id": "runner", "x": -3.4, "z": -3.75, "yaw": 0.0},
 	{"kind": "bench", "id": "sunset", "x": 4.9, "z": 5.62, "yaw": PI}, {"kind": "plant", "id": "fern", "x": 3.3, "z": 5.6, "yaw": 0.0},
 	{"kind": "plant", "id": "fern", "x": 6.5, "z": 5.6, "yaw": 1.0}, {"kind": "plant", "id": "fern", "x": -7.6, "z": -5.55, "yaw": 2.0},
 	{"kind": "sign", "id": "aqua", "x": -7.988, "y": 3.03, "z": 0.3, "yaw": PI * 0.5},
-	{"kind": "poster", "id": "neon", "x": -3.4, "y": 2.15, "z": -5.988, "yaw": 0.0}, {"kind": "poster", "id": "reef", "x": 2.5, "y": 2.4, "z": -5.988, "yaw": 0.0},
+	{"kind": "poster", "id": "neon", "x": -3.4, "y": 2.15, "z": -5.988, "yaw": 0.0}, {"kind": "poster", "id": "reef", "x": 2.5, "y": 2.15, "z": -5.988, "yaw": 0.0},
 	{"kind": "poster", "id": "koi", "x": -7.988, "y": 2.1, "z": 0.0, "yaw": PI * 0.5}, {"kind": "poster", "id": "plants", "x": 7.988, "y": 2.1, "z": 0.0, "yaw": -PI * 0.5}]}
 
 ## Posters: drawn in code. bg = gradient top/bottom, fish = body colour, accent = fin/stripe colour.
