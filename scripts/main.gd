@@ -1320,6 +1320,9 @@ func refresh_staff() -> void:
 	if register:
 		register.cashier = null
 	stock_claims.clear()
+	for b in box_root.get_children():      # or nobody would ever fetch the box again
+		if b.has_meta("claimed"):
+			b.remove_meta("claimed")
 	for t in tanks:
 		if t.has_meta("claimed"):
 			t.remove_meta("claimed")
@@ -1501,7 +1504,28 @@ func find_stock_task(_emp) -> Dictionary:
 			_no_space_warned[pid] = true
 			Game.emit_signal("notify", "Stocker: no free shelf space for %s. Buy another shelf or clear a slot."
 				% Data.item_name(pid), Color(1, 0.8, 0.45))
+	# 4) nothing urgent: fill up the gaps on shelves that are only partly sold
+	for s in shelves:
+		for i in range(s.sd.slots.size()):
+			var sl: Dictionary = s.sd.slots[i]
+			var key := "%d_%d" % [s.fdata.uid, i]
+			if sl.pid == "" or stock_claims.has(key) or int(Game.backstock.get(sl.pid, 0)) <= 0:
+				continue
+			var gap: int = Data.slot_capacity(sl.pid) - int(sl.count)
+			if gap >= maxi(1, Data.slot_capacity(sl.pid) / 4):
+				stock_claims[key] = true
+				return {"kind": "stock", "shelf": s, "slot": i, "pid": sl.pid, "qty": gap, "key": key}
 	return {}
+
+func stocker_rest_point(emp) -> Vector3:
+	# side by side in the back room when there are two
+	var n := 0
+	for e in staff_nodes:
+		if e == emp:
+			break
+		if is_instance_valid(e) and e.type == "stocker":
+			n += 1
+	return storage_point + Vector3(0.3 - 0.8 * n, 0, 0.9)
 
 var _no_space_warned := {}
 
@@ -1887,6 +1911,7 @@ func sleep_and_start_next_day() -> void:
 	save_now()
 
 func _on_new_day(_d: int) -> void:
+	_no_space_warned.clear()      # remind the player again each day
 	spawn_t = 3.0
 
 ## Quiet autosave every few minutes, only at a calm moment (no customers mid-shop, no mini-game or

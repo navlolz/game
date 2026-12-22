@@ -200,8 +200,14 @@ func _stocker(delta: float) -> void:
 				return
 			task = main.find_stock_task(self)
 			if task.is_empty():
-				wait_t = 4.0
+				# all stocked: wait in the back room, not in front of a shelf
+				wait_t = 2.0
+				if not resting:
+					resting = true
+					state = "to_back"
+					go_to(main.stocker_rest_point(self))
 				return
+			resting = false
 			if task.get("kind", "stock") == "haul":
 				state = "to_box"
 				wait_t = 25.0
@@ -209,6 +215,10 @@ func _stocker(delta: float) -> void:
 				return
 			state = "to_storage"
 			go_to(main.storage_point)
+		"to_back":
+			if arrived:
+				face(main.storage_rack_pos)
+				state = "idle"
 		"to_box":
 			wait_t -= delta
 			if not is_instance_valid(task.box) or task.box.get_parent() != main.box_root or wait_t <= 0.0:

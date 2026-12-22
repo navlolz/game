@@ -541,12 +541,14 @@ func place_order(items: Array, fee := 0.0) -> bool:
 		return false
 	var arrive := minutes + delivery_minutes()
 	var order := {"items": items.duplicate(true), "arrive_day": day, "arrive_min": arrive}
-	if arrive > CLOSE_MIN + 30:
+	# trucks run as long as the store can be open; only after closing up does it wait for the morning
+	var tomorrow := closing or arrive >= LATE_MIN
+	if tomorrow:
 		order.arrive_day = day + 1
 		order.arrive_min = START_MIN + 10
 	pending_orders.append(order)
 	track("orders")
-	emit_signal("notify", "Order placed ($%.2f). Truck arriving around %s." % [cost, fmt_time(order.arrive_min)],
+	emit_signal("notify", "Order placed ($%.2f). Truck arriving %s%s." % [cost, "TOMORROW at " if tomorrow else "around ", fmt_time(order.arrive_min)],
 		Color(0.6, 0.85, 1))
 	return true
 
