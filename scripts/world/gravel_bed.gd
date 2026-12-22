@@ -432,11 +432,12 @@ func pick(p: Vector3, r: float, n: int, mouth: Node3D, off: Vector3) -> Array:
 		return out
 	if sandy and n > 2:
 		held[mouth] = _scoop(p, maxf(r * 1.1, HC * 1.8), 0.0065)
-	var got := near(p, r)
+	var got := Array(near(p, r))
+	got.shuffle()
 	for k in range(got.size()):
 		if out.size() >= n:
 			break
-		var i := got[(k * 7 + 3) % got.size()]
+		var i: int = got[k]
 		if moving.has(i) or carried.has(i) or i in out:
 			continue
 		var c := _hc(pos[i])

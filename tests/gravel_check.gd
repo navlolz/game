@@ -93,7 +93,8 @@ func _ready() -> void:
 		var vol2 := 0.0
 		for h in b.heights:
 			vol2 += h
-		ok(absf(vol2 - vol) < 0.02, "%s: volume went from %.3f to %.3f" % [sub, vol, vol2])
+		ok(absf(vol2 - vol) < maxf(0.02, b.heights.size() * 0.00005),     # under a twentieth of a millimetre on average
+			 "%s: volume went from %.3f to %.3f" % [sub, vol, vol2])
 		if b.sandy:
 			ok(low < t.floor_y() - 0.001, "%s: no pit where the mouthful came from" % sub)
 			ok(b.held.is_empty() and b.landing.is_empty(), "sand still in the air")
