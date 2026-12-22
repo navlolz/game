@@ -2210,7 +2210,7 @@ func _update_mirrors(everything: bool) -> void:
 		var p: Vector3 = f.position + up
 		var h: Vector3 = (f.basis * Vector3.FORWARD).normalized()
 		pos.append(Vector4(p.x, p.y, p.z, f.L * 0.5 * f.scale.x))
-		dir.append(Vector4(h.x, h.y, h.z, 0.42))
+		dir.append(Vector4(h.x, h.y, h.z, {"slim": 0.27, "loach": 0.2, "eel": 0.1, "shark": 0.24, "angel": 0.7, "disc": 0.85, "tang": 0.6}.get(f.sp.get("shape", ""), 0.42)))
 		var c1: Color = Color(f.sp.c1).srgb_to_linear()
 		var c2: Color = Color(f.sp.c2).srgb_to_linear()
 		ca.append(Vector3(c1.r, c1.g, c1.b))
@@ -2248,7 +2248,9 @@ func _update_mirrors(everything: bool) -> void:
 		_mirror_mat.set_shader_parameter("solid_c", sc)
 	var pp := PackedVector4Array()
 	var pc := PackedVector4Array()
-	for i in range(mini(plant_nodes.size(), td.plants.size())):
+	var order := range(mini(plant_nodes.size(), td.plants.size()))
+	order.sort_custom(func(q, r): return absf(td.plants[q].x) > absf(td.plants[r].x))      # the ends are what the side glass shows
+	for i in order:
 		if pp.size() >= 8:
 			break
 		var n = plant_nodes[i]
@@ -2257,7 +2259,7 @@ func _update_mirrors(everything: bool) -> void:
 		var pl: Dictionary = Data.PLANTS[td.plants[i].id]
 		var g := lerpf(0.35, 1.0, float(td.plants[i].growth))
 		var h: float = minf(float(pl.height) * g, water_h * 0.9)
-		pp.append(Vector4(n.position.x, floor_y() + up.y, n.position.z, clampf(h * 0.4, 0.03, 0.12)))
+		pp.append(Vector4(n.position.x, floor_y() + up.y, n.position.z, clampf(h * (0.16 if pl.kind == "stem" else 0.4), 0.02, 0.12)))
 		var c: Color = Color(pl.get("color", Color(0.25, 0.5, 0.2))).srgb_to_linear()
 		pc.append(Vector4(c.r, c.g, c.b, h))
 	_mirror_mat.set_shader_parameter("plant_n", pp.size())

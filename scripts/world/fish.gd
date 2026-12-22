@@ -2181,8 +2181,14 @@ func _process(frame_delta: float) -> void:
 		position = tank.push_out_of_decor(position, L * 0.3, inside_ok, crawler)
 	if inside_ok == null and not cling:
 		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble"] else L * 0.3), L * 0.3, null, crawler)
+	# tall fins stay under the surface too (an angelfish's would go through the lid)
 	if state in ["eat", "chew", "beg", "air"]:
 		position.y = minf(position.y, _highest())
+	elif not crawler and not cling and position.y + L * 1.2 > tank.water_h:
+		var roof := _highest()
+		if position.y > roof:
+			position.y = roof
+			target.y = minf(target.y, roof)
 	update_look(delta)
 	_update_fold(delta)
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)

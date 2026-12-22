@@ -137,12 +137,14 @@ vec3 trace(vec3 ro, vec3 rd) {
 			float tx = (-L * 0.62 - tp.x) / (L * 0.42);
 			if (tt > 0.0 && tx > 0.0 && tx < 1.0 && abs(tp.y) < hy * (0.25 + tx * 0.75) && (t < 0.0 || tt < t) && tt < best) {
 				best = tt;
-				col = fish_b[i] * light * 0.8;
+				col = mix(fish_a[i] * 0.5, fish_b[i], smoothstep(0.28, 0.4, fish_d[i].w)) * light * 0.8;
 			} else if (t > 0.0 && t < best) {
 				best = t;
 				vec3 q = o2 + d2 * t;
 				float up = q.y / hy;
-				vec3 c = mix(fish_a[i], fish_b[i], smoothstep(0.1, 0.5, up) * 0.6 + smoothstep(-0.2, -0.7, q.x / L) * 0.4);
+				float slim = 1.0 - smoothstep(0.28, 0.4, fish_d[i].w);
+				float band = smoothstep(0.05, 0.2, up) * (1.0 - smoothstep(0.45, 0.65, up)) * 0.85;       // a stripe along the side
+				vec3 c = mix(fish_a[i], fish_b[i], mix(smoothstep(0.1, 0.5, up) * 0.6 + smoothstep(-0.2, -0.7, q.x / L) * 0.4, band, slim));
 				float eyed = length(vec2(q.x - L * 0.5, q.y - hy * 0.2));
 				c *= smoothstep(L * 0.05, L * 0.09, eyed);
 				col = c * light * (0.55 + 0.5 * up);

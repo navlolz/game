@@ -29,15 +29,19 @@ func _ready() -> void:
 	for ch in main.hud.get_children():
 		if ch is ColorRect:
 			ch.visible = false
+	RenderingServer.render_loop_enabled = false
 	for i in range(40):
 		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
 	var c: Vector3 = t.water_root.global_position + Vector3(0, t.water_h * 0.5, 0)
-	var views := {"front": Vector3(0, 0.05, 1.15), "side": Vector3(0.75, 0.1, 0.85), "low": Vector3(-0.35, -0.22, 0.75)}
-	for on in [true, false]:
+	var views := {"front": Vector3(0, 0.05, 1.15), "side": Vector3(0.75, 0.1, 0.85), "low": Vector3(-0.35, -0.22, 0.75), "above": Vector3(-0.35, 0.35, 1.0), "right_end": Vector3(1.75, 0.2, 0.12), "left_end": Vector3(-1.75, 0.2, 0.25)}
+	for on in [true] if OS.has_environment("RAYS_ON") else [true, false]:
 		Sfx.gfx["raytrace"] = on
 		for v in views:
+			if OS.has_environment("VIEW") and not v in OS.get_environment("VIEW").split(","):
+				continue
 			cam.global_position = c + t.global_basis * views[v]
-			cam.look_at(c + Vector3(0, 0.05 if v == "low" else 0.0, 0))
+			cam.look_at(c + Vector3(0.75 if v == "above" else 0.0, 0.05 if v == "low" else 0.0, 0))
 			for i in range(8):
 				await get_tree().process_frame
 			t._step_timer = 0.0
