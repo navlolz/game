@@ -467,10 +467,13 @@ static func _side_trim(car: Node3D, k: Dictionary, sx: float, color: Color, blac
 		var top := []
 		for i in range(7):
 			pts.append(_on_side(k, sx, y, lerpf(z[0], z[1], i / 6.0), 0.006))
-		for i in range(6):                # joints in different places than the chrome's
-			top.append(_on_side(k, sx, y, lerpf(z[0] + 0.012, z[1] - 0.012, i / 5.0), 0.021))
+		top.append(_on_side(k, sx, y, z[0] + 0.012, 0.021))
+		for i in range(6):                # joints halfway between the chrome's
+			top.append(_on_side(k, sx, y, lerpf(z[0], z[1], (i + 0.5) / 6.0), 0.021))
+		top.append(_on_side(k, sx, y, z[1] - 0.012, 0.021))
 		_line(car, pts, 0.03, chrome)
-		_line(car, top, 0.018, black)
+		if absf(z[1] - z[0]) > 0.3:          # short stubs are chrome only
+			_line(car, top, 0.018, black)
 
 static func mid_z(k: Dictionary) -> float:
 	return (k.zf + k.zr) * 0.5

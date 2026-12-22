@@ -14,6 +14,7 @@ var queue_index := -1
 var complaints := []         # reasons, for their FinFeed review
 var reviewed := false
 var account := {}            # their FinFeed account (regulars come back with the same one)
+var has_basket := false      # one from the rack by the door
 var hands_mode := "carry"   # carry = basket + bags, counter = items put down, paid = shopping bag + bags
 
 func setup(p_main, p_wants: Array) -> void:
@@ -41,7 +42,34 @@ func setup(p_main, p_wants: Array) -> void:
 		(2.0 if Game.upgrade_level("comfy_queue") > 0 else 1.0)
 	if main.find_snacks() != null and randf() < 0.38:       # peckish: something from the machine on the way round
 		wants.insert(randi() % (wants.size() + 1), {"kind": "snack", "id": "", "qty": 1})
-	_next_item()
+	if main.basket_rack != null and wants.any(func(w): return w.kind != "snack") and randf() < 0.92:
+		state = "to_basket"
+		go_to(main.basket_rack.stand_point())
+	else:
+		_next_item()
+
+## On the way in: the top basket off the stack. On the way out: back on it.
+func _basket_process(delta: float) -> void:
+	wait_t -= delta
+	var rack = main.basket_rack
+	if state == "take_basket" and wait_t <= 0.35 and not has_basket and rack.left() > 0:
+		has_basket = true
+		refresh_hands()
+		rack.refresh()
+		Sfx.play_3d("drop", rack.global_position + Vector3.UP * 0.5, -24.0, 1.7)
+	elif state == "drop_basket" and wait_t <= 0.35 and has_basket:
+		has_basket = false
+		refresh_hands()
+		rack.refresh()
+		Sfx.play_3d("drop", rack.global_position + Vector3.UP * 0.5, -22.0, 1.5)
+	if wait_t <= 0.35:
+		reaching = false
+	if wait_t <= 0.0:
+		if state == "take_basket":
+			_next_item()
+		else:
+			state = "leave"
+			go_to(main.exit_point)
 
 func _next_item() -> void:
 	if Game.locked_out:
@@ -265,7 +293,16 @@ func refresh_hands() -> void:
 			ch.queue_free()
 	arm_swing = [0.4, 0.4]
 	arm_out = [0.0, 0.0]
-	if snack != "" and hands_mode != "counter" and not (hands_mode == "carry" and _has_bags()):
+	if has_basket and hands_mode != "carry" or (has_basket and cart.is_empty()):
+		# emptied out at the till, or not used yet: one hand is enough
+		var empty := ItemVis.basket()
+		empty.position = Vector3(-0.05, -0.2, 0.0) if hands_mode != "paid" else Vector3(0.05, -0.2, 0.0)
+		empty.rotation.y = PI * 0.5
+		var hand := 1 if hands_mode == "paid" else 0
+		holds[hand].add_child(empty)
+		arm_swing[hand] = 0.15
+		arm_out[hand] = 0.14
+	if snack != "" and not (has_basket and hands_mode == "paid") and hands_mode != "counter" and not (hands_mode == "carry" and not has_basket and _has_bags()):
 		var sn := ItemVis.product(snack)          # the snack they bought, in the free hand
 		sn.position = Vector3(0.0, -0.1, 0.0)
 		holds[1].add_child(sn)
@@ -273,6 +310,9 @@ func refresh_hands() -> void:
 		return
 	if hands_mode == "paid":
 		_carry_paper_bag()
+		return
+	if has_basket:
+		_carry_basket()
 		return
 	var bags := []
 	var goods := []
@@ -308,6 +348,27 @@ func refresh_hands() -> void:
 			m.scale = Vector3.ONE * 0.75
 			@warning_ignore("integer_division")
 			m.position = Vector3(-0.08 + (n % 2) * 0.16, 0.012, -0.05 + (n / 2) * 0.1)
+			carrier.add_child(m)
+			n += 1
+	holds[0].add_child(carrier)
+	arm_swing[0] = 0.15
+	arm_out[0] = 0.14
+
+## Everything goes into the basket: tubs and boxes standing, the bags of fish on top of them.
+func _carry_basket() -> void:
+	var carrier := ItemVis.basket()
+	carrier.position = Vector3(-0.05, -0.2, 0.0)
+	carrier.rotation.y = PI * 0.5
+	var n := 0
+	for it in cart:
+		for _q in range(1 if it.kind == "fish" else int(it.qty)):
+			if n >= 4:
+				break
+			var m := ItemVis.cart_item(it)
+			m.scale = Vector3.ONE * (0.6 if it.kind == "fish" else 0.75)
+			@warning_ignore("integer_division")
+			m.position = Vector3(-0.08 + (n % 2) * 0.16, 0.012, -0.05 + (n / 2) * 0.1)
+			m.rotation.y = n * 0.5 if it.kind == "fish" else 0.0
 			carrier.add_child(m)
 			n += 1
 	holds[0].add_child(carrier)
@@ -350,6 +411,10 @@ func _leave() -> void:
 	if not reviewed and main.social != null:
 		reviewed = true
 		main.social.customer_left_store(self)
+	if has_basket and main.basket_rack != null:
+		state = "return_basket"
+		go_to(main.basket_rack.stand_point())
+		return
 	state = "leave"
 	go_to(main.exit_point)
 
@@ -426,6 +491,14 @@ func _process(delta: float) -> void:
 	walk_process(delta)
 	_umbrella_process(delta)
 	match state:
+		"to_basket", "return_basket":
+			if arrived:
+				state = "take_basket" if state == "to_basket" else "drop_basket"
+				face(main.basket_rack.global_position)
+				wait_t = 0.8
+				reaching = true
+		"take_basket", "drop_basket":
+			_basket_process(delta)
 		"thinking":
 			wait_t -= delta
 			if wait_t <= 0.0:

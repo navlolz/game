@@ -4,6 +4,7 @@ extends Node3D
 const PlayerScript := preload("res://scripts/player.gd")
 const TankScript := preload("res://scripts/world/tank.gd")
 const ShelfScript := preload("res://scripts/world/shelf.gd")
+const BasketRackScript := preload("res://scripts/world/basket_rack.gd")
 const VendingScript := preload("res://scripts/world/vending.gd")
 const BoxScript := preload("res://scripts/world/box.gd")
 const CustomerScript := preload("res://scripts/world/customer.gd")
@@ -36,6 +37,7 @@ var social
 var interior_lights := []
 var tanks := []
 var shelves := []
+var basket_rack               # shopping baskets just inside the door
 var vendors := []             # snack machines
 var customers := []
 var staff_nodes := []
@@ -173,6 +175,11 @@ func _build_world() -> void:
 	register.position = Vector3(-6.0, 0, 3.0)
 	add_child(register)
 	register.setup(self)
+	basket_rack = Node3D.new()
+	basket_rack.set_script(BasketRackScript)
+	basket_rack.position = Vector3(-1.85, 0, 5.4)
+	add_child(basket_rack)
+	basket_rack.setup(self)
 	for f in Game.fixtures:
 		_spawn_fixture(f)
 	for b in Game.boxes:
@@ -1605,6 +1612,8 @@ func _spawn_customer() -> void:
 
 func customer_left(c) -> void:
 	customers.erase(c)
+	if basket_rack:
+		basket_rack.refresh()
 
 ## The clock stops while closing up, so a shopper who got stuck somewhere would keep the night report
 ## from ever coming. After a while the stragglers give up (putting things back), and then simply go.
@@ -1617,7 +1626,7 @@ func _closing_watchdog(delta: float) -> void:
 	var served = register.cust if register else null
 	if closing_t > 150.0 and closing_t - delta <= 150.0:
 		for c in customers.duplicate():
-			if is_instance_valid(c) and c != served and c.state != "leave":
+			if is_instance_valid(c) and c != served and not c.state in ["leave", "return_basket", "drop_basket"]:
 				c.say("Oh, you're closing - I'll come back tomorrow!", 3.0)
 				c.give_up()
 	if closing_t > 240.0:
@@ -1629,6 +1638,7 @@ func _closing_watchdog(delta: float) -> void:
 				customers.erase(c)
 				c.queue_free()
 		customers = customers.filter(func(c): return is_instance_valid(c))
+		basket_rack.refresh()
 
 func customer_rate() -> float:
 	var kinds := available_items().size()
