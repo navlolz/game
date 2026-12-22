@@ -49,7 +49,7 @@ func _ready() -> void:
 			if "mouth_node" in f and f.mouth_node:
 				f.mouth_node.visible = true
 			var k2: float = 0.25 / f.L
-			f.position = Vector3(-0.6 + (k % 4) * 0.4, 0.3 - (k / 4) * 0.3, 0)
+			f.position = Vector3(-0.6 + (k % 4) * 0.37, 0.3 - (k / 4) * 0.3, 0)
 			if OS.get_environment("BIG") != "":
 				k2 *= 1.3
 				f.position.x = -0.55 + (k % 4) * 0.42

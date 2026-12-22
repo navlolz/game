@@ -95,7 +95,7 @@ func _complain(text: String, reason: String, rep: float) -> void:
 	happy = false
 
 func _tolerance() -> float:
-	var t := (randf_range(1.0, 1.45) - Game.diff("fussy")) * (0.9 + Game.reputation / 500.0)
+	var t := randf_range(1.0, 1.45 - Game.diff("fussy") * 2.5) * (0.9 + Game.reputation / 500.0)
 	if Game.upgrade_level("store_music") > 0:
 		t *= 1.1
 	return t

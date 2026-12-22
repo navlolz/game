@@ -15,11 +15,34 @@ uniform float seed = 0.0;
 uniform float bend = 0.0;          // tail-driven sway of the back half (unit-space x)
 uniform float fry = 0.0;           // babies: pale, washed-out colours
 
+// the mouth, in metres
+uniform vec3 body_size = vec3(1.0);
+uniform float mouth_r = 0.0;       // 0 = none drawn
+uniform float mouth_y = 0.0;
+uniform float mouth_reach = 0.0;
+uniform float mouth_open = 0.1;
+uniform float mouth_jut = 0.0;
+uniform vec3 lip : source_color = vec3(1.0, 0.7, 0.6);
+
 varying vec3 lp;
 varying vec3 tz;                   // towards the tail, in view space
 
 void vertex() {
 	lp = VERTEX;
+	if (mouth_r > 0.0 && VERTEX.z < -0.3) {
+		// cheeks and lips push forward round the mouth, and the lower jaw swings down
+		vec2 m = vec2(VERTEX.x * body_size.x, VERTEX.y * body_size.y - mouth_y) / mouth_r;
+		float d = length(m);
+		float front = smoothstep(-0.34, -0.46, VERTEX.z);
+		float near = smoothstep(2.6, 0.5, d) * front;
+		float lips = smoothstep(1.7, 0.9, d) * front;
+		float fwd = mouth_reach * (0.25 + mouth_jut) * near + mouth_r * 0.2 * lips;
+		float low = smoothstep(0.1, -0.7, m.y) * near;
+		fwd -= low * mouth_open * mouth_r * 0.55;
+		VERTEX.y -= low * mouth_open * mouth_r * 0.4 / body_size.y;
+		fwd -= smoothstep(0.75, 0.1, d) * mouth_open * mouth_r * 0.9 * front;       // hollow throat
+		VERTEX.z -= fwd / body_size.z;
+	}
 	if (skin >= 70) {        // a wave runs back along the wings
 		float wx = abs(VERTEX.x) * 2.0;
 		VERTEX.y += sin(TIME * 3.2 + seed - VERTEX.z * 7.0) * wx * wx * (skin == 72 ? 1.3 : 0.55) * (1.0 - dead);
@@ -376,10 +399,31 @@ void fragment() {
 		col = mix(col, vec3(1.0), dots(vec2(z * 30.0, a * 20.0), 0.16, 0.35) * sick);
 	}
 	col = mix(col, vec3(0.45, 0.45, 0.4), 0.7 * dead);
+	float wet = 0.0;
+	if (mouth_r > 0.0 && lp.z < -0.3) {
+		vec2 m = vec2(lp.x * body_size.x, lp.y * body_size.y - mouth_y) / mouth_r;
+		float front = smoothstep(-0.36, -0.42, lp.z);
+		vec2 half_gape = vec2(mix(1.0, 0.78, mouth_open), mix(0.05, 0.74, mouth_open));
+		m.y += 0.16 * m.x * m.x * (1.0 - mouth_open);             // corners turn down a little
+		float g = length(m / half_gape);
+		float away = (g - 1.0) * mix(length(m) / max(g, 0.001), half_gape.y, 0.15);          // distance outside the opening
+		float aa = fwidth(away) + 0.015;
+		float inside = smoothstep(aa, -aa, away) * front;
+		float on_lip = smoothstep(0.42, 0.28, away) * front * (1.0 - inside);
+		float crease = (smoothstep(0.1, 0.0, abs(away - 0.44))) * front;
+		vec2 out_dir = normalize(m / (half_gape * half_gape) + vec2(0.0001));
+		vec3 od = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(out_dir / body_size.xy, 0.0, 0.0)).xyz);
+		nn = normalize(nn + od * (away - 0.2) * 3.6 * on_lip);
+		col = mix(col, mix(col, lip, 0.7), on_lip);
+		col *= 1.0 - 0.3 * crease;
+		vec3 throat = mix(vec3(0.16, 0.035, 0.03), vec3(0.012, 0.004, 0.004), smoothstep(0.0, -0.45, away));
+		col = mix(col, throat, inside);
+		wet = inside;
+	}
 	ALBEDO = col * mix(1.0, 0.8, smoothstep(0.6, 1.0, max(col.r, max(col.g, col.b))));
 	NORMAL = nn;
-	ROUGHNESS = skin >= 60 ? 0.62 : mix(0.42, 0.24, shine);
-	METALLIC = 0.12 * shine;
-	SPECULAR = skin >= 60 ? 0.3 : 0.55;
 	EMISSION = glow * (1.0 - dead);
+	ROUGHNESS = mix(skin >= 60 ? 0.62 : mix(0.42, 0.24, shine), 1.0, wet);
+	METALLIC = 0.12 * shine * (1.0 - wet);
+	SPECULAR = mix(skin >= 60 ? 0.3 : 0.55, 0.0, wet);
 }

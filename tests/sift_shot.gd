@@ -42,12 +42,26 @@ func _ready() -> void:
 	g.sift_left = 4
 	Engine.time_scale = 0.5
 	if OS.get_environment("MOUTH") != "":
-		cam.fov = 18
+		cam.fov = 11
+		RenderingServer.render_loop_enabled = false
+		g._pick_action()
+		var me: Vector3 = g.global_position
+		for q in range(200):
+			await get_tree().process_frame
+			if g.mouth_open < 0.12:
+				break
+		for pl in t.plant_nodes:
+			pl.visible = false
+		me = t.water_root.to_global(g._mouth())
+		cam.global_position = me + g.transform.basis.x.normalized() * (0.4 if g.transform.basis.x.z > 0 else -0.4) - g.transform.basis.z.normalized() * 0.15
+		cam.look_at(me)
+		RenderingServer.render_loop_enabled = true
+		await snap("mouth_0")
 		RenderingServer.render_loop_enabled = false
 		for q in range(900):
 			await get_tree().process_frame
 			var m: Vector3 = t.water_root.to_global(g._mouth())
-			cam.global_position = m + Vector3(0.12, 0.05, 0.42)
+			cam.global_position = m + g.transform.basis.x.normalized() * (0.36 if g.transform.basis.x.z > 0 else -0.36) - g.transform.basis.z.normalized() * 0.2 + Vector3(0, 0.03, 0)
 			cam.look_at(m + Vector3(-0.02, 0, 0))
 			if g.sift_step == 0 and g.mouth_open > 0.8:
 				RenderingServer.render_loop_enabled = true
@@ -57,7 +71,7 @@ func _ready() -> void:
 		for q in range(900):
 			await get_tree().process_frame
 			var m: Vector3 = t.water_root.to_global(g._mouth())
-			cam.global_position = m + Vector3(0.12, 0.05, 0.42)
+			cam.global_position = m + g.transform.basis.x.normalized() * (0.36 if g.transform.basis.x.z > 0 else -0.36) - g.transform.basis.z.normalized() * 0.2 + Vector3(0, 0.03, 0)
 			cam.look_at(m + Vector3(0.02, 0, 0))
 			if g.sift_step == 3 and g.sift_t > 0.06:
 				RenderingServer.render_loop_enabled = true

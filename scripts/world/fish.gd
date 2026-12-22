@@ -468,9 +468,23 @@ static func _body_mesh(shape: String, pp: Dictionary) -> ArrayMesh:
 				st.add_vertex(v[0])
 	for j in range(seg):
 		var j2 := (j + 1) % seg
-		for v in [[tip_n, j], [pts[0][j], j], [pts[0][j2], j + 1], [tip_t, j], [pts[rings][j2], j + 1], [pts[rings][j], j]]:
+		for v in [[tip_t, j], [pts[rings][j2], j + 1], [pts[rings][j], j]]:
 			st.set_uv(uvs[v[1]])
 			st.add_vertex(v[0])
+		# the face is a gently domed cap with enough points in it for the mouth to push out and open
+		var caps := 6
+		for k in range(caps):
+			var t0 := 1.0 - float(k) / caps
+			var t1 := 1.0 - float(k + 1) / caps
+			var quad := []
+			for q in [[t0, j], [t0, j2], [t1, j2], [t1, j]]:
+				var c := tip_n.lerp(pts[0][q[1]], q[0])
+				c.z = -0.5 - 0.012 * (1.0 - q[0] * q[0])
+				quad.append([c, uvs[q[1] if q[1] != 0 or q[1] == j else seg], q[0]])
+			for q in ([0, 1, 2, 0, 2, 3] if k < caps - 1 else [0, 1, 2]):
+				var uv: Vector2 = quad[q][1]
+				st.set_uv(Vector2(uv.x * lerpf(0.0, 1.0, quad[q][2]), uv.y))
+				st.add_vertex(quad[q][0])
 	st.index()
 	st.generate_normals()
 	var mesh := st.commit()
@@ -500,10 +514,8 @@ func _build_face(at: Node3D, h: float, w: float) -> void:
 	if not has_mouth():
 		Mk.sphere(at, L * 0.022, Mk.mat(Color(0.1, 0.06, 0.06), 0.1, 0.3), Vector3(0, my, -L * 0.497), Vector3(1.4 * w / L * 3.0, 0.35, 0.4), 6)
 
-const MOUTH_SHADER := preload("res://shaders/fish_mouth.gdshader")
-static var _mouth_mesh: ArrayMesh
 var _my := 0.0
-var mouth_node: MeshInstance3D
+var mouth_node: Node3D
 var mouth_mat: ShaderMaterial
 var mouth_open := 0.1
 var mouth_jut := 0.0
@@ -517,33 +529,19 @@ func _build_mouth(h: float, w: float) -> void:
 	if not has_mouth():
 		return
 	_my = _mid_y(-0.49) * h - h * 0.04 if sp.shape != "guppy" else _top_y(-0.48) * h * 0.55
-	if _mouth_mesh == null:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var rows := [0.0, 0.25, 0.42, 0.52, 0.6, 0.68, 0.8, 1.0]
-		for j in range(rows.size() - 1):
-			for i in range(18):
-				for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
-					st.set_uv(Vector2(q[0] / 18.0, rows[q[1]]))
-					st.set_normal(Vector3.FORWARD)
-					st.add_vertex(Vector3(cos(TAU * q[0] / 18.0), sin(TAU * q[0] / 18.0), -rows[q[1]]))
-		_mouth_mesh = st.commit()
-	mouth_mat = ShaderMaterial.new()
-	mouth_mat.shader = MOUTH_SHADER
-	var r := clampf(_half_w(-0.455) * w * 0.62, L * 0.018, L * 0.045)
+	var r := clampf(_half_w(-0.455) * w * 0.6, L * 0.016, L * 0.042)
 	if data.sp in ["fancy_goldfish", "comet", "oscar", "jack_dempsey"]:
 		r *= 1.25
-	mouth_mat.set_shader_parameter("r", r)
-	mouth_mat.set_shader_parameter("reach", L * (0.032 if habit.has("sift") else 0.018))
+	# the mouth is part of the head itself: the skin shader forms the lips, jaw and throat
+	mouth_mat = body_mat
 	var snout := Color(look.get("snout", FishLook.SNOUT.get(data.sp, sp.c1)))
-	mouth_mat.set_shader_parameter("col", snout)
-	mouth_mat.set_shader_parameter("lip", snout.lerp(Color(0.95, 0.68, 0.6), 0.28))
-	mouth_node = MeshInstance3D.new()
-	mouth_node.mesh = _mouth_mesh
-	mouth_node.material_override = mouth_mat
+	mouth_mat.set_shader_parameter("body_size", Vector3(w, h, L))
+	mouth_mat.set_shader_parameter("mouth_r", r)
+	mouth_mat.set_shader_parameter("mouth_y", _my)
+	mouth_mat.set_shader_parameter("mouth_reach", L * (0.04 if habit.has("sift") else 0.02))
+	mouth_mat.set_shader_parameter("lip", snout.lerp(Color(0.9, 0.55, 0.48), 0.3))
+	mouth_node = Node3D.new()
 	mouth_node.position = Vector3(0, _my, -L * 0.49)
-	mouth_node.custom_aabb = AABB(Vector3.ONE * -L * 0.1, Vector3.ONE * L * 0.2)
-	mouth_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body_root.add_child(mouth_node)
 
 ## What the jaws are doing: always a slow pump of water over the gills, and wide open, chewing or
@@ -551,8 +549,7 @@ func _build_mouth(h: float, w: float) -> void:
 func _move_mouth(delta: float) -> void:
 	if mouth_node == null:
 		return
-	mouth_node.visible = tank.cam_d < 3.5
-	if not mouth_node.visible:
+	if tank.cam_d > 3.5:
 		return
 	var o := 0.12 + 0.1 * sin(t * (7.0 if data.sick else 4.2) + phase)          # breathing
 	var j := 0.0
@@ -613,8 +610,8 @@ func _move_mouth(delta: float) -> void:
 		quick = 5.0
 	mouth_open = lerpf(mouth_open, clampf(o, 0.0, 1.0), minf(1.0, delta * quick))
 	mouth_jut = lerpf(mouth_jut, clampf(j, 0.0, 1.0), minf(1.0, delta * quick))
-	mouth_mat.set_shader_parameter("open", mouth_open)
-	mouth_mat.set_shader_parameter("jut", mouth_jut)
+	mouth_mat.set_shader_parameter("mouth_open", mouth_open)
+	mouth_mat.set_shader_parameter("mouth_jut", mouth_jut)
 
 static var _tail_cache := {}      # tail shapes are the same for every fish of a species
 const FIN_SHADER := preload("res://shaders/fin.gdshader")
@@ -828,7 +825,7 @@ func _build_ray() -> void:
 		Mk.cyl(tail_pivot, L * 0.012, L * 0.016, tl * 0.25, sp.c2, Vector3(0, 0, tl * 0.35), 6).rotation.x = -PI * 0.5
 	if data.sp == "cownose_ray":   # the notched "cow nose"
 		for side in [-1, 1]:
-			var nose := Mk.sphere(body_root, L * 0.06, Color("71604e"), Vector3(side * L * 0.045, 0, -L * 0.34), Vector3(1.0, 0.6, 1.0), 12)
+			var nose := Mk.sphere(body_root, L * 0.06, Color("4a3c2e"), Vector3(side * L * 0.045, 0, -L * 0.34), Vector3(1.0, 0.6, 1.0), 12)
 			nose.name = "Nose%d" % side
 
 static var _ray_meshes := {}
