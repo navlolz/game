@@ -1,62 +1,63 @@
-extends Node3D
-## Quick close-ups of the checkout on its own (no store): items on the counter, then half of them bagged.
-class Shopper extends Node3D:
-	var cart := []
-	var pays_cash := true
-	var reaching := false
-	var holds := []
-	var happy := true
-	var complaints := []
-	func total() -> float: return 40.0
-	func set_hands(_m) -> void: pass
-	func say(_t, _d := 1.0) -> void: pass
-
+extends Node
+## Pictures: the till from the cashier's place while serving, and the start of a new store.
+func snap(n: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	for k in range(4):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join(n + ".png"))
+	print("saved ", n)
+	RenderingServer.render_loop_enabled = false
 func _ready() -> void:
-	Game.new_game()
-	var we := WorldEnvironment.new()
-	we.environment = Environment.new()
-	we.environment.background_mode = Environment.BG_COLOR
-	we.environment.background_color = Color(0.55, 0.6, 0.62)
-	we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	we.environment.ambient_light_color = Color(0.92, 0.9, 0.86)
-	we.environment.ambient_light_energy = 0.5
-	we.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	add_child(we)
-	var l := OmniLight3D.new()
-	l.position = Vector3(-0.6, 3.0, 0.8)
-	l.omni_range = 7.0
-	add_child(l)
-	var reg := Node3D.new()
-	reg.set_script(load("res://scripts/world/register.gd"))
-	add_child(reg)
-	reg.setup(null)
-	reg.set_process(false)
-	var c := Shopper.new()
-	add_child(c)
-	var pids: Array = Data.PRODUCTS.keys()
-	for i in [0, 3, 9, 14, 20, 26, 33]:
-		c.cart.append({"kind": "product", "id": pids[i], "qty": 1, "price": 5.0})
-	c.cart.append({"kind": "fish", "id": "neon_tetra", "qty": 2, "price": 3.0})
-	reg._put_items_on_counter(c)
+	var main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	main.hud._start(false)
+	RenderingServer.render_loop_enabled = false
+	while not main.world_ready:
+		await get_tree().process_frame
+	for i in range(80):
+		await get_tree().process_frame
+	main.hud.help_panel.visible = false
+	Game.minutes = 11 * 60
+	var r = main.register
+	main._spawn_customer()
+	var c = main.customers[-1]
+	var cart := []
+	for id in ["flakes", "flakes", "filter_sponge", "gravel_natural", "snack_choco", "heater_50", "marine_food"]:
+		if Data.PRODUCTS.has(id):
+			cart.append({"kind": "product", "id": id, "qty": 1, "price": Data.PRODUCTS[id].price, "name": Data.PRODUCTS[id].name})
+	c.cart = cart
+	c.set_process(false)
+	c.set_physics_process(false)
+	c.global_position = r.customer_spot()
+	c.state = "queue"
+	r.queue = [c]
+	r._put_items_on_counter(c)
+	r.enter_player_mode()
+	for i in range(4):
+		r.scan_unit(i)
+	for i in range(50):
+		await get_tree().process_frame
+	await snap("till_a")
+	for i in range(r.units.size()):
+		r.scan_unit(i)
+	for i in range(60):
+		await get_tree().process_frame
+	await snap("till_b")
+	main.hud.visible = false
 	var cam := Camera3D.new()
-	cam.fov = 55
 	add_child(cam)
-	cam.current = true
-	var views := [["till_items", Vector3(-1.2, 1.85, 0.12), Vector3(0.05, 0.9, 0.12)], ["till_bag", Vector3(-0.35, 1.65, -0.15), Vector3(0.18, 1.06, -0.42)],
-		["till_customer", Vector3(1.1, 1.45, 0.1), Vector3(0.1, 1.0, -0.25)], ["bag_carried", Vector3(1.0, 0.75, 1.9), Vector3(0.6, 0.5, 1.2)]]
-	var sb := ItemVis.shopping_bag()
-	sb.position = Vector3(0.6, 0.75, 1.2)
-	add_child(sb)
-	for i in range(views.size()):
-		if i == 1:
-			for k in range(6):
-				reg.scan_unit(k)
-			await get_tree().create_timer(0.6).timeout
-		cam.position = views[i][1]
-		cam.look_at(views[i][2])
-		for k in range(3):
-			await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join(views[i][0] + ".png"))
-		print("saved ", views[i][0])
+	cam.fov = 50
+	cam.make_current()
+	cam.global_position = r.to_global(Vector3(-0.95, 1.6, -0.35))
+	cam.look_at(r.to_global(Vector3(-0.1, 1.22, -0.86)))
+	await snap("till_c")
+	cam.global_position = r.to_global(Vector3(1.6, 1.6, -1.5))
+	cam.look_at(r.to_global(Vector3(0.0, 1.1, -0.5)))
+	await snap("till_d")
+	cam.fov = 70
+	cam.global_position = Vector3(0.6, 1.7, 5.0)
+	cam.look_at(Vector3(0.1, 1.2, -5))
+	await snap("start_a")
 	get_tree().quit()

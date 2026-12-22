@@ -21,8 +21,8 @@ const LOOK := {
 	"tiger_barb": {"skin": 10, "body": [0.47, 0.19, 0.42, 0.3, 0.08, 0.9, 0.0], "tail": ["fork", 0.22], "top": [[-0.06, 0.12, 0.15, "tri", 0.08]], "col": "ea4a22", "solid": 0.55, "eye": "e8b040", "dorsal_dark": true, "scales": 24},
 	"harlequin": {"skin": 11, "body": [0.4, 0.16, 0.4, 0.3, 0.04, 0.8, 0.0], "tail": ["fork", 0.22], "col": "f07838", "solid": 0.45, "mark": 0, "eye": "f0c8a0"},
 	"cory": {"skin": 12, "body": [0.35, 0.26, 0.3, 0.32, 0.25, 0.62, 0.6], "tail": ["fork", 0.2], "top": [[-0.14, 0.04, 0.17, "front", 0.08]], "bottom": [[0.16, 0.27, 0.08, "tri", 0.07]], "col": "c8a070", "solid": 0.35, "scales": 0, "eye": "d8a848", "irid": "60d8a0", "shine": 0.7, "eye_y": 0.45},
-	"pleco": {"skin": 13, "body": [0.22, 0.32, 0.25, 0.3, 0.2, 0.5, 0.85], "tail": ["trunc", 0.24], "top": [[-0.14, 0.1, 0.2, "front", 0.1]], "col": "5a4630", "solid": 0.8, "mark": 1, "mark_col": "d8c890", "scales": 0, "eye": "7a5a2a", "shine": 0.1, "eye_y": 0.72},
-	"otocinclus": {"skin": 14, "body": [0.21, 0.19, 0.28, 0.32, 0.12, 0.6, 0.6], "tail": ["trunc", 0.19], "top": [[-0.1, 0.03, 0.12, "front", 0.07]], "col": "cbbd98", "solid": 0.35, "scales": 0, "eye": "c8b888", "shine": 0.2, "eye_y": 0.3},
+	"pleco": {"splay": true, "pect": 0.24, "pelvic": 0.17, "skin": 13, "body": [0.22, 0.35, 0.25, 0.3, 0.2, 0.5, 0.85], "tail": ["trunc", 0.24], "top": [[-0.14, 0.1, 0.2, "front", 0.1]], "col": "5a4630", "solid": 0.8, "mark": 1, "mark_col": "d8c890", "scales": 0, "eye": "7a5a2a", "shine": 0.1, "eye_y": 0.72},
+	"otocinclus": {"splay": true, "pect": 0.17, "pelvic": 0.13, "skin": 14, "body": [0.21, 0.19, 0.28, 0.32, 0.12, 0.6, 0.6], "tail": ["trunc", 0.19], "top": [[-0.1, 0.03, 0.12, "front", 0.07]], "col": "cbbd98", "solid": 0.35, "scales": 0, "eye": "c8b888", "shine": 0.2, "eye_y": 0.3},
 	"angelfish": {"skin": 15, "body": [0.8, 0.13, 0.42, 0.17, 0.0, 0.95, 0.0], "tail": ["lyre", 0.3], "top": [[-0.1, 0.42, 0.62, "sail", 0.42]], "bottom": [[-0.05, 0.42, 0.62, "sail", 0.42]], "col": "e4e4da", "solid": 0.6, "mark": 2, "mark_col": "50504c60", "eye": "d02818", "feelers": 0.6, "scales": 44, "shine": 0.8},
 	"dwarf_gourami": {"skin": 16, "body": [0.47, 0.16, 0.42, 0.34, 0.0, 0.85, 0.0], "tail": ["round", 0.22], "top": [[-0.18, 0.34, 0.13, "rear", 0.09]], "bottom": [[-0.12, 0.42, 0.11, "rear", 0.07]], "col": "e06028", "solid": 0.6, "mark": 1, "mark_col": "40b8e0", "eye": "e04828", "feelers": 0.62, "irid": "60d0ff", "shine": 0.8},
 	"pearl_gourami": {"skin": 17, "body": [0.44, 0.15, 0.42, 0.3, 0.0, 0.9, 0.0], "tail": ["fork", 0.23], "top": [[0.02, 0.22, 0.2, "flag", 0.16]], "bottom": [[-0.12, 0.42, 0.15, "rear", 0.1]], "col": "c09a7c", "solid": 0.5, "mark": 1, "mark_col": "f2efe4", "eye": "d88030", "feelers": 0.75},
@@ -156,6 +156,8 @@ static func _material(id: String, l: Dictionary, tail: bool, L: float) -> Shader
 	m.set_shader_parameter("smooth_skin", 1.0 if l.get("smooth", false) else 0.0)
 	m.set_shader_parameter("amp", (0.25 if l.get("smooth", false) else 1.0) * L * (0.035 if not tail else 0.03))
 	m.set_shader_parameter("seed", float(hash(id) % 100))
+	if l.get("splay", false):
+		m.render_priority = -1       # these sit right behind the pane: drawn before it, so algae on the glass covers their fins too
 	return m
 
 ## Every fin but the tail, as one mesh. f = the fish (for its outline).
@@ -192,9 +194,11 @@ static func fins(f, h: float, w: float) -> Array:
 	# paired fins
 	var pe: float = L * float(l.get("pect", 0.13))
 	var pv: float = L * float(l.get("pelvic", 0.1))
+	if l.get("splay", false):
+		_splay(st, f, pe, pv, h, w, col)
 	if l.get("pect_flat", false):
 		_wings(st, f, l, pe, pv, h, w, col)
-	for sd in ([-1.0, 1.0] if not l.get("pect_flat", false) else []):
+	for sd in ([-1.0, 1.0] if not l.get("pect_flat", false) and not l.get("splay", false) else []):
 		var px: float = f._half_w(-0.19) * w * sd
 		var base := []
 		var out := []
@@ -218,6 +222,24 @@ static func fins(f, h: float, w: float) -> Array:
 	st.generate_normals()
 	_fins[id] = [st.commit(), _material(id, l, false, L)]
 	return _fins[id]
+
+## Suckermouth catfish hold their paired fins out flat against whatever they cling to: a stout
+## front spine with a fan of rays behind it, rooted well inside the belly's edge.
+static func _splay(st: SurfaceTool, f, pe: float, pv: float, h: float, w: float, col: Color) -> void:
+	var L: float = f.L
+	for q in [[-0.24, -0.13, pe], [0.0, 0.07, pv]]:
+		for sd in [-1.0, 1.0]:
+			var base := []
+			var out := []
+			for i in range(13):
+				var u := i / 12.0
+				var z := lerpf(q[0], q[1], u)
+				var y: float = f._bot_y(z) * h + h * 0.13
+				base.append(Vector3(sd * f._half_w(z) * w * 0.62, y, L * z))
+				var ang := lerpf(0.35, 1.25, u)            # from out to the side round to the back
+				var r: float = q[2] * lerpf(1.0, 0.5, u * u)
+				out.append(Vector3(sd * (cos(ang) * r + w * 0.08), -h * 0.07, sin(ang) * r))
+			_patch(st, base, out, Color(col.r, col.g, col.b, 1.0), 12.0, 0.35)
 
 ## Shark pectorals and pelvics: thick paddles held out flat, dipping a little.
 static func _wings(st: SurfaceTool, f, l: Dictionary, pe: float, pv: float, h: float, w: float, col: Color) -> void:

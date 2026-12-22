@@ -360,7 +360,7 @@ func new_game(how_hard := 1) -> void:
 	fixtures.append({"uid": next_uid(), "type": "tank_125", "slot": "back_0_1", "tank": tank})
 	var shelf := new_shelf_data("shelf_small")
 	shelf.slots[0] = {"pid": "flakes", "count": 8}
-	fixtures.append({"uid": next_uid(), "type": "shelf_small", "slot": "isl_1_0_f", "shelf": shelf})
+	fixtures.append({"uid": next_uid(), "type": "shelf_small", "slot": "back_1_0", "shelf": shelf})
 	fixtures.append(snack_machine())
 	reset_today()
 	running = true

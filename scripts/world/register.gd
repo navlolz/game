@@ -44,7 +44,13 @@ var drawer: Node3D
 var drawer_areas := []
 var tray_root: Node3D
 var items_root: Node3D
-var pos_display: Label3D
+var crt: Node3D            # the screen and what's written on it
+var pole: Node3D           # the customer's display
+var crt_names: Label3D
+var crt_prices: Label3D
+var crt_head: Label3D
+var crt_foot: Label3D
+var crt_total: Label3D
 var term_display: Label3D
 var term_node: Node3D      # the card terminal (tilted); the card slides into a slot on its near end
 var key_areas := []
@@ -62,23 +68,7 @@ var hover_area: Area3D
 func setup(p_main) -> void:
 	main = p_main
 	_build_counter()
-	# register body + cashier monitor
-	Mk.box(self, Vector3(0.3, 0.14, 0.34), Color(0.2, 0.2, 0.22), Vector3(-0.2, 1.07, -0.82))
-	var mon := Mk.box(self, Vector3(0.04, 0.24, 0.36), Color(0.1, 0.1, 0.1), Vector3(-0.16, 1.32, -0.82))
-	mon.rotation.z = -0.25
-	# the screen stands on a neck on top of the till
-	Mk.box(self, Vector3(0.12, 0.012, 0.16), Color(0.13, 0.13, 0.14), Vector3(-0.17, 1.146, -0.82))
-	var neck := Mk.box(self, Vector3(0.022, 0.13, 0.05), Color(0.13, 0.13, 0.14), Vector3(-0.165, 1.205, -0.82))
-	neck.rotation.z = -0.12
-	pos_display = Mk.label(self, "", 18, Vector3(-0.19, 1.33, -0.82), Color(0.4, 1, 0.6))
-	pos_display.rotation = Vector3(0, -PI * 0.5, 0)
-	pos_display.rotate_object_local(Vector3.RIGHT, -0.25)
-	pos_display.pixel_size = 0.0012
-	pos_display.outline_size = 0
-	pos_display.width = 260
-	pos_display.autowrap_mode = TextServer.AUTOWRAP_WORD
-	screen = Mk.label(self, "OPEN", 24, Vector3(-0.13, 1.33, -0.82), Color(0.4, 1, 0.6))
-	screen.rotation = Vector3(0, PI * 0.5, 0)
+	_build_till()
 	_build_drawer()
 	_build_terminal()
 	_build_printer()
@@ -98,7 +88,7 @@ func setup(p_main) -> void:
 		Mk.cyl(self, 0.008, 0.008, 3.4 - top, Color(0.55, 0.56, 0.58), Vector3(0, top + (3.4 - top) * 0.5, z), 6)
 		Mk.cyl(self, 0.03, 0.03, 0.015, Color(0.55, 0.56, 0.58), Vector3(0, 3.34, z), 10)
 	# the counter, till, drawer and terminal are built from hundreds of small shapes: merge what moves together
-	StaticBatch.fuse(self, [drawer, term_node, printer, tray_root, items_root])
+	StaticBatch.fuse(self, [drawer, term_node, printer, tray_root, items_root, crt, pole])
 	StaticBatch.fuse(drawer)
 	StaticBatch.fuse(term_node)
 	StaticBatch.fuse(printer)
@@ -185,6 +175,148 @@ func _build_counter() -> void:
 	Mk.cyl(self, 0.004, 0.004, 0.9, Color(0.2, 0.2, 0.2), Vector3(-0.35, 2.95, -0.75), 4)
 	Mk.cyl(self, 0.03, 0.16, 0.14, Mk.mat(Color(0.12, 0.25, 0.35), 0.4, 0.3), Vector3(-0.35, 2.45, -0.75), 16)
 	Mk.sphere(self, 0.05, Mk.mat(Color(1, 0.95, 0.85), 0.5, 0.0, 3.0), Vector3(-0.35, 2.39, -0.75), Vector3.ONE, 10)
+
+const TILL_POS := Vector3(-0.13, 0.975, -0.82)
+const CRT_YAW := 0.62                     # turned towards whoever is standing at the till
+const CRT_LINES := 7
+const CRT_SHADER := preload("res://shaders/crt.gdshader")
+const TUBE_FONT := preload("res://assets/vt323.woff2")
+const PHOSPHOR := Color(0.45, 1.0, 0.6)
+
+## An eighties cash register: cream housing with wood sides and sunset stripes, rows of chunky
+## coloured keys, and a green-screen monitor on top that lists what's being bought.
+func _build_till() -> void:
+	var cream := Color(0.85, 0.79, 0.66)
+	var wood := Color(0.36, 0.2, 0.1)
+	var g := Pen.new()
+	var keys := Pen.new()
+	var base := Transform3D(Basis(Vector3.UP, -PI * 0.5), TILL_POS)      # +z of the pens faces the cashier
+	g.at = base
+	keys.at = base
+	g.box(Vector3(0.38, 0.05, 0.36), Vector3(0, 0.025, 0.0), cream.darkened(0.12), 0.008)
+	g.box(Vector3(0.38, 0.11, 0.2), Vector3(0, 0.1, -0.08), cream, 0.012)
+	var tilt := Basis(Vector3.RIGHT, 0.42)
+	g.box(Vector3(0.38, 0.05, 0.19), Vector3(0, 0.077, 0.095), cream, 0.01, tilt)
+	for sx in [-1.0, 1.0]:
+		g.box(Vector3(0.016, 0.15, 0.35), Vector3(sx * 0.196, 0.077, -0.002), wood, 0.005)
+	for k in range(3):       # stripes along the front lip
+		g.box(Vector3(0.36, 0.006, 0.004), Vector3(0, 0.03 - k * 0.008, 0.181), [Color(0.95, 0.68, 0.2), Color(0.88, 0.4, 0.14), Color(0.62, 0.17, 0.12)][k], 0.001)
+	# keys: numbers in ivory, departments in colour, one big red TOTAL
+	var bed := base * Transform3D(tilt, Vector3(0, 0.077, 0.095))
+	keys.at = bed
+	var dept := [Color(0.9, 0.48, 0.16), Color(0.93, 0.72, 0.24), Color(0.2, 0.52, 0.54), Color(0.5, 0.25, 0.42)]
+	for r in range(4):
+		for c in range(8):
+			if c >= 6 and r >= 2:
+				continue
+			var col: Color = Color(0.95, 0.92, 0.84) if c < 4 else (dept[r] if c < 6 else Color(0.35, 0.33, 0.32))
+			keys.box(Vector3(0.032, 0.014, 0.03), Vector3(-0.152 + c * 0.041 + (0.015 if c >= 4 else 0.0), 0.031, -0.062 + r * 0.039), col, 0.005)
+	keys.box(Vector3(0.073, 0.016, 0.069), Vector3(0.1295, 0.032, 0.0355), Color(0.78, 0.16, 0.12), 0.007)
+	keys.commit(self, Pen.mat(0.35))
+	for q in [["TOTAL", Vector3(0.1295, 0.0405, 0.0355), 30, Color(1, 0.95, 0.85)]]:
+		var kl := ItemVis.flat_label(self, q[0], q[2], Vector3.ZERO, q[3])
+		kl.transform = bed * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), q[1])
+		kl.pixel_size = 0.0005
+	# the monitor, on a swivel foot
+	var turn := Transform3D(Basis(Vector3.UP, -PI * 0.5 + CRT_YAW) * Basis(Vector3.RIGHT, -0.12), TILL_POS + Vector3(0.09, 0.36, 0.0))
+	g.at = Transform3D(turn.basis, turn.origin)
+	g.box(Vector3(0.46, 0.38, 0.05), Vector3(0, 0, 0.115), cream, 0.018)
+	g.box(Vector3(0.44, 0.36, 0.13), Vector3(0, 0, 0.035), cream.darkened(0.06), 0.02)
+	g.box(Vector3(0.34, 0.28, 0.13), Vector3(0, -0.01, -0.08), cream.darkened(0.12), 0.03)
+	for k in range(6):       # cooling slots
+		g.box(Vector3(0.24, 0.003, 0.012), Vector3(0, 0.1305, -0.13 + k * 0.018), Color(0.15, 0.13, 0.11), 0.0)
+	var dark := Color(0.09, 0.085, 0.08)
+	g.box(Vector3(0.41, 0.012, 0.012), Vector3(0, 0.166, 0.139), dark, 0.004)
+	g.box(Vector3(0.41, 0.012, 0.012), Vector3(0, -0.136, 0.139), dark, 0.004)
+	for sx in [-1.0, 1.0]:
+		g.box(Vector3(0.012, 0.314, 0.012), Vector3(sx * 0.2, 0.015, 0.139), dark, 0.004)
+	for k in range(3):
+		g.box(Vector3(0.1, 0.005, 0.004), Vector3(-0.145, -0.154 - k * 0.007, 0.1405), [Color(0.95, 0.68, 0.2), Color(0.88, 0.4, 0.14), Color(0.62, 0.17, 0.12)][k], 0.001)
+	g.box(Vector3(0.024, 0.014, 0.01), Vector3(0.18, -0.162, 0.14), dark, 0.003)
+	g.at = Transform3D(Basis(Vector3.UP, -PI * 0.5 + CRT_YAW), TILL_POS + Vector3(0.09, 0.0, 0.0))
+	g.lathe([[0.11, 0.15], [0.11, 0.166], [0.05, 0.178], [0.05, 0.2]], cream.darkened(0.2), 20)
+	# the customer's display on a post
+	g.at = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.24, 0.975, -1.08))
+	g.lathe([[0.05, 0.0], [0.05, 0.01], [0.013, 0.02], [0.013, 0.42]], cream.darkened(0.2), 14)
+	g.box(Vector3(0.24, 0.09, 0.05), Vector3(0, 0.45, 0), cream, 0.014)
+	g.box(Vector3(0.2, 0.055, 0.006), Vector3(0, 0.45, 0.024), Color(0.02, 0.05, 0.05), 0.002)
+	g.commit(self, Pen.mat(0.5))
+	Mk.box(self, Vector3(0.006, 0.006, 0.006), Mk.mat(Color(0.3, 1.0, 0.4), 0.3, 0.0, 2.0), turn * Vector3(0.15, -0.162, 0.141))
+	crt = Node3D.new()
+	add_child(crt)
+	crt.transform = turn * Transform3D(Basis.IDENTITY, Vector3(0, 0.015, 0.1405))
+	var glass := Mk.quad(crt, Vector2(0.392, 0.294), Color.WHITE, Vector3.ZERO)
+	var m := ShaderMaterial.new()
+	m.shader = CRT_SHADER
+	glass.material_override = m
+	crt_head = _tube(crt, Vector3(-0.182, 0.137, 0.002), 44, PHOSPHOR.lightened(0.35))
+	crt_names = _tube(crt, Vector3(-0.182, 0.105, 0.002), 44, PHOSPHOR)
+	crt_prices = _tube(crt, Vector3(0.182, 0.105, 0.002), 44, PHOSPHOR, HORIZONTAL_ALIGNMENT_RIGHT)
+	crt_foot = _tube(crt, Vector3(-0.182, -0.087, 0.002), 44, PHOSPHOR.lightened(0.35))
+	crt_total = _tube(crt, Vector3(0.182, -0.087, 0.002), 44, PHOSPHOR.lightened(0.35), HORIZONTAL_ALIGNMENT_RIGHT)
+	pole = Node3D.new()
+	add_child(pole)
+	screen = Mk.label(pole, "OPEN", 48, Vector3(0.2685, 1.425, -1.08), Color(0.35, 1.0, 0.9))
+	screen.rotation.y = PI * 0.5
+	screen.font = TUBE_FONT
+	screen.pixel_size = 0.0009
+	screen.outline_size = 0
+
+func _tube(at: Node3D, pos: Vector3, size: int, col: Color, side := HORIZONTAL_ALIGNMENT_LEFT) -> Label3D:
+	var l := Mk.label(at, "", size, pos, col)
+	l.font = TUBE_FONT
+	l.pixel_size = 0.00062
+	l.outline_size = 0
+	l.line_spacing = 0
+	l.horizontal_alignment = side
+	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	return l
+
+## The till's screen: a line for every item rung up (same things together), and what's to pay.
+func _update_crt() -> void:
+	var rows := []           # [name, how many, price of all of them]
+	for u in units:
+		if u.scanned:
+			if not rows.is_empty() and rows[-1][0] == u.name and is_equal_approx(rows[-1][2] / rows[-1][1], u.price):
+				rows[-1][1] += 1
+				rows[-1][2] += u.price
+			else:
+				rows.append([u.name, 1, u.price])
+	var names := []
+	var prices := []
+	for r in rows.slice(maxi(0, rows.size() - CRT_LINES)):
+		var count := " x%d" % r[1] if r[1] > 1 else ""
+		names.append(String(r[0]).to_upper().left(20 - count.length()) + count)
+		prices.append(Mk.money(r[2]))
+	var n := 0
+	for u in units:
+		n += int(u.scanned)
+	crt_names.text = "\n".join(names)
+	crt_prices.text = "\n".join(prices)
+	if cust == null:
+		crt_head.text = Game.store_name.to_upper().left(26)
+		crt_names.text = "REGISTER 1\n\n%s" % ("NEXT CUSTOMER PLEASE" if Game.store_open else "CLOSED")
+		crt_foot.text = "READY_"
+		crt_total.text = ""
+		return
+	crt_head.text = "SALE          ITEMS %d/%d" % [n, units.size()]
+	var foot := ["TOTAL"]
+	var sums := [Mk.money(scanned_total())]
+	match phase:
+		"scan":
+			foot.append("SCAN ITEMS_")
+			sums.append("")
+		"pay_cash", "change":
+			foot.append("CASH %s" % Mk.money(given) if phase == "change" else "CASH")
+			sums.append("CHANGE %s" % Mk.money(change_due()) if phase == "change" else "")
+		"pay_card", "card":
+			foot.append("CARD")
+			sums.append(_entry_text() if phase == "card" else "")
+		"done":
+			foot.append("PAID - THANK YOU")
+			sums.append("")
+	crt_foot.text = "\n".join(foot)
+	crt_total.text = "\n".join(sums)
 
 func _build_drawer() -> void:
 	drawer = Node3D.new()
@@ -349,7 +481,7 @@ func front_waiting():
 	return null
 
 ## Completes payment for the front customer. received = money actually kept by the store.
-const PRINTER_POS := Vector3(-0.2, 1.0, -1.1)
+const PRINTER_POS := Vector3(-0.2, 1.0, -1.125)
 var printer: Node3D
 
 ## Thermal receipt printer next to the register.
@@ -777,27 +909,9 @@ func _close_drawer() -> void:
 	_set_areas(drawer_areas, false)
 
 func _update_displays() -> void:
-	if pos_display == null:
+	if crt == null or term_display == null:
 		return
-	var lines := []
-	if cust == null:
-		lines.append("READY")
-	else:
-		var shown := 0
-		for u in units:
-			if u.scanned:
-				shown += 1
-		var start := maxi(0, shown - 4)
-		var k := 0
-		for u in units:
-			if u.scanned:
-				if k >= start:
-					lines.append("%s  %s" % [u.name.left(16), Mk.money(u.price)])
-				k += 1
-		lines.append("TOTAL  %s" % Mk.money(scanned_total()))
-		if phase in ["change", "pay_cash"]:
-			lines.append("CASH %s  CHANGE %s" % [Mk.money(given), Mk.money(change_due())])
-	pos_display.text = "\n".join(lines)
+	_update_crt()
 	match phase:
 		"card":
 			term_display.text = _entry_text()
@@ -832,7 +946,12 @@ func _process(delta: float) -> void:
 			_cashier_step()
 	else:
 		cashier_t = 0.0
-	screen.text = "%d in line" % queue.size() if queue.size() > 0 else ("OPEN" if Game.store_open else "CLOSED")
+	# the customer's side shows what they owe
+	var say := Mk.money(scanned_total()) if cust != null else ("OPEN" if Game.store_open else "CLOSED")
+	if screen.text != say:
+		screen.text = say
+		if cust == null:
+			_update_crt()
 
 ## A hired cashier works through the same steps automatically.
 func _cashier_step() -> void:
@@ -898,8 +1017,8 @@ func exit_player_mode() -> void:
 		main.player.cam.make_current()
 
 func _view(which: String, instant := false) -> void:
-	var from := Vector3(-1.2, 1.85, 0.12)
-	var at := Vector3(0.05, 0.9, 0.12)
+	var from := Vector3(-1.2, 1.85, 0.08)
+	var at := Vector3(0.05, 0.95, 0.0)
 	match which:
 		"cash":
 			from = Vector3(-1.05, 1.6, -0.2)
@@ -921,7 +1040,7 @@ func _build_overlay() -> void:
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pc := PanelContainer.new()
-	pc.position = Vector2(12, 112)
+	pc.position = Vector2(1600 - 392, 112)
 	pc.custom_minimum_size = Vector2(380, 0)
 	overlay.add_child(pc)
 	var v := VBoxContainer.new()

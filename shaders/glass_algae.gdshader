@@ -9,6 +9,8 @@ uniform vec3 half_size = vec3(0.5, 0.25, 0.2);   // W/2, H/2, D/2 of the glass b
 uniform float center_y = 0.6;       // tank-local y of the glass centre
 uniform float water_top = 0.8;      // tank-local y of the water surface
 
+uniform sampler2D eaten : filter_linear, repeat_disable, hint_default_black;   // where fish and snails have been: front, right, left pane
+
 varying vec3 lp;
 
 void vertex() {
@@ -52,6 +54,13 @@ void fragment() {
 	float spots = step(h, a * (0.4 + 1.6 * bias)) * (1.0 - smoothstep(0.12 + 0.25 * a, 0.2 + 0.3 * a, d));
 	float above = step(wy + 0.008, uv.y);                              // no algae above the water
 	float cov = clamp(max(film, spots * 0.9), 0.0, 1.0) * (1.0 - above) * step(0.001, a);
+	// cleaned by algae eaters: a bare track with ragged edges and a few specks left behind
+	if (cov > 0.0 && (p.z > -half_size.z + 0.02)) {
+		float row = side ? (p.x > 0.0 ? 1.0 : 2.0) : 0.0;
+		vec2 e = vec2(uv.x / hw * 0.5 + 0.5, clamp(uv.y / half_size.y * 0.5 + 0.5, 0.01, 0.99));
+		float gone = texture(eaten, vec2(e.x, (row + e.y) / 3.0)).r;
+		cov *= 1.0 - smoothstep(0.25, 0.6, gone + (n - 0.5) * 0.35) * 0.97;
+	}
 	vec3 green = mix(vec3(0.42, 0.62, 0.18), vec3(0.16, 0.34, 0.08), fbm(uv * 60.0));
 	ALBEDO = mix(glass_col.rgb, green, cov);
 	ALPHA = mix(glass_col.a, 0.55 + 0.35 * film, cov);

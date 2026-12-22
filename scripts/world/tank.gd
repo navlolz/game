@@ -956,7 +956,86 @@ func eat_food(bit, fish) -> void:
 			# hand-fed flakes are the whole meal, so each one counts for more
 			fish.data.hunger = maxf(0.0, float(fish.data.hunger) - (12.0 if hand else 6.0))
 
+# ---- algae eaten off the glass: a small picture of the front, right and left panes, white where it's clean
+const EAT_W := 256
+const EAT_H := 64
+var _eat_img: Image
+var _eat_tex: ImageTexture
+var _eat_dirty := false
+var _eat_grow := 0
+var eaten := 0.0           # how much algae the fish have had
+
+## Which pane a spot in the water belongs to, and where on it: [row, u, v].
+func _pane_at(p: Vector3) -> Array:
+	var y := (p.y + water_root.position.y - (STAND_H + 0.01)) / H
+	if D * 0.5 - p.z < W * 0.5 - absf(p.x):
+		return [0, p.x / W + 0.5, y]
+	return [1 if p.x > 0.0 else 2, p.z / D + 0.5, y]
+
+## 0..1: how much there is to eat at this spot (algae starts along the gravel, the corners and the waterline).
+func algae_left(p: Vector3) -> float:
+	var q := _pane_at(p)
+	var hw := W * 0.5 if q[0] == 0 else D * 0.5
+	var edge := minf(hw * (1.0 - absf(q[1] * 2.0 - 1.0)), q[2] * H)
+	var g := clampf(float(td.algae) / 60.0, 0.0, 1.0) * 0.6 + 0.4 * exp(-edge / 0.06)
+	if _eat_img != null:
+		g *= 1.0 - _eat_img.get_pixel(clampi(int(q[1] * EAT_W), 0, EAT_W - 1), q[0] * EAT_H + clampi(int(q[2] * EAT_H), 0, EAT_H - 1)).r
+	return g
+
+func eat_algae(from: Vector3, to: Vector3, r: float, appetite: float) -> void:
+	if td.algae < 1.0:
+		return
+	var bite := minf(float(td.algae), 0.05 * appetite * minf(1.0, from.distance_to(to) / 0.01))
+	td.algae -= bite
+	eaten += bite
+	if _eat_img == null:
+		_eat_img = Image.create(EAT_W, EAT_H * 3, false, Image.FORMAT_L8)
+		_eat_tex = ImageTexture.create_from_image(_eat_img)
+		glass_mat.set_shader_parameter("eaten", _eat_tex)
+	var a := _pane_at(from)
+	var b := _pane_at(to)
+	if a[0] != b[0]:
+		a = b
+	var wide := W if b[0] == 0 else D
+	var rx := maxf(r / wide * EAT_W, 0.8)
+	var ry := maxf(r / H * EAT_H, 0.8)
+	var n := maxi(1, int(from.distance_to(to) / maxf(r * 0.6, 0.002)))
+	for k in range(mini(n, 12)):
+		var f := float(k + 1) / n
+		var cx := lerpf(a[1], b[1], f) * EAT_W
+		var cy := lerpf(a[2], b[2], f) * EAT_H
+		for y in range(maxi(0, int(cy - ry)), mini(EAT_H - 1, int(cy + ry) + 1) + 1):
+			for x in range(maxi(0, int(cx - rx)), mini(EAT_W - 1, int(cx + rx) + 1) + 1):
+				var d := Vector2((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry).length()
+				var v := clampf(1.35 - d, 0.0, 1.0)
+				var old := _eat_img.get_pixel(x, b[0] * EAT_H + y).r
+				if v > old:
+					_eat_img.set_pixel(x, b[0] * EAT_H + y, Color(v, v, v))
+	_eat_dirty = true
+
+## It grows back over a day or so, a few rows at a time.
+func _regrow_algae(hours: float) -> void:
+	if _eat_img == null:
+		return
+	_eat_owed += hours
+	if _eat_owed < 0.05:
+		return
+	var rows := 12
+	var part := _eat_img.get_region(Rect2i(0, _eat_grow, EAT_W, rows)).get_data()
+	var less := maxi(1, int(255.0 * _eat_owed * (EAT_H * 3.0 / rows) / 30.0))
+	for i in range(part.size()):
+		if part[i] > 0:
+			part[i] = maxi(0, part[i] - less)
+	_eat_img.blit_rect(Image.create_from_data(EAT_W, rows, false, Image.FORMAT_L8, part), Rect2i(0, 0, EAT_W, rows), Vector2i(0, _eat_grow))
+	_eat_grow = (_eat_grow + rows) % (EAT_H * 3)
+	_eat_owed = 0.0
+	_eat_dirty = true
+var _eat_owed := 0.0
+
 func scrub() -> void:
+	if _eat_img != null:
+		_eat_img.fill(Color.BLACK)
+		_eat_dirty = true
 	td.algae = td.algae * 0.1
 	Game.track("cleanings")
 	_sfx("scrub", -17.0)
@@ -1078,6 +1157,7 @@ func sim(hours: float, night := false) -> void:
 	if Game.upgrade_level("uv_sterilizers") > 0:
 		algae_rate *= 0.7
 	td.algae = clampf(td.algae + algae_rate * hours, 0.0, 100.0)
+	_regrow_algae(hours)
 	var q := quality()
 	var sick_n := sick_count()
 	var died := []
@@ -2148,6 +2228,9 @@ func _update_fish_step(delta: float) -> void:
 	if _step_timer > 0.0:
 		return
 	_step_timer = 0.1
+	if _eat_dirty and cam_d < 6.0:
+		_eat_dirty = false
+		_eat_tex.update(_eat_img)
 	fish_step = 0.0
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:

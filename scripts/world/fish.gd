@@ -525,7 +525,58 @@ var _yawn := 0.0
 func has_mouth() -> bool:
 	return not (sp.shape in ["shark", "pleco", "ray", "jelly", "shrimp", "snail"]) and not Game.is_fry(data)
 
+## Suckermouth catfish: a round, fleshy lip disc under the snout that clamps onto the glass.
+var sucker: Node3D
+var sucker_in: Node3D
+func _build_sucker(h: float) -> void:
+	var sc := _section(_pp, 0.1)
+	sucker = Node3D.new()
+	sucker.position = Vector3(0, minf(sc.y, sc.z) * h + L * 0.006, -L * 0.4)
+	body_root.add_child(sucker)
+	# soft, fleshy and wider than long, the colour of the bare skin round it, rough with little bumps
+	var lip := Color(0.8, 0.66, 0.56) if data.sp == "pleco" else Color(0.88, 0.8, 0.7)
+	var g := Pen.new()
+	var r := L * (0.088 if data.sp == "pleco" else 0.05)
+	var nu := 40
+	var nv := 9
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var at := func(i: int, j: int) -> Vector3:
+		var ang := TAU * (i % nu) / nu
+		var q := float(j) / nv                    # outer edge .. mouth opening
+		var rim := 1.0 + 0.05 * sin(ang * 3.0 + 0.6) + 0.035 * sin(ang * 7.0) - 0.1 * exp(-pow((ang - PI * 0.5) * 3.0, 2.0))
+		var rad := lerpf(1.12, 0.36, q) * rim
+		var high := sin(PI * pow(q, 0.75)) * 0.24 + (0.05 if (i + j) % 2 == 0 and j > 1 and j < nv - 1 else 0.0) - 0.12 * q * q
+		return Vector3(cos(ang) * r * rad * 1.16, -r * (high - 0.04), -sin(ang) * r * rad * 0.94)
+	for j in range(nv):
+		for i in range(nu):
+			var p0: Vector3 = at.call(i, j)
+			var p1: Vector3 = at.call(i + 1, j)
+			var p2: Vector3 = at.call(i + 1, j + 1)
+			var p3: Vector3 = at.call(i, j + 1)
+			var nrm := (p2 - p0).cross(p1 - p3).normalized()
+			if nrm.y > 0.0:
+				nrm = -nrm
+			var c := lip.lerp(Color(0.72, 0.38, 0.36), pow(float(j) / nv, 2.0) * 0.8).darkened(0.1 * rng.randf())
+			g.tri([p0, nrm, Vector2.ZERO], [p1, nrm, Vector2.ZERO], [p2, nrm, Vector2.ZERO], c)
+			g.tri([p0, nrm, Vector2.ZERO], [p2, nrm, Vector2.ZERO], [p3, nrm, Vector2.ZERO], c)
+	g.commit(sucker, Pen.mat(0.5, 0.0, true))
+	sucker_in = Node3D.new()
+	sucker.add_child(sucker_in)
+	var t2 := Pen.new()
+	t2.at = Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO)
+	t2.lathe([[r * 0.44, r * 0.02], [0.0, r * 0.0]], Color(0.24, 0.08, 0.08), 18)
+	for sz in [-1.0, 1.0]:       # two pairs of comb-like teeth
+		for sx in [-1.0, 1.0]:
+			for k in range(6):
+				t2.box(Vector3(r * 0.022, r * 0.05, r * 0.12), Vector3(sx * r * (0.05 + k * 0.04), r * 0.045, sz * r * (0.17 - k * 0.012)), Color(0.8, 0.52, 0.24), 0.0)
+	t2.commit(sucker_in, Pen.mat(0.5, 0.0, true))
+	for m in sucker.find_children("*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func _build_mouth(h: float, w: float) -> void:
+	if data.sp in ["pleco", "otocinclus"] and not Game.is_fry(data):
+		_build_sucker(h)
 	if not has_mouth():
 		return
 	_my = _mid_y(-0.49) * h - h * 0.04 if sp.shape != "guppy" else _top_y(-0.48) * h * 0.55
@@ -547,6 +598,12 @@ func _build_mouth(h: float, w: float) -> void:
 ## What the jaws are doing: always a slow pump of water over the gills, and wide open, chewing or
 ## snapping when there's something to do.
 func _move_mouth(delta: float) -> void:
+	if sucker != null and tank.cam_d < 3.0:
+		# rasping: the lips spread and close while the teeth sweep over the glass
+		var on := state == "graze" and sift_step == 1
+		var k := 0.5 + 0.5 * sin(t * 11.0) if on else 0.1 + 0.08 * sin(t * 4.0 + phase)
+		sucker.scale = Vector3(1.0 + 0.16 * k, 1.0, 1.0 + 0.22 * k)
+		sucker_in.scale = Vector3(1.0, 1.0, 0.6 + 0.8 * k)
 	if mouth_node == null:
 		return
 	if tank.cam_d > 3.5:
@@ -1230,6 +1287,7 @@ func _start_habit(h: String) -> bool:
 		"graze":
 			if crawler:
 				sift_step = 0
+			_ate_at = Vector3.INF
 			var side := randi() % 4         # front pane twice as often: that's where you see the sucker mouth
 			var y: float = randf_range(tank.floor_y() + L, tank.water_h * 0.8)
 			var in_by := maxf(_bh * 0.5, L * 0.07) + 0.004
@@ -1240,10 +1298,25 @@ func _start_habit(h: String) -> bool:
 				var sx := 1.0 if side == 2 else -1.0
 				target = Vector3(sx * (tank.W * 0.5 - in_by), y, randf_range(-0.1, 0.35) * tank.D)
 				look_up = Vector3(-sx, 0, 0)
+			# where it's greenest: a few looks around the pane, the least eaten spot wins
+			var best: float = tank.algae_left(target)
+			for q in range(5):
+				var p2 := target
+				p2.y = randf_range(tank.floor_y() + L, tank.water_h * 0.8)
+				if side < 2:
+					p2.x = randf_range(-0.42, 0.42) * tank.W
+				else:
+					p2.z = randf_range(-0.2, 0.38) * tank.D
+				var g: float = tank.algae_left(p2)
+				if g > best + 0.05 and not tank.inside_decor(p2, L * 0.4):
+					best = g
+					target = p2
 			if tank.inside_decor(target, L * 0.4):
 				look_up = Vector3.UP
 				return false
-			timer = randf_range(8.0, 16.0)
+			timer = randf_range(12.0, 24.0)
+			if crawler:
+				timer += position.distance_to(target) / maxf(speed * 0.5, 0.004)      # snails take their time getting there
 		"air":
 			target = tank.clamp_point(Vector3(position.x, tank.water_h, position.z), L * 0.5)
 			target.y = tank.water_h - L * 0.36
@@ -1386,10 +1459,19 @@ func _do_habit(delta: float, spd: float) -> Array:
 						_pick_action()
 				return [spd, d < L]
 			# stuck on: a slow slide, stopping to rasp, now and then a turn
+			_rasp()
 			if step_t <= 0.0:
-				step_t = randf_range(0.6, 1.6)
-				if randf() < 0.3:
-					sift_fwd = sift_fwd.rotated(look_up, randf_range(-0.8, 0.8))
+				step_t = randf_range(0.5, 1.2)
+				# on to where there's still some green
+				var ahead := -1.0
+				var way := sift_fwd
+				for q in [0.0, randf_range(0.2, 0.8), randf_range(-0.8, -0.2), randf_range(-1.6, 1.6)]:
+					var dir := sift_fwd.rotated(look_up, q)
+					var g: float = tank.algae_left(position + dir * L * 0.95) - absf(q) * 0.06
+					if g > ahead:
+						ahead = g
+						way = dir
+				sift_fwd = way
 				var nxt: Vector3 = position + sift_fwd * L * randf_range(0.15, 0.5)
 				if nxt.y > tank.water_h - L * 0.6 or nxt.y < tank.floor_y() + L * 0.6 or absf(nxt.x) > tank.W * 0.46 or absf(nxt.z) > tank.D * 0.5 \
 						or tank.inside_decor(nxt, L * 0.35):
@@ -2219,6 +2301,17 @@ func _process(frame_delta: float) -> void:
 	if data.sick:
 		tilt = 0.5 + sin(t * 1.3) * 0.2
 	body_root.rotation.z = lerpf(body_root.rotation.z, tilt, delta * 2.0)
+
+## The mouth wipes a clean track through the algae wherever it goes over the glass.
+var _ate_at := Vector3.INF
+var _rasps := 0.0
+func _rasp() -> void:
+	var m := position + sift_fwd * L * (0.4 if sucker != null else 0.47)
+	if _ate_at != Vector3.INF and m.distance_to(_ate_at) < 0.004:
+		return
+	var from := m if _ate_at == Vector3.INF or m.distance_to(_ate_at) > L else _ate_at
+	_ate_at = m
+	tank.eat_algae(from, m, maxf(L * (0.13 if sucker != null else 0.07), 0.006), float(sp.algae))
 
 ## Betta's gill covers and dark beard swing out when it flares.
 func _flare_gills(delta: float) -> void:

@@ -82,7 +82,7 @@ func _fill(tk, fish: Array, plants: Array, decor: Array) -> void:
 
 func _setup_store() -> void:
 	dirty = main.tanks[0]
-	reef = _add_tank("reef_90", "back_1_0")
+	reef = _add_tank("reef_90", "back_1_1")
 	jelly = _add_tank("jelly_30", "back_1_1")
 	planted = _add_tank("tank_75", "isl_0_1_f")
 	shark = _add_tank("shark_300", "isl_1_1_f")

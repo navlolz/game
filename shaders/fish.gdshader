@@ -145,6 +145,15 @@ void fragment() {
 		col = mix(col, S(0.84, 0.76, 0.52), dots(vec2(z * 26.0, a * 12.0), 0.2, 0.75) * 0.85);
 		float pl = fract(z * 24.0 + abs(e) * 0.8);
 		col *= 1.0 - 0.25 * smoothstep(0.82, 0.98, pl) * body;
+		// underneath: soft bare skin, pale and mottled, with the gill slits either side of the chest
+		float under = smoothstep(-0.5, -0.72, e + w * 0.12) * smoothstep(0.38, 0.2, z);
+		vec3 bare = mix(S(0.86, 0.79, 0.68), S(0.62, 0.52, 0.42), ns(vec2(z * 24.0, lp.x * 16.0)) * 0.75);
+		bare = mix(bare, S(0.85, 0.6, 0.55), 0.35 * smoothstep(-0.2, -0.4, z));
+		float slit = bar(z + abs(lp.x) * 0.25, -0.19, 0.004, 0.01) * smoothstep(0.1, 0.16, abs(lp.x)) * smoothstep(0.36, 0.3, abs(lp.x));
+		bare *= 1.0 - 0.6 * slit;
+		bare *= 1.0 - 0.12 * smoothstep(0.02, 0.0, abs(lp.x)) * body;
+		col = mix(col, bare, under);
+		flat_belly = 0.0;
 	} else if (skin == 14) {                             // otocinclus
 		col = mix(S(0.93, 0.9, 0.8), S(0.55, 0.47, 0.32), smoothstep(-0.15, 0.4, e));
 		col = mix(col, S(0.32, 0.26, 0.17), smoothstep(0.5, 0.62, ns(fl * 2.5)) * smoothstep(0.1, 0.4, e) * 0.7);
