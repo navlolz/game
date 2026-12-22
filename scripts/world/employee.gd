@@ -35,6 +35,17 @@ func _process(delta: float) -> void:
 			_stocker(delta)
 
 func _cashier(_delta: float) -> void:
+	# the player took over the till: make room and wait in the back until they're done
+	if main.register.player_busy:
+		if state != "away":
+			state = "away"
+			if main.register.cashier == self:
+				main.register.cashier = null
+				say("All yours, boss!", 2.0, Color(0.8, 1, 0.9))
+			go_to(main.cashier_rest_point())
+		return
+	if state == "away":
+		state = "idle"
 	if state == "idle":
 		go_to(main.register.cashier_spot())
 		state = "going"
@@ -273,7 +284,18 @@ func _release_stock() -> void:
 	state = "idle"
 	wait_t = 1.0
 
+## Stock a stocker has taken off the storage rack and is carrying to a shelf: [pid, qty], or [].
+func held_stock() -> Array:
+	if type == "stocker" and state in ["to_shelf", "stocking"] and task.has("pid") and int(task.get("qty", 0)) > 0:
+		return [task.pid, int(task.qty)]
+	return []
+
 func _exit_tree() -> void:
+	# fired (or the staff were reset) mid-trip: the stock in their arms goes back on the rack
+	var hs := held_stock()
+	if not hs.is_empty():
+		Game.backstock[hs[0]] = int(Game.backstock.get(hs[0], 0)) + hs[1]
+		task.qty = 0
 	# fired or the day ended while carrying fish: leave the box on the floor
 	if fish_box != null and is_instance_valid(fish_box) and not fish_box.is_queued_for_deletion():
 		_drop_fish_box()

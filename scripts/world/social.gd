@@ -22,6 +22,120 @@ const AVATAR_COLORS := ["e74c3c", "3498db", "2ecc71", "f1c40f", "9b59b6", "e67e2
 func setup(p_main) -> void:
 	main = p_main
 	DirAccess.make_dir_recursive_absolute(PHOTO_DIR)
+	Game.new_day.connect(_on_new_day)
+
+# ------------------------------------------------------------------ customers' accounts
+const MAX_FANS := 60
+const BIOS := ["Just one more tank, I promise.", "Planted tank enjoyer.", "My cat watches the fish more than I do.",
+	"Apartment-sized tanks, big dreams.", "Water changes are my therapy.", "First tank! Learning as I go.",
+	"Weekend aquascaper.", "Coffee, fish, repeat.", "Dad of 3 kids and 14 tetras.", "Looking for the perfect piece of driftwood.",
+	"Ask me about my snails.", "Keeping it simple: low tech, live plants.", "Teacher by day, fish keeper by night.",
+	"Officially out of shelf space."]
+const HOME_POSTS := ["My %s from %s are settling in so well!", "Home tank update: the %s are loving it. Thanks %s!",
+	"Can't stop staring at my %s. Got them at %s.", "Feeding time! My %s always beg first. (%s has the best ones.)",
+	"The %s explored every corner of the tank tonight. Good pick, %s."]
+
+func account_named(user: String) -> Dictionary:
+	for a in Game.fans:
+		if a.user == user:
+			return a
+	return {}
+
+## Whoever walks in: often a regular who isn't in the store right now, otherwise somebody new.
+## People you follow, and those who like the store, come back more.
+func account_for_visit() -> Dictionary:
+	var here := []
+	for c in main.customers:
+		if is_instance_valid(c) and not c.account.is_empty():
+			here.append(c.account.user)
+	var pool := []
+	for a in Game.fans:
+		if here.has(a.user) or int(a.last_day) == Game.day:
+			continue
+		for k in range(1 + (2 if a.following else 0) + (2 if a.followed else 0)):
+			pool.append(a)
+	var acc: Dictionary
+	if not pool.is_empty() and randf() < 0.45:
+		acc = pool.pick_random()
+	else:
+		acc = _new_account(_unique_username(), AVATAR_COLORS.pick_random())
+	acc.visits = int(acc.visits) + 1
+	acc.last_day = Game.day
+	return acc
+
+func _unique_username() -> String:
+	var u := _username()
+	while not account_named(u).is_empty():
+		u = _username() + str(randi_range(1, 9))
+	return u
+
+func _new_account(user: String, color: String) -> Dictionary:
+	var a := {"user": user, "color": color, "bio": BIOS.pick_random(), "look": randi() % 1000000,
+		"followers": randi_range(8, 900), "visits": 0, "last_day": Game.day, "joined": Game.day,
+		"fish": {}, "items": 0, "following": false, "followed": false}
+	Game.fans.push_front(a)
+	if Game.fans.size() > MAX_FANS:
+		# forget whoever hasn't been in for the longest (never someone you follow)
+		var worst := -1
+		for i in range(1, Game.fans.size()):
+			if not Game.fans[i].followed and (worst < 0 or int(Game.fans[i].last_day) < int(Game.fans[worst].last_day)):
+				worst = i
+		if worst > 0:
+			Game.fans.remove_at(worst)
+	return a
+
+## The account behind a post. Posts from older saves get one made on the spot.
+func account_of_post(post: Dictionary) -> Dictionary:
+	var a := account_named(String(post.user))
+	if a.is_empty():
+		a = _new_account(String(post.user), String(post.color))
+		a.visits = 1
+		a.last_day = int(post.day)
+		a.joined = int(post.day)
+	return a
+
+func posts_by(user: String) -> Array:
+	return Game.posts.filter(func(p): return p.user == user and not p.get("own", false))
+
+func toggle_follow(a: Dictionary) -> void:
+	a.followed = not a.followed
+	a.followers = maxi(0, int(a.followers) + (1 if a.followed else -1))
+	Sfx.play("like", -4.0)
+
+func fish_owned(a: Dictionary) -> int:
+	var n := 0
+	for sp in a.fish:
+		n += int(a.fish[sp])
+	return n
+
+func favorite_fish(a: Dictionary) -> String:
+	var best := ""
+	for sp in a.fish:
+		if Data.FISH.has(sp) and (best == "" or int(a.fish[sp]) > int(a.fish[best])):
+			best = sp
+	return best
+
+func _remember_purchase(c) -> void:
+	for it in c.cart:
+		if it.kind == "fish":
+			c.account.fish[it.id] = int(c.account.fish.get(it.id, 0)) + int(it.qty)
+		else:
+			c.account.items = int(c.account.items) + int(it.qty)
+
+## Now and then somebody who bought fish here shows them off from home.
+func _on_new_day(_d: int) -> void:
+	var owners: Array = Game.fans.filter(func(a): return favorite_fish(a) != "")
+	owners.shuffle()
+	for i in range(mini(owners.size(), randi_range(0, 2))):
+		var a: Dictionary = owners[i]
+		_pending.append({"post": {
+			"id": Game.next_uid(), "user": a.user, "color": a.color, "stars": 0, "home": true,
+			"text": HOME_POSTS.pick_random() % [Data.FISH[favorite_fish(a)].name, Game.store_name] + " #myhometank",
+			"likes": 0, "liked": false, "day": Game.day, "min": Game.minutes, "photo": "",
+		}, "delay": randf_range(30.0, 200.0)})
+
+func _is_review(p: Dictionary) -> bool:
+	return not p.get("own", false) and not p.get("home", false)
 
 func can_photograph() -> bool:
 	return DisplayServer.get_name() != "headless"
@@ -31,6 +145,9 @@ func can_photograph() -> bool:
 func customer_left_store(c) -> void:
 	var bought: Array = c.cart
 	var complaints: Array = c.complaints
+	if c.account.is_empty():
+		c.account = account_for_visit()
+	_remember_purchase(c)
 	if bought.is_empty() and complaints.is_empty():
 		return
 	var stars := 5
@@ -55,12 +172,14 @@ func customer_left_store(c) -> void:
 	if randf() > minf(chance, 0.75 if stars > 2 else 0.9):
 		return
 	var post := {
-		"id": Game.next_uid(), "user": _username(), "color": AVATAR_COLORS.pick_random(),
-		"stars": stars, "text": _review_text(stars, bought, complaints, tank) + (
+		"id": Game.next_uid(), "user": c.account.user, "color": c.account.color,
+		"stars": stars, "text": ("Back at %s again! " % Game.store_name if stars >= 4 and int(c.account.visits) >= 2 and randf() < 0.5 else "")
+			+ _review_text(stars, bought, complaints, tank) + (
 			" " + ["Love how the store looks, too!", "The posters and decor are so cute.", "Such a nicely decorated shop."].pick_random()
 			if stylish and stars >= 4 and randf() < 0.35 else ""),
 		"likes": 0, "liked": false, "day": Game.day, "min": Game.minutes, "photo": "",
 	}
+	c.account.following = stars >= 4   # happy people follow the store (and drop in more often)
 	if tank != null and can_photograph() and randf() < 0.65:
 		post.photo = await _take_photo(tank, post.id)
 	_pending.append({"post": post, "delay": randf_range(15.0, 45.0)})
@@ -144,7 +263,7 @@ func _process(delta: float) -> void:
 			var age_days: int = Game.day - int(po.day)
 			if age_days > 2:
 				continue
-			var weight: float = float(po.get("score", 0.0)) / 2.0 if po.get("own", false) else float(po.stars)
+			var weight: float = float(po.get("score", 0.0)) / 2.0 if po.get("own", false) else (2.0 if po.get("home", false) else float(po.stars))
 			var gain := randi_range(0, int(1 + Game.followers * 0.004 * weight))
 			po.likes = int(po.likes) + gain
 			if gain > 0 and weight >= 4.0 and randf() < 0.3:
@@ -156,6 +275,12 @@ func _publish(post: Dictionary) -> void:
 		var old: Dictionary = Game.posts.pop_back()
 		if old.photo != "" and FileAccess.file_exists(old.photo):
 			DirAccess.remove_absolute(old.photo)
+	if post.get("home", false):
+		post.day = Game.day
+		post.min = Game.minutes
+		post.likes = randi_range(1, 12)
+		_add_followers(randi_range(0, 2))   # their friends hear about the store
+		return
 	post.likes = randi_range(0, 2 + int(Game.followers * 0.02 * post.stars / 5.0))
 	_add_followers((int(post.stars) - 3) * randi_range(1, 4) + (2 if post.photo != "" and post.stars >= 4 else 0))
 	Game.change_rep(0.4 if post.stars >= 4 else (-0.8 if post.stars <= 2 else 0.0))
@@ -182,7 +307,7 @@ func average_rating() -> float:
 	var s := 0.0
 	var n := 0
 	for p in Game.posts:
-		if not p.get("own", false):
+		if _is_review(p):
 			s += float(p.stars)
 			n += 1
 	return s / n if n > 0 else 0.0
@@ -190,7 +315,7 @@ func average_rating() -> float:
 func review_count() -> int:
 	var n := 0
 	for p in Game.posts:
-		if not p.get("own", false):
+		if _is_review(p):
 			n += 1
 	return n
 
@@ -301,6 +426,8 @@ func publish_own(photo: String, caption: String, score: float) -> Dictionary:
 
 # ------------------------------------------------------------------ photos
 ## Renders the store from a customer's point of view in front of a tank. Returns the saved PNG path.
+const PEOPLE_LAYER := 1 << 9
+
 func _take_photo(tank, id: int) -> String:
 	if _vp == null:
 		_vp = SubViewport.new()
@@ -315,6 +442,11 @@ func _take_photo(tank, id: int) -> String:
 	var look: Vector3 = tank.water_root.global_position + tank.global_basis * Vector3(randf_range(-0.15, 0.15), tank.water_h * 0.5, 0)
 	_cam.global_transform = Transform3D(Basis.looking_at(look - eye, Vector3.UP), eye)
 	_cam.current = true
+	# shoppers and staff are drawn on their own layer that this camera skips, so nobody's back (or the
+	# photographer's own body) fills the picture; every other camera still sees them
+	_cam.cull_mask = 0xFFFFF & ~PEOPLE_LAYER
+	for m in main.people_root.find_children("*", "VisualInstance3D", true, false):
+		m.layers = PEOPLE_LAYER
 	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	for k in range(3):
 		await get_tree().process_frame

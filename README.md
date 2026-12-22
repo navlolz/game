@@ -145,6 +145,9 @@ external art assets.
   from day one; they're paid a daily wage. Aquarists feed, clean, change water, treat sick fish and release
   fish from fish boxes into tanks that have room (same species first); with nothing to do they wait in the back room.
 - **Receipt printer:** every sale prints a receipt that feeds out of the printer and goes to the customer.
+- **Take over the till any time:** press E at the register while a cashier is working and they'll step into the back room until you're done, then return.
+- **Customers have FinFeed accounts:** tap a name to see their page, follow them, and recognize regulars who come back.
+- **Back room doors:** the stockroom is behind swinging "Employees Only" doors that open by themselves for you and your staff.
 - **Quieter staff checkout:** when a hired cashier works the till its beeps and coins come from the counter,
   quieter than when you run it yourself.
 

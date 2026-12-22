@@ -101,7 +101,7 @@ static func decor(id: String, water_h: float) -> Node3D:
 			Mk.sphere(root, s * 0.5, c.lightened(0.05), Vector3(0, s * 0.72, 0), Vector3(1.8, 0.55, 1.0), 10)
 			Mk.box(root, Vector3(s * 0.6, s * 0.4, s * 0.1), dark, Vector3(0, s * 0.25, -s * 0.45))
 			hide.append(Vector3(0, s * 0.25, 0))
-			doors.append(Vector3(0, s * 0.25, -s * 0.62))
+			doors.append(Vector3(0, s * 0.25, s * 0.62))   # the open front (the back is closed off)
 		"hut":
 			Mk.sphere(root, s * 0.5, c, Vector3(0, 0, 0), Vector3(1, 1.1, 1), 12)
 			Mk.sphere(root, s * 0.17, dark, Vector3(0, s * 0.12, s * 0.42), Vector3(1, 1.2, 0.4), 8)

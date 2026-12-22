@@ -335,6 +335,8 @@ func walk_process(delta: float) -> void:
 	_animate(moving, delta)
 
 var _wait_total := 0.0
+var reaching := false   # right arm held out in front
+var reach_k := 0.0
 
 func _animate(moving: bool, delta: float) -> void:
 	# alive when standing still: breathing, and now and then a glance around
@@ -356,6 +358,7 @@ func _animate(moving: bool, delta: float) -> void:
 		walk_t += delta * walk_speed * 5.0
 	else:
 		walk_t = lerpf(walk_t, round(walk_t / PI) * PI, clampf(delta * 6.0, 0, 1))
+	reach_k = move_toward(reach_k, 1.0 if reaching else 0.0, delta * 3.0)
 	for i in range(legs.size()):
 		var sgn := 1.0 if i == 0 else -1.0
 		legs[i].rotation.x = sin(walk_t) * 0.5 * sgn
@@ -367,6 +370,12 @@ func _animate(moving: bool, delta: float) -> void:
 		if i < elbows.size():
 			# relaxed bend at the elbow, a bit more on the forward swing; straighter when carrying something
 			var carry: bool = holds[i].get_child_count() > 0
-			elbows[i].rotation.x = 0.0 if carry else (-0.18 - maxf(0.0, sin(walk_t) * sgn) * 0.35 * float(moving))
+			elbows[i].rotation.x = 0.0 if carry else (0.18 + maxf(0.0, -sin(walk_t) * sgn) * 0.35 * float(moving))
+		if i == 1 and reach_k > 0.0:
+			# holding something out in front (paying at the register)
+			var k := smoothstep(0.0, 1.0, reach_k)
+			arms[i].rotation.x = lerpf(arms[i].rotation.x, 1.12, k)
+			if i < elbows.size():
+				elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.12, k)
 		if holds[i].get_child_count() > 0:
 			holds[i].global_basis = body_root.global_basis

@@ -61,7 +61,7 @@ func _build_look(col: Color, stripe: Color) -> void:
 	tape.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tape.roughness = 0.15
 	tape.metallic_specular = 0.9
-	Mk.box(self, Vector3(size.x + 0.003, 0.0015, 0.05), tape, Vector3(0, hy + 0.001, 0))
+	Mk.box(self, Vector3(size.x + 0.003, 0.0015, 0.05), tape, Vector3(0, hy + 0.0014, 0))
 	for sx in [-1, 1]:
 		Mk.box(self, Vector3(0.0015, size.y * 0.45, 0.05), tape, Vector3(sx * (hx + 0.001), hy - size.y * 0.225, 0))
 	# printed band in the product's colour on the long sides
@@ -97,7 +97,7 @@ func _build_look(col: Color, stripe: Color) -> void:
 		t.pixel_size = 0.0007
 		# hand holes on the ends
 		for sx in [-1, 1]:
-			Mk.box(self, Vector3(0.002, 0.03, 0.09), Color(0.15, 0.15, 0.17), Vector3(sx * (hx + 0.0008), hy * 0.45, 0))
+			Mk.box(self, Vector3(0.002, 0.03, 0.09), Color(0.15, 0.15, 0.17), Vector3(sx * (hx + 0.0016), hy * 0.45, 0))
 
 ## A printed photo of the species on the front and back, with its name underneath.
 func _fish_pictures(hx: float, hy: float, hz: float) -> void:

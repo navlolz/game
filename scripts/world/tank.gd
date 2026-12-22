@@ -218,7 +218,10 @@ func get_hide_point(fish_len: float, crawler := false):
 			var door: Vector3 = d.transform * (ds[i] if i < ds.size() else hs[i] + Vector3(0, 0, s))
 			if crawler and door.y - floor_y() > fish_len * 0.6:
 				continue  # bottom crawlers stay on the gravel: only doorways they can reach
-			opts.append({"pt": d.transform * hs[i], "door": clamp_point(door, fish_len * 0.5), "node": d})
+			door = clamp_point(door, fish_len * 0.5)
+			if push_out_of_decor(door, fish_len * 0.3, d).distance_to(door) > 0.003:
+				continue  # another decoration is in the way of this opening
+			opts.append({"pt": d.transform * hs[i], "door": door, "node": d})
 	if opts.is_empty():
 		return null
 	return opts.pick_random()
@@ -335,6 +338,7 @@ func rebuild_contents() -> void:
 		_spawn_decor(d)
 	for p in td.plants:
 		_spawn_plant(p)
+	_settle_plants()
 	for f in td.fish:
 		_spawn_fish(f)
 	_refresh_eggs()
@@ -362,17 +366,134 @@ func _spawn_decor(d: Dictionary) -> void:
 	water_root.add_child(n)
 	decor_nodes.append(n)
 
-func _free_spot(radius: float, prefer_back: bool) -> Vector2:
+## Rough outline of a full-grown plant: rings of points from base to tip, relative to its root.
+static func plant_outline(id: String) -> Array:
+	var p: Dictionary = Data.PLANTS[id]
+	var h: float = p.height
+	var r0 := 0.05      # reach at the gravel
+	var r1 := 0.06      # reach at the top
+	match p.kind:
+		"grass":
+			r0 = 0.05 if id != "hairgrass" else 0.08
+			r1 = r0 + h * 0.3
+		"stem":
+			r0 = 0.05
+			r1 = 0.06
+		"sword", "fern":
+			r0 = 0.02
+			r1 = h * 0.42 + 0.01
+		"broad":
+			r0 = 0.03
+			r1 = h * 0.75
+			h *= 0.7
+		"moss":
+			r0 = 0.07
+			r1 = 0.05
+		"ball":
+			r0 = 0.028
+			r1 = 0.02
+	var pts := []
+	for lv in range(5):
+		var t := lv / 4.0
+		var r := lerpf(r0, r1, t)
+		pts.append(Vector3(0, h * t, 0))
+		for k in range(8):
+			var a := k * TAU / 8.0
+			pts.append(Vector3(cos(a) * r, h * t, sin(a) * r))
+	return pts
+
+## How much a full-grown plant at (x, z) would poke into the decorations: 0 = clear of all of them.
+func plant_overlap(id: String, x: float, z: float) -> float:
+	var total := 0.0
+	var pts := plant_outline(id)
+	var reach := 0.0
+	for o in pts:
+		reach = maxf(reach, Vector2(o.x, o.z).length())
+	for d in decor_nodes:
+		if not is_instance_valid(d) or d.is_queued_for_deletion():
+			continue
+		var s: float = d.get_meta("size", 0.1)
+		if Vector2(d.position.x - x, d.position.z - z).length() > s * 1.7 + reach:
+			continue
+		var solids: Array = d.get_meta("solids", []).duplicate()
+		if not d.get_meta("hide", []).is_empty():
+			# hollow ones: a plant shouldn't grow inside them either
+			solids.append([Vector3(0, s * 0.1, 0), Vector3(0, s * 0.5, 0), s * 0.55])
+		var inv: Transform3D = d.transform.affine_inverse()
+		var base := Vector3(x, floor_y(), z)
+		for o in pts:
+			var q: Vector3 = inv * (base + o)
+			var deepest := 0.0
+			for cap in solids:
+				var c := Geometry3D.get_closest_point_to_segment(q, cap[0], cap[1]) if cap[0] != cap[1] else (cap[0] as Vector3)
+				deepest = maxf(deepest, float(cap[2]) + 0.004 - q.distance_to(c))
+			total += deepest
+	return total
+
+## Best place for a plant: clear of every decoration (even once it's full grown), then with the most
+## room around it. If the tank is too packed for that, the spot that overlaps least.
+func _plant_spot(id: String, skip = null) -> Vector2:
+	var cands := []
+	for i in range(70):
+		var c := Vector2(randf_range(-W * 0.5 + 0.055, W * 0.5 - 0.055), randf_range(-D * 0.5 + 0.045, D * 0.5 - 0.055))
+		var room := 0.25
+		for p in td.plants:
+			if not is_same(p, skip):
+				room = minf(room, c.distance_to(Vector2(p.x, p.z)) - 0.04)
+		var in_gear := 0.0
+		for zn in equipment_zones():
+			in_gear += maxf(0.0, float(zn[1]) + 0.04 - c.distance_to(zn[0]))
+		cands.append([room - c.y * 0.15 - in_gear * 60.0, c])   # a little toward the back
+	cands.sort_custom(func(a, b): return a[0] > b[0])
+	# nicest spots first: take the first one that is clear
+	var best: Vector2 = cands[0][1]
+	var best_score := -INF
+	for e in cands:
+		var ov := plant_overlap(id, e[1].x, e[1].y)
+		if ov <= 0.0:
+			return e[1]
+		var score: float = e[0] - ov * 60.0
+		if score > best_score:
+			best_score = score
+			best = e[1]
+	return best
+
+## Moves plants that poke into a decoration to a clear spot (new decorations, and older saves).
+func _settle_plants() -> void:
+	for i in range(mini(td.plants.size(), plant_nodes.size())):
+		var p: Dictionary = td.plants[i]
+		var now := plant_overlap(p.id, p.x, p.z)
+		if now <= 0.0:
+			continue
+		var c := _plant_spot(p.id, p)
+		if plant_overlap(p.id, c.x, c.y) < now * 0.7:
+			p.x = c.x
+			p.z = c.y
+			if is_instance_valid(plant_nodes[i]):
+				plant_nodes[i].position = Vector3(c.x, floor_y(), c.y)
+
+func _free_spot(radius: float, prefer_back: bool, door_room := 0.0) -> Vector2:
 	var best := Vector2.ZERO
 	var best_d := -1.0
-	for i in range(24):
+	for i in range(90):
 		var x := randf_range(-W * 0.5 + radius + 0.02, W * 0.5 - radius - 0.02)
 		var z := randf_range(-D * 0.5 + radius * 0.6 + 0.02, (0.0 if prefer_back else D * 0.25))
+		if door_room > 0.0:
+			# hide-outs: leave enough water in front and behind for fish to reach the way in
+			var zr := maxf(D * 0.5 - door_room, 0.012)
+			z = randf_range(-zr, zr)
 		var md := 10.0
 		for d in td.decor:
 			md = minf(md, Vector2(x, z).distance_to(Vector2(d.x, d.z)) - Data.DECOR[d.id].size * 0.6)
 		for p in td.plants:
-			md = minf(md, Vector2(x, z).distance_to(Vector2(p.x, p.z)) - 0.04)
+			# plants matter less for a decoration: they get replanted out of its way
+			md = minf(md, Vector2(x, z).distance_to(Vector2(p.x, p.z)) - 0.04 + (0.0 if prefer_back else 0.12))
+		if not prefer_back:
+			for d in decor_nodes:
+				if is_instance_valid(d) and not d.is_queued_for_deletion():
+					for dr in d.get_meta("doors", []):
+						var w: Vector3 = d.transform * dr
+						md = minf(md, Vector2(x, z).distance_to(Vector2(w.x, w.z)) - radius)
 		for zn in equipment_zones():
 			md = minf(md, Vector2(x, z).distance_to(zn[0]) - float(zn[1]) - radius)
 		if md > best_d:
@@ -396,7 +517,7 @@ func _clear_equipment_zones() -> void:
 		var p: Dictionary = td.plants[i]
 		for zn in zones:
 			if Vector2(p.x, p.z).distance_to(zn[0]) < float(zn[1]) + 0.035:
-				var sp := _free_spot(0.04, true)
+				var sp := _plant_spot(p.id, p)
 				p.x = sp.x
 				p.z = sp.y
 				if i < plant_nodes.size() and is_instance_valid(plant_nodes[i]):
@@ -578,7 +699,7 @@ func add_plant(id: String) -> bool:
 		Game.emit_signal("notify", "%s can't live in %s water." % [Data.PLANTS[id].name, "salt" if is_salt() else "fresh"],
 			Color(1, 0.6, 0.4))
 		return false
-	var s := _free_spot(0.04, true)
+	var s := _plant_spot(id)
 	var p := {"id": id, "x": s.x, "z": s.y, "growth": 0.3}
 	td.plants.append(p)
 	_spawn_plant(p)
@@ -598,10 +719,11 @@ func add_decor(id: String) -> bool:
 	if sz > W * 0.45:
 		Game.emit_signal("notify", "That decoration is too big for this tank.", Color(1, 0.6, 0.4))
 		return false
-	var s := _free_spot(sz * 0.6, false)
+	var s := _free_spot(sz * 0.6, false, sz * 0.8 + 0.03 if Data.DECOR[id].hide else 0.0)
 	var d := {"id": id, "x": s.x, "z": s.y, "rot": randf_range(-0.5, 0.5)}
 	td.decor.append(d)
 	_spawn_decor(d)
+	_settle_plants()
 	refresh_visuals()
 	Game.track("decor_placed")
 	_sfx("splash", -14.0, 0.9)
@@ -673,6 +795,7 @@ func replant_sold() -> String:
 	var p := {"id": sp.id, "x": sp.x, "z": sp.z, "growth": 0.3}
 	td.plants.append(p)
 	_spawn_plant(p)
+	_settle_plants()
 	refresh_visuals()
 	_sfx("splash", -16.0)
 	return sp.id

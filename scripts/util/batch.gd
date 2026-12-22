@@ -6,7 +6,11 @@ class_name StaticBatch
 
 ## root: the node to merge under. chunk: metres along x per merged piece (so off-screen parts can
 ## still be skipped). keep: nodes that must stay separate.
+static var enabled := true   # tests turn this off to look at the separate pieces
+
 static func merge(root: Node3D, chunk := 24.0, keep: Array = []) -> int:
+	if not enabled:
+		return 0
 	var keep_ids := {}
 	for k in keep:
 		if is_instance_valid(k):

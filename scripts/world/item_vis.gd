@@ -200,8 +200,8 @@ static func shopping_bag() -> Node3D:
 # ------------------------------------------------------------------ money
 const NOTE_SHADER := preload("res://shaders/banknote.gdshader")
 const COIN_SHADER := preload("res://shaders/coin.gdshader")
-const BILL_COLORS := {100.0: Color(0.62, 0.72, 0.6), 50.0: Color(0.72, 0.68, 0.6), 20.0: Color(0.55, 0.72, 0.55),
-	10.0: Color(0.75, 0.66, 0.5), 5.0: Color(0.6, 0.6, 0.75), 1.0: Color(0.68, 0.78, 0.62)}
+const BILL_COLORS := {100.0: Color(0.35, 0.62, 0.68), 50.0: Color(0.75, 0.42, 0.45), 20.0: Color(0.36, 0.64, 0.38),
+	10.0: Color(0.86, 0.6, 0.28), 5.0: Color(0.5, 0.46, 0.78), 1.0: Color(0.7, 0.7, 0.64)}
 
 static func is_coin(v: float) -> bool:
 	return v < 1.0
@@ -237,8 +237,10 @@ static func money_piece(v: float) -> Node3D:
 		cm.set_shader_parameter("radius", rad)
 		cm.set_shader_parameter("reeded", not copper and snappedf(v, 0.01) != 0.05)
 		Mk.cyl(root, rad, rad, 0.0035 if v > 0.06 else 0.003, cm, Vector3(0, 0.0018, 0), 32)
-		var t := flat_label(root, denom_text(v), 14, Vector3(rad * 0.45, 0.0037, 0), Color(0.3, 0.3, 0.3, 0.7) if not copper else Color(0.35, 0.18, 0.1, 0.7))
-		t.pixel_size = 0.0004
+		var t := flat_label(root, denom_text(v), 40, Vector3(0, 0.0042, 0), Color(0.08, 0.08, 0.1) if not copper else Color(0.25, 0.09, 0.03))
+		t.pixel_size = rad * 0.021
+		t.outline_size = 10
+		t.outline_modulate = Color(0.93, 0.94, 0.95) if not copper else Color(0.95, 0.72, 0.52)
 	else:
 		var col: Color = BILL_COLORS.get(v, Color(0.6, 0.72, 0.58))
 		Mk.box(root, Vector3(0.066, 0.0012, 0.156), Mk.mat(col.lerp(Color(0.85, 0.87, 0.8), 0.5), 0.9), Vector3(0, 0.0006, 0))
@@ -255,8 +257,10 @@ static func money_piece(v: float) -> Node3D:
 		q.position = Vector3(0, 0.00125, 0)
 		root.add_child(q)
 		var dk := Color(0.08, 0.2, 0.12)
-		var big := flat_label(root, denom_text(v).trim_prefix("$"), 46, Vector3(-0.012, 0.0014, -0.046), dk)
-		big.pixel_size = 0.0005
+		var big := flat_label(root, denom_text(v).trim_prefix("$"), 72, Vector3(-0.006, 0.0016, -0.048), dk)
+		big.pixel_size = 0.00045 if v < 100.0 else 0.00036
+		big.outline_size = 14
+		big.outline_modulate = Color(0.95, 0.96, 0.9)
 		for c in [Vector3(0.022, 0.0014, -0.064), Vector3(-0.022, 0.0014, 0.064)]:
 			var sm := flat_label(root, denom_text(v).trim_prefix("$"), 22, c, dk)
 			sm.pixel_size = 0.0004

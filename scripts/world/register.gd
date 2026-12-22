@@ -9,6 +9,8 @@ const CLICK_LAYER := 16
 const BELT_X := 0.18
 const SCAN_POS := Vector3(BELT_X, 1.0, -0.02)
 const BAG_POS := Vector3(BELT_X, 1.0, -0.42)
+const BAG_IN_X := 0.0                      # open bag's centre, along x from BAG_POS
+const BAG_W := Vector2(0.2, 0.28)          # its footprint (x, z)
 const TRAY_POS := Vector3(-0.24, 1.0, 0.12)
 const TERM_POS := Vector3(-0.26, 1.0, 0.62)
 const DRAWER_CLOSED_X := -0.22
@@ -155,9 +157,21 @@ func _build_counter() -> void:
 	for z in [-0.14, 0.14]:
 		Mk.cyl(self, 0.008, 0.008, 0.32, Color(0.7, 0.7, 0.72), BAG_POS + Vector3(-0.12, 0.16, z), 6)
 	Mk.box(self, Vector3(0.01, 0.01, 0.32), steel, BAG_POS + Vector3(-0.12, 0.32, 0))
-	var bag := Mk.clear_mat(Color(0.95, 0.95, 0.97, 0.55))
-	for k in range(3):
-		Mk.box(self, Vector3(0.003, 0.26, 0.24 - k * 0.02), bag, BAG_POS + Vector3(-0.115 + k * 0.012, 0.18, 0))
+	# one bag hangs open from the rack, ready to take the scanned shopping (it sits on the platform,
+	# its handles looped over the bar); a stack of folded spares hangs flat behind it
+	var bag := Mk.clear_mat(Color(0.95, 0.95, 0.97, 0.38))
+	var bc := BAG_POS + Vector3(BAG_IN_X, 0, 0)
+	Mk.box(self, Vector3(BAG_W.x, 0.003, BAG_W.y), bag, bc + Vector3(0, 0.007, 0))                        # bottom
+	for sz in [-1, 1]:
+		Mk.box(self, Vector3(BAG_W.x, 0.22, 0.003), bag, bc + Vector3(0, 0.118, sz * BAG_W.y * 0.5))       # sides
+	for sx in [-1, 1]:
+		Mk.box(self, Vector3(0.003, 0.22, BAG_W.y), bag, bc + Vector3(sx * BAG_W.x * 0.5, 0.118, 0))       # front / back
+	for sz in [-1, 1]:
+		# handles from the bag's back edge up over the rack bar
+		var hnd := Mk.box(self, Vector3(0.004, 0.11, 0.02), bag, BAG_POS + Vector3(-0.115, 0.27, sz * 0.08))
+		hnd.rotation.z = -0.25
+	for k in range(4):
+		Mk.box(self, Vector3(0.002, 0.2, 0.2), Mk.clear_mat(Color(0.95, 0.95, 0.97, 0.3)), BAG_POS + Vector3(-0.155 + k * 0.004, 0.22, 0))
 	# impulse rack on the customer side: little tubs of fish food and water conditioner
 	var rack := Node3D.new()
 	rack.position = Vector3(0.43, 0.3, -0.75)
@@ -201,10 +215,15 @@ func _build_drawer() -> void:
 			else:
 				piece.position = Vector3(cx - 0.03 + k * 0.03, -0.034, cz + (k % 2) * 0.02 - 0.01)
 			drawer.add_child(piece)
-		var lab := ItemVis.flat_label(drawer, ItemVis.denom_text(v), 30, Vector3(cx - (0.07 if row == 0 else 0.065), -0.02, cz),
-			Color(1, 1, 1))
-		lab.outline_size = 6
-		lab.outline_modulate = Color(0, 0, 0)
+		# value tag: on the bill clip for notes, leaning on the divider behind the coins, so the
+		# drawer's own walls never hide it
+		var tag := Node3D.new()
+		tag.position = Vector3(0.1, -0.012, cz) if row == 0 else Vector3(-0.012, -0.004, cz)
+		tag.rotation.z = 0.35 if row == 0 else 0.8
+		drawer.add_child(tag)
+		var tag_col: Color = ItemVis.BILL_COLORS[v].darkened(0.45) if row == 0 else Color(0.13, 0.14, 0.17)
+		Mk.box(tag, Vector3(0.046, 0.003, 0.1), Mk.mat(tag_col, 0.6), Vector3.ZERO)
+		var lab := ItemVis.flat_label(tag, ItemVis.denom_text(v), 56, Vector3(0, 0.0025, 0), Color(1, 1, 1))
 		var a := _clickable(drawer, Vector3(0.16, 0.08, 0.115), Vector3(cx, -0.01, cz), add_change.bind(v),
 			"Take %s for change" % ItemVis.denom_text(v))
 		drawer_areas.append(a)
@@ -395,6 +414,7 @@ func _belt_slot(n: int) -> Vector3:
 	return Vector3(BELT_X + (0.07 if n % 2 == 0 else -0.07) - row * 0.03, 1.005 + row * 0.02, 0.25 + (n % 6) * 0.15)
 
 func _clear_counter() -> void:
+	_taken()
 	for ch in items_root.get_children():
 		ch.queue_free()
 	units.clear()
@@ -439,10 +459,16 @@ func scan_unit(i: int) -> void:
 	for w in units:
 		if w.scanned:
 			k += 1
-	var dest := BAG_POS + Vector3(((k - 1) % 3 - 1) * 0.1, 0.005 + ((k - 1) / 3) * 0.06, ((k - 1) % 2) * 0.08 - 0.04)
+	# into the open bag: six to a layer (2 across, 3 along), smaller so they sit inside its walls
+	@warning_ignore("integer_division")
+	var layer := (k - 1) / 6
+	var slot := (k - 1) % 6
+	var dest := BAG_POS + Vector3(BAG_IN_X + (slot % 2 - 0.5) * 0.09, 0.01 + mini(layer, 2) * 0.09,
+		(int(slot / 2) - 1) * 0.085)
 	var tw := node.create_tween()
 	tw.tween_property(node, "position", SCAN_POS + Vector3(0, 0.08, 0), 0.18)
 	tw.tween_property(node, "position", dest, 0.22)
+	tw.parallel().tween_property(node, "scale", node.scale * 0.62, 0.22)
 	_update_displays()
 	if all_scanned():
 		_start_payment()
@@ -462,29 +488,29 @@ func _start_payment() -> void:
 		phase = "pay_cash"
 		var pieces := ItemVis.breakdown(given)
 		var root := Node3D.new()
-		root.position = Vector3(BELT_X, 1.006, 0.45)
 		items_root.add_child(root)
+		_offer(root)
 		cash_nodes = [root]
 		var nb := 0
 		var nc := 0
 		for v in pieces:
 			var p := ItemVis.money_piece(v)
 			if ItemVis.is_coin(v):
-				p.position = Vector3(-0.1, nc * 0.004, 0.12 + (nc % 3) * 0.045)
+				@warning_ignore("integer_division")
+				p.position = Vector3(0.012 - (nc / 4) * 0.04, 0.004 + nb * 0.003, -0.06 + (nc % 4) * 0.042)
 				nc += 1
 			else:
-				p.position = Vector3(nb * 0.012, nb * 0.003, nb * 0.02)
-				p.rotation.y = nb * 0.15
+				p.position = Vector3(-nb * 0.024, nb * 0.003, nb * 0.006)   # fanned toward you, values showing
+				p.rotation.y = nb * 0.06
 				nb += 1
 			root.add_child(p)
-		_clickable(root, Vector3(0.3, 0.06, 0.4), Vector3(-0.03, 0.02, 0.1), take_cash, "Take the customer's %s" % Mk.money(given))
+		_clickable(root, Vector3(0.24, 0.08, 0.26), Vector3(-0.04, 0.02, 0.0), take_cash, "Take the customer's %s" % Mk.money(given))
 		c.say("Here's %s." % Mk.money(given), 2.5)
 	else:
 		phase = "pay_card"
 		card_node = Node3D.new()
-		card_node.position = Vector3(BELT_X, 1.006, 0.45)
-		card_node.rotation.y = 0.3
 		items_root.add_child(card_node)
+		_offer(card_node)
 		card_node.scale = Vector3.ONE * 1.4
 		Mk.box(card_node, Vector3(0.054, 0.003, 0.086), Color(0.15, 0.35, 0.8), Vector3(0, 0.0015, 0))
 		Mk.box(card_node, Vector3(0.012, 0.0035, 0.016), Color(0.9, 0.8, 0.3), Vector3(0.008, 0.0015, -0.02))
@@ -492,11 +518,30 @@ func _start_payment() -> void:
 		c.say("Card, please.", 2.0)
 	_update_displays()
 
+## The customer holds their card or cash out over the counter; it stays in their hand until it's taken.
+var offered: Node3D
+func _offer(n: Node3D) -> void:
+	offered = n
+	n.rotation = Vector3(0, 0, 0.55)   # tipped toward the cashier
+	cust.reaching = true
+	_follow_hand()
+
+func _follow_hand() -> void:
+	if offered == null or not is_instance_valid(offered) or cust == null or cust.holds.size() < 2:
+		return
+	offered.global_position = cust.holds[1].global_position + global_basis * Vector3(-0.045, 0.025, 0)
+
+func _taken() -> void:
+	offered = null
+	if cust != null and is_instance_valid(cust):
+		cust.reaching = false
+
 ## Cash: the customer's money goes into the drawer and the drawer opens.
 func take_cash() -> void:
 	if phase != "pay_cash":
 		return
 	_snd("bill", -2.0)
+	_taken()
 	for n in cash_nodes:
 		var tw: Tween = n.create_tween()
 		tw.tween_property(n, "position", Vector3(DRAWER_OPEN_X, DRAWER_Y + 0.05, DRAWER_Z), 0.3)
@@ -637,6 +682,7 @@ func _eject_card() -> void:
 func take_card() -> void:
 	if phase != "pay_card":
 		return
+	_taken()
 	if card_node:
 		_insert_card()
 	phase = "card"
@@ -728,6 +774,7 @@ func _process(delta: float) -> void:
 	var c = front_waiting()
 	if c != null and cust != c:
 		_put_items_on_counter(c)
+	_follow_hand()
 	if phase == "done":
 		done_t -= delta
 		if done_t <= 0.0 and cust != null:
@@ -764,14 +811,14 @@ func _cashier_step() -> void:
 # ------------------------------------------------------------------ player mode
 func get_prompt(_player, _hit := Vector3.ZERO) -> String:
 	if cashier != null:
-		return "Register (cashier %s is working)" % cashier.info.name
+		return "[E] Take over the register from %s" % cashier.info.name
 	var c = front_waiting()
 	if c == null:
 		return "[E] Stand at the register (no customers waiting)"
 	return "[E] Check out customer (%d items)" % c.item_count()
 
 func interact(player, action: String, _hit := Vector3.ZERO) -> void:
-	if action != "interact" or cashier != null:
+	if action != "interact":
 		return
 	if player.held != null:
 		Game.emit_signal("notify", "Put the box down first (Q).", Color(1, 0.8, 0.4))
@@ -889,7 +936,7 @@ func _refresh_overlay() -> void:
 			"scan":
 				t += "[color=#bfe0ff]Click each item on the belt to scan it (%d left).[/color]" % left
 			"pay_cash":
-				t += "[color=#a0ffa0]Customer pays CASH. Click their money on the counter.[/color]"
+				t += "[color=#a0ffa0]Customer pays CASH. Click their cash.[/color]"
 			"change":
 				var due := change_due()
 				var counted := change_counted()

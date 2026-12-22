@@ -235,11 +235,11 @@ func _build_outdoors() -> void:
 	Mk.box(g, Vector3(220, 0.2, 100), grass, Vector3(0, -0.1, 22.0 + 50.0))
 	var ground := Mk.collider(g, Vector3(200, 0.2, 200), Vector3(0, -0.1, 0))
 	ground.name = "Ground"
-	Mk.box(g, Vector3(220, 0.04, 4.0), concrete, Vector3(0, 0.0, 9.0))                 # sidewalk (store side)
-	Mk.box(g, Vector3(220, 0.04, 2.0), concrete, Vector3(0, 0.0, 21.0))                # far sidewalk
+	Mk.box(g, Vector3(220, 0.04, 3.96), concrete, Vector3(0, 0.0, 8.98))                 # sidewalk (store side)
+	Mk.box(g, Vector3(220, 0.04, 1.96), concrete, Vector3(0, 0.0, 21.02))                # far sidewalk
 	Mk.box(g, Vector3(220, 0.2, 9.0), asphalt, Vector3(0, -0.22, 15.5))                 # road, top at -0.12
 	for cz in [11.0, 20.0]:                                                            # curbs
-		Mk.box(g, Vector3(220, 0.17, 0.16), curb_m, Vector3(0, -0.055, cz + (0.08 if cz > 15 else -0.08)))   # top 3 cm, clear of the sidewalk
+		Mk.box(g, Vector3(219.9, 0.17, 0.16), curb_m, Vector3(0, -0.055, cz + (0.08 if cz > 15 else -0.08)))   # top 3 cm, clear of the sidewalk
 	# road markings: double yellow centre line, white edge lines, parking bays, a crosswalk
 	var yellow := Mk.mat(Color(0.85, 0.7, 0.15), 0.7)
 	var white := Mk.mat(Color(0.85, 0.85, 0.82), 0.7)
@@ -377,7 +377,7 @@ func _build_trees(g: Node3D) -> void:
 		top.scale = Vector3.ONE * 1.4
 		t.add_child(top)
 		if p.z < 22:
-			Mk.box(g, Vector3(1.2, 0.07, 1.2), Mk.mat(Color(0.25, 0.18, 0.12), 0.95), p)   # tree pit
+			Mk.box(g, Vector3(1.2, 0.07, 1.1), Mk.mat(Color(0.25, 0.18, 0.12), 0.95), p + Vector3(0, 0, 0.05 if p.z > 15.0 else -0.05))   # tree pit
 
 ## Realistic street lights: a tapered steel pole on a base, a curved arm reaching over the road and a
 ## cobra-head lamp. They switch on at dusk and throw a warm pool of light on the ground.
@@ -483,8 +483,8 @@ func _build_shop(g: Node3D, x0: float, x1: float, name: String, accent: Color, w
 	var stripes := int(w / 0.5)
 	for k in range(stripes):
 		var c := accent if k % 2 == 0 else Color(0.95, 0.93, 0.88)
-		Mk.box(aw, Vector3(w / stripes, 0.02, 1.2), Mk.mat(c, 0.85), Vector3(-w * 0.5 + (k + 0.5) * w / stripes, 0, 0))
-		Mk.box(aw, Vector3(w / stripes, 0.22, 0.02), Mk.mat(c, 0.85), Vector3(-w * 0.5 + (k + 0.5) * w / stripes, -0.1, 0.6))
+		Mk.box(aw, Vector3(w / stripes, 0.02, 1.2), Mk.mat(c, 0.85), Vector3((-w * 0.5 + (k + 0.5) * w / stripes) * 0.996, 0, 0))
+		Mk.box(aw, Vector3(w / stripes, 0.22, 0.02), Mk.mat(c, 0.85), Vector3((-w * 0.5 + (k + 0.5) * w / stripes) * 0.996, -0.103, 0.6))
 	# sign board with raised lettering
 	Mk.box(g, Vector3(minf(w - 1.0, 7.0), 0.75, 0.12), Mk.mat(Color(0.1, 0.1, 0.11), 0.5), Vector3(cx, 3.6, fz + 0.08))
 	var lab := Mk.label(g, name, 90, Vector3(cx, 3.6, fz + 0.15), Color(0.98, 0.95, 0.85))
@@ -497,7 +497,7 @@ func _build_shop(g: Node3D, x0: float, x1: float, name: String, accent: Color, w
 			Mk.box(g, Vector3(1.0, 1.3, 0.03), Mk.mat(Color(0.12, 0.15, 0.2), 0.08, 0.5), Vector3(wx, 5.0, fz + 0.01))
 			Mk.box(g, Vector3(1.12, 0.07, 0.06), frame, Vector3(wx, 5.68, fz + 0.03))
 			Mk.box(g, Vector3(1.12, 0.07, 0.12), Mk.mat(Color(0.75, 0.73, 0.7), 0.8), Vector3(wx, 4.32, fz + 0.05))
-			Mk.box(g, Vector3(1.0, 0.04, 0.04), frame, Vector3(wx, 5.0, fz + 0.03))
+			Mk.box(g, Vector3(0.99, 0.04, 0.04), frame, Vector3(wx, 5.0, fz + 0.03))
 	# rooftop AC unit
 	Mk.box(g, Vector3(1.4, 0.8, 1.0), Mk.mat(Color(0.7, 0.7, 0.72), 0.5, 0.5), Vector3(cx + 1.0, h + 0.4, -2.0))
 
@@ -571,12 +571,12 @@ func _build_facade(lx: float, rx: float, h: float, accent: Color) -> void:
 		var a: float = seg[0]
 		var b: float = seg[1]
 		Mk.box(shell, Vector3(b - a, 0.9, 0.02), brick, Vector3((a + b) * 0.5, 0.45, fz))       # brick knee wall
-		Mk.box(shell, Vector3(b - a, 0.06, 0.12), stone, Vector3((a + b) * 0.5, 0.92, fz + 0.04))   # sill
+		Mk.box(shell, Vector3(b - a + 0.012, 0.06, 0.12), stone, Vector3((a + b) * 0.5, 0.92, fz + 0.04))   # sill
 	# parapet across the front, above the windows and roof line
 	var ph := h + 1.25
 	Mk.box(shell, Vector3(width + 0.44, ph - 2.6, 0.02), brick, Vector3(cx, 2.6 + (ph - 2.6) * 0.5, fz))
 	Mk.box(shell, Vector3(width + 0.6, 0.14, 0.42), stone, Vector3(cx, ph + 0.07, 6.12))             # coping
-	Mk.box(shell, Vector3(width + 0.44, 0.08, 0.1), stone, Vector3(cx, 2.62, fz + 0.04))              # lintel band
+	Mk.box(shell, Vector3(width + 0.45, 0.08, 0.1), stone, Vector3(cx, 2.62, fz + 0.04))              # lintel band
 	# side walls outside
 	for x in [lx - 0.215, rx + 0.215]:
 		Mk.box(shell, Vector3(0.02, ph, 12.2), brick, Vector3(x, ph * 0.5, 0.0))
@@ -721,10 +721,10 @@ func _build_shell() -> void:
 	Mk.box(shell, Vector3(width, 0.04, 12), fm, Vector3(cx, 0.0, 0))
 	Mk.box(shell, Vector3(16, 0.04, 5), Color(0.55, 0.55, 0.56), Vector3(0, 0.0, -8.5))
 	# ceiling + roof
-	Mk.box(shell, Vector3(width, 0.1, 12.2), Color(0.8, 0.82, 0.84), Vector3(cx, h, 0))
+	Mk.box(shell, Vector3(width - 0.01, 0.1, 12.2), Color(0.8, 0.82, 0.84), Vector3(cx, h, 0))
 	Mk.box(shell, Vector3(width + 0.6, 0.3, 12.8), Color(0.3, 0.3, 0.33), Vector3(cx, h + 0.25, 0))
 	Mk.box(shell, Vector3(16.4, 0.3, 5.6), Color(0.3, 0.3, 0.33), Vector3(0, h + 0.25, -8.5))
-	Mk.box(shell, Vector3(16, 0.1, 5), Color(0.8, 0.8, 0.8), Vector3(0, h, -8.5))
+	Mk.box(shell, Vector3(16, 0.1, 4.9), Color(0.8, 0.8, 0.8), Vector3(0, h, -8.55))
 	# left wall
 	_wall(shell, Vector3(0.2, h, 12), Vector3(lx - 0.1, h * 0.5, 0), wall_col)
 	Mk.box(shell, Vector3(0.05, 0.3, 12), accent, Vector3(lx + 0.03, 0.15, 0))
@@ -736,11 +736,12 @@ func _build_shell() -> void:
 	_wall(shell, Vector3(rx - 1.0, h, 0.2), Vector3((rx + 1.0) * 0.5, h * 0.5, -6.1), wall_col)
 	Mk.box(shell, Vector3(2.0, h - 2.4, 0.2), wall_col, Vector3(0, 2.4 + (h - 2.4) * 0.5, -6.1))
 	# floor trim on both sides of the doorway (not across it)
-	Mk.box(shell, Vector3(-1.0 - lx, 0.3, 0.05), accent, Vector3((lx - 1.0) * 0.5, 0.15, -5.98))
-	Mk.box(shell, Vector3(rx - 1.0, 0.3, 0.05), accent, Vector3((rx + 1.0) * 0.5, 0.15, -5.98))
+	Mk.box(shell, Vector3(-1.012 - lx, 0.3, 0.05), accent, Vector3((lx - 1.012) * 0.5, 0.15, -5.98))
+	Mk.box(shell, Vector3(rx - 1.012, 0.3, 0.05), accent, Vector3((rx + 1.012) * 0.5, 0.15, -5.98))
 	var stripe := Mk.box(shell, Vector3(width, 0.5, 0.03), accent, Vector3(cx, 3.0, -5.99))
 	stripe.name = "Stripe"
-	Mk.label(shell, "STAFF ONLY", 40, Vector3(0, 2.6, -5.98), Color(1, 1, 1))
+	Mk.label(shell, "EMPLOYEES ONLY", 40, Vector3(0, 2.62, -5.98), Color(1, 1, 1))
+	_build_staff_doors(shell)
 	# front wall: windows + door at x in [-1.2, 1.2]
 	for seg in [[lx, -1.2], [1.2, rx]]:
 		var a: float = seg[0]
@@ -764,8 +765,9 @@ func _build_shell() -> void:
 	var sensor := Mk.box(shell, Vector3(0.22, 0.06, 0.08), Color(0.08, 0.08, 0.09), Vector3(0, 2.54, 5.96))
 	sensor.name = "DoorSensor"
 	door_sensor_led = Mk.sphere(shell, 0.008, Mk.mat(Color(0.2, 0.9, 0.3), 0.3, 0.0, 3.0), Vector3(0.08, 2.54, 5.918), Vector3.ONE, 6)
-	Mk.box(shell, Vector3(0.06, 2.6, 0.24), alu, Vector3(-1.23, 1.3, 6.1))               # jambs
-	Mk.box(shell, Vector3(0.06, 2.6, 0.24), alu, Vector3(1.23, 1.3, 6.1))
+	# jambs: a little proud of the wall ends and brick on every side, so no faces share a plane (that flickers)
+	Mk.box(shell, Vector3(0.09, 2.6, 0.27), alu, Vector3(-1.215, 1.3, 6.1))
+	Mk.box(shell, Vector3(0.09, 2.6, 0.27), alu, Vector3(1.215, 1.3, 6.1))
 	Mk.box(shell, Vector3(2.5, 0.015, 0.3), alu, Vector3(0, 0.025, 6.1))                 # threshold
 	Mk.box(shell, Vector3(2.2, 0.012, 1.3), Mk.mat(Color(0.12, 0.13, 0.14), 0.95), Vector3(0, 0.026, 5.25))   # mat
 	Mk.box(shell, Vector3(2.0, 0.013, 1.1), Mk.mat(Color(0.18, 0.2, 0.22), 0.95), Vector3(0, 0.027, 5.25))
@@ -836,6 +838,7 @@ func _build_shell() -> void:
 	keep.append(door_sensor_led)
 	for sl in sign_lamps:
 		keep.append(sl[1])
+	keep.append_array(staff_doors)
 	StaticBatch.merge(shell, 30.0, keep)
 
 ## Wall spots for posters: [position, facing yaw]. Back wall either side of the staff door,
@@ -878,18 +881,91 @@ func _build_posters() -> void:
 		var sub := Mk.label(n, pd.sub, 24, Vector3(0, -0.45, 0.02), Color(0.9, 0.9, 0.85))
 		sub.outline_size = 4
 
+## Double swing doors that hide the back room, like the ones to a supermarket's stockroom: they push
+## open by themselves for the player and staff (they never block the way) and swing shut again.
+var staff_doors := []       # hinge nodes, left then right
+var _staff_angle := 0.0     # current swing, + = into the back room
+var _staff_vel := 0.0
+var _staff_side := 1.0
+var _staff_open := false
+
+func _build_staff_doors(shell: Node3D) -> void:
+	var steel := Mk.mat(Color(0.5, 0.52, 0.55), 0.4, 0.7)
+	var kick := Mk.mat(Color(0.66, 0.68, 0.7), 0.32, 0.85)
+	var paint := Mk.mat(Color(0.3, 0.38, 0.44), 0.55, 0.0)
+	var seal := Mk.mat(Color(0.06, 0.06, 0.07), 0.9)
+	# frame
+	for sx in [-1.0, 1.0]:
+		Mk.box(shell, Vector3(0.07, 2.4, 0.27), steel, Vector3(sx * 0.975, 1.2, -6.1))
+	Mk.box(shell, Vector3(2.04, 0.07, 0.27), steel, Vector3(0, 2.375, -6.1))
+	staff_doors.clear()
+	for sx in [-1.0, 1.0]:
+		var hinge := Node3D.new()
+		hinge.position = Vector3(sx * 0.935, 0, -6.1)
+		shell.add_child(hinge)
+		staff_doors.append(hinge)
+		var mid: float = -sx * 0.464
+		Mk.box(hinge, Vector3(0.92, 0.94, 0.045), paint, Vector3(mid, 0.5, 0))
+		Mk.box(hinge, Vector3(0.92, 0.5, 0.045), paint, Vector3(mid, 2.08, 0))
+		# window opening: stiles either side of a frosted pane, so light shows but not the clutter
+		for e in [-1.0, 1.0]:
+			Mk.box(hinge, Vector3(0.28, 0.86, 0.045), paint, Vector3(mid + e * 0.32, 1.4, 0))
+		Mk.box(hinge, Vector3(0.36, 0.86, 0.012), Mk.mat(Color(0.72, 0.8, 0.83), 0.25), Vector3(mid, 1.4, 0))
+		for e in [-1.0, 1.0]:
+			Mk.box(hinge, Vector3(0.025, 0.91, 0.056), seal, Vector3(mid + e * 0.1825, 1.4, 0))
+			Mk.box(hinge, Vector3(0.39, 0.029, 0.058), seal, Vector3(mid, 1.4 + e * 0.4425, 0))
+			# scuffed steel kick plate, push plate and a sign, on both faces
+			Mk.box(hinge, Vector3(0.86, 0.42, 0.004), kick, Vector3(mid, 0.27, e * 0.0245))
+			Mk.box(hinge, Vector3(0.1, 0.3, 0.004), kick, Vector3(-sx * 0.84, 1.15, e * 0.0245))
+		Mk.box(hinge, Vector3(0.012, 2.28, 0.05), seal, Vector3(-sx * 0.927, 1.19, 0))   # rubber edge
+		Mk.box(hinge, Vector3(0.4, 0.13, 0.004), Mk.mat(Color(0.75, 0.12, 0.1), 0.5), Vector3(mid, 2.06, 0.0245))
+		var l := Mk.label(hinge, "EMPLOYEES\nONLY", 26, Vector3(mid, 2.06, 0.029), Color(1, 1, 1))
+		l.pixel_size = 0.0017
+		l.outline_size = 0
+		for y in [0.3, 1.2, 2.1]:
+			Mk.cyl(hinge, 0.014, 0.014, 0.11, steel, Vector3(0, y, 0), 8)
+
+func _animate_staff_doors(delta: float) -> void:
+	if staff_doors.is_empty():
+		return
+	var who = null
+	var best := 1.7
+	for n in [player] + staff_nodes:
+		if n == null or not is_instance_valid(n) or absf(n.global_position.x) > 1.6:
+			continue
+		var d: float = Vector2(n.global_position.x, n.global_position.z + 6.1).length()
+		if d < best:
+			best = d
+			who = n
+	if who != null and not _staff_open:
+		# swing away from whoever is coming, unless it's still swinging from the last person
+		if absf(_staff_angle) < 0.25:
+			_staff_side = 1.0 if who.global_position.z > -6.1 else -1.0
+		Sfx.play_3d("drop", Vector3(0, 1.2, -6.1), -18.0, 0.7)
+	_staff_open = who != null
+	# a sprung hinge: quick push open, then closes with a small overswing
+	var target := _staff_side * 1.65 if _staff_open else 0.0
+	var dt := minf(delta, 0.03)
+	_staff_vel += ((target - _staff_angle) * (60.0 if _staff_open else 26.0) - _staff_vel * (14.0 if _staff_open else 6.0)) * dt
+	_staff_angle = clampf(_staff_angle + _staff_vel * dt, -1.75, 1.75)
+	if not _staff_open and absf(_staff_angle) < 0.002 and absf(_staff_vel) < 0.01:
+		_staff_angle = 0.0
+		_staff_vel = 0.0
+	staff_doors[0].rotation.y = _staff_angle
+	staff_doors[1].rotation.y = -_staff_angle
+
 func _build_backroom() -> void:
 	var br := Node3D.new()
 	add_child(br)
 	var wall_col := Color(0.75, 0.75, 0.72)
 	var h := 3.4
-	_wall(br, Vector3(0.2, h, 5), Vector3(-8.1, h * 0.5, -8.5), wall_col)
-	_wall(br, Vector3(0.2, h, 5), Vector3(8.1, h * 0.5, -8.5), wall_col)
+	_wall(br, Vector3(0.2, h, 4.99), Vector3(-8.1, h * 0.5, -8.505), wall_col)
+	_wall(br, Vector3(0.2, h, 4.99), Vector3(8.1, h * 0.5, -8.505), wall_col)
 	# back wall with loading door x in [3, 6]
 	_wall(br, Vector3(11.0, h, 0.2), Vector3(-2.5, h * 0.5, -11.1), wall_col)
 	_wall(br, Vector3(2.0, h, 0.2), Vector3(7.0, h * 0.5, -11.1), wall_col)
 	Mk.box(br, Vector3(3.0, h - 2.8, 0.2), wall_col, Vector3(4.5, 2.8 + (h - 2.8) * 0.5, -11.1))
-	Mk.box(br, Vector3(3.0, 0.4, 0.3), Color(0.6, 0.45, 0.1), Vector3(4.5, 2.95, -11.1))
+	Mk.box(br, Vector3(3.04, 0.4, 0.3), Color(0.6, 0.45, 0.1), Vector3(4.5, 2.95, -11.1))
 	Mk.collider(br, Vector3(3.0, h, 0.2), Vector3(4.5, h * 0.5, -11.1), false)   # player can't walk out
 	Mk.label(br, "DELIVERIES", 50, Vector3(4.5, 3.15, -10.98), Color(1, 0.85, 0.3))
 	for i in range(6):
@@ -1216,7 +1292,9 @@ func find_tank_task(emp) -> Dictionary:
 			p = 5; kind = "medicine"; label = "Treating sick fish"
 		elif t.avg_hunger() > 40.0:
 			p = 4; kind = "feed"; label = "Feeding fish"
-		elif t.quality() < 75.0 and not Game.water_off:
+		elif t.quality() < 75.0 and t.td.dirt > 10.0 and not Game.water_off:
+			# only when the water itself is dirty: algae or a missing heater also lower quality, and a water
+			# change can't fix those (it would loop forever, running up the water bill)
 			p = 3; kind = "water"; label = "Changing water"
 		elif t.td.algae > 20.0:
 			p = 2; kind = "scrub"; label = "Scrubbing algae"
@@ -1232,6 +1310,10 @@ func find_tank_task(emp) -> Dictionary:
 ## Where the aquarist waits when no tank needs work: the back room, next to the storage rack.
 func aquarist_rest_point() -> Vector3:
 	return storage_point + Vector3(1.3, 0, 0.3)
+
+## Where the cashier waits while the player runs the register.
+func cashier_rest_point() -> Vector3:
+	return storage_point + Vector3(2.1, 0, 0.5)
 
 ## Best tank for a new fish of species `sp`: same species first, then the most free room.
 func tank_for_fish(sp: String, emp):
@@ -1566,6 +1648,7 @@ func _process(delta: float) -> void:
 		lights_on = false
 		hud.open_report()
 	_animate_doors(delta)
+	_animate_staff_doors(delta)
 	_update_daylight()
 	if weather_fx == null:
 		weather_fx = WeatherFxScript.new()
@@ -1758,11 +1841,30 @@ func save_now(quiet := false) -> void:
 		d.pos = [player.global_position.x, 0.5, player.global_position.z]
 		bs.append(d)
 	# a truck still on the road: its order is saved as pending, so a reload sends it again instead of losing it
+	# stock a stocker is carrying to a shelf right now is saved as still on the rack
+	var carried := []
+	for st in staff_nodes:
+		if is_instance_valid(st) and st.has_method("held_stock"):
+			var hs: Array = st.held_stock()
+			if not hs.is_empty():
+				carried.append(hs)
+				Game.backstock[hs[0]] = int(Game.backstock.get(hs[0], 0)) + hs[1]
+	# so is anything still in an unpaid shopping basket (shoppers aren't saved)
+	for c in customers:
+		if is_instance_valid(c) and c.hands_mode != "paid":
+			for it in c.cart:
+				if it.kind == "product":
+					carried.append([it.id, int(it.qty)])
+					Game.backstock[it.id] = int(Game.backstock.get(it.id, 0)) + int(it.qty)
 	var in_transit := not truck_order.is_empty() and not Game.pending_orders.has(truck_order)
 	if in_transit:
 		Game.pending_orders.insert(0, truck_order)
 	Game.save_game(bs)
 	if in_transit:
 		Game.pending_orders.erase(truck_order)
+	for hs in carried:
+		Game.backstock[hs[0]] = int(Game.backstock[hs[0]]) - hs[1]
+		if Game.backstock[hs[0]] <= 0:
+			Game.backstock.erase(hs[0])
 	if not quiet:
 		Game.emit_signal("notify", "Game saved.", Color(0.7, 0.9, 1))

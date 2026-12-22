@@ -52,7 +52,7 @@ func _build() -> void:
 		for sx in [-1, 1]:
 			Mk.box(self, Vector3(0.012, 0.035, DEPTH - 0.08), metal, Vector3(sx * (W * 0.5 - 0.05), y - 0.027, -0.02))
 	# store-blue kick plate with a ventilated toe recess
-	Mk.box(self, Vector3(W, 0.1, 0.012), Mk.mat(Color(0.12, 0.35, 0.6), 0.35, 0.4), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
+	Mk.box(self, Vector3(W - 0.004, 0.1, 0.012), Mk.mat(Color(0.12, 0.35, 0.6), 0.35, 0.4), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
 	Mk.box(self, Vector3(W - 0.02, 0.012, 0.03), Mk.mat(Color(0.05, 0.05, 0.05), 0.9), Vector3(0, 0.006, DEPTH * 0.5 - 0.03))
 	for i in range(levels * cols):
 		var n := Node3D.new()

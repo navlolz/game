@@ -90,7 +90,9 @@ func _physics_process(_d: float) -> void:
 					skull_swim += fn.position.distance_to(skull_last[fn])
 				skull_last[fn] = fn.position
 				skull_who[fn.data.sp + " (%.0f cm, skull %.0f cm)" % [fn.L * 100, sz * 100]] = true
-		if fn.state in ["go_hide", "hiding", "leave_hide"]:
+		var at_door: bool = fn.state == "go_door" and fn.hide_node != null and is_instance_valid(fn.hide_node) \
+			and fn.hide_node.has_meta("roam") and fn.position.distance_to(fn.hide_door) < fn.L * 1.5
+		if fn.state in ["go_hide", "hiding", "leave_hide"] or at_door:   # going in through the opening
 			if fn.state == "hiding" and not seen_hiding.has(fn):
 				seen_hiding[fn] = true
 				hid += 1
@@ -105,9 +107,18 @@ func _physics_process(_d: float) -> void:
 				if t._push_once(p, fn.L * 0.15, d).distance_to(p) < pen * 0.5:
 					worst_who += " (inside %s at %s)" % [d.name, d.position]
 	if f == 60 * 60:
-		print("worst penetration into decorations: %.4f m (%s); fish that hid inside: %d" % [worst, worst_who, hid])
+		print("crowded tank: worst penetration into decorations: %.4f m (%s); fish that hid inside: %d" % [worst, worst_who, hid])
+		# now a normal tank with one skull and some plants: a fish sent into it must get in and swim around
+		skull_in.clear()
+		skull_last.clear()
+		skull_swim = 0.0
+		t.td.decor = []
+		t.rebuild_contents()
+	if f == 60 * 60 + 5:   # once the old ones are gone, so the new node gets its proper name
+		t.add_decor("skull")
+	if f == 60 * 100:
 		print("skull entries/exits: %d, through the skull wall instead of the mouth: %d" % [skull_cross, skull_bad])
-		print("swam %.2f m inside skulls; fish inside: %s" % [skull_swim, skull_who.keys()])
+		print("swam %.2f m inside the skull; fish inside: %s" % [skull_swim, skull_who.keys()])
 		var ok := worst < 0.003 and hid > 0 and skull_bad == 0 and skull_swim > 0.05
 		print("SKULL OK" if ok else "SKULL FAIL")
 		get_tree().quit(0 if ok else 1)

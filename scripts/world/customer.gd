@@ -13,6 +13,7 @@ var pays_cash := false
 var queue_index := -1
 var complaints := []         # reasons, for their FinFeed review
 var reviewed := false
+var account := {}            # their FinFeed account (regulars come back with the same one)
 var hands_mode := "carry"   # carry = basket + bags, counter = items put down, paid = shopping bag + bags
 
 func setup(p_main, p_wants: Array) -> void:
@@ -28,7 +29,13 @@ func setup(p_main, p_wants: Array) -> void:
 		Color("f3d3b8"), Color("a8714a")]
 	var hairs := [Color("2c1b10"), Color("090806"), Color("6a4e3a"), Color("b07a4a"), Color("d8c09a"), Color("8e8680"),
 		Color("504444"), Color("3b2418"), Color("c9c6c2")]
-	build_person(shirts.pick_random(), pants.pick_random(), skins.pick_random(), hairs.pick_random(), false)
+	var shirt: Color = shirts.pick_random()
+	var trousers: Color = pants.pick_random()
+	if main.social != null:
+		account = main.social.account_for_visit()
+		seed(int(account.look))   # the same person looks the same on every visit (just different clothes)
+	build_person(shirt, trousers, skins.pick_random(), hairs.pick_random(), false)
+	randomize()
 	pays_cash = randf() < 0.5
 	patience = 100.0 * (1.5 if Game.upgrade_level("store_music") > 0 else 1.0) * \
 		(2.0 if Game.upgrade_level("comfy_queue") > 0 else 1.0)

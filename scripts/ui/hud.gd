@@ -1254,7 +1254,8 @@ func open_finfeed() -> void:
 	_feed_view(r[1], 560)
 	_open(r[0])
 
-var feed_tab := "feed"   # "feed" (everything) or "profile" (the store's own account)
+var feed_tab := "feed"   # "feed" (everything), "profile" (the store's own account), "people", or "@name"
+var _show_feed_tab := Callable()
 
 func _feed_view(parent: Control, width: float) -> void:
 	var soc = main.social
@@ -1268,17 +1269,24 @@ func _feed_view(parent: Control, width: float) -> void:
 		_clear(body)
 		if which == "profile":
 			_profile_view(body, width)
+		elif which == "people":
+			_people_view(body, width)
+		elif which.begins_with("@") and not soc.account_named(which.substr(1)).is_empty():
+			_customer_profile(body, width, soc.account_named(which.substr(1)))
 		else:
 			_feed_list(body, width)
+	_show_feed_tab = show_tab
 	var narrow := width < 420.0   # on the phone
 	var b_feed := _btn("Feed", func(): show_tab.call("feed"))
 	var b_me := _btn("Me" if narrow else "My Store", func(): show_tab.call("profile"))
-	var b_new := _btn("+ Photo" if narrow else "New Photo Post", start_photo_mode)
+	var b_people := _btn("Fans" if narrow else "Customers", func(): show_tab.call("people"))
+	var b_new := _btn("+ Pic" if narrow else "New Photo Post", start_photo_mode)
 	b_new.add_theme_color_override("font_color", Color(1, 0.9, 0.5))
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_child(b_feed)
 	tabs.add_child(b_me)
+	tabs.add_child(b_people)
 	tabs.add_child(gap)
 	tabs.add_child(b_new)
 	parent.add_child(tabs)
@@ -1354,6 +1362,86 @@ func _profile_view(parent: Control, width: float) -> void:
 	parent.add_child(tip)
 	_post_list(parent, width, soc.own_posts(), "You haven't posted anything yet. Press \"New Photo Post\", "
 		+ "aim at a nice tank and click to take the picture.", 470)
+
+## Everyone who has shopped here, most recent first. Click a name for their page.
+func _people_view(parent: Control, width: float) -> void:
+	var soc = main.social
+	var hint := _lbl("Your customers on FinFeed. Follow the ones you like and they'll drop by more often.", 14, Color(0.65, 0.75, 0.85))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = width
+	parent.add_child(hint)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.custom_minimum_size = Vector2(width, feed_min_h)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(sc)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	list.custom_minimum_size.x = width - 20
+	sc.add_child(list)
+	if Game.fans.is_empty():
+		list.add_child(_lbl("Nobody yet. Open the store!", 17, Color(0.8, 0.8, 0.85)))
+	var fans: Array = Game.fans.duplicate()
+	fans.sort_custom(func(a, b): return int(a.last_day) > int(b.last_day) or (int(a.last_day) == int(b.last_day) and int(a.visits) > int(b.visits)))
+	for a in fans:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(_avatar(a.user, a.color, 40))
+		var col := VBoxContainer.new()
+		col.add_child(_user_link(a.user))
+		col.add_child(_lbl("%d visit%s   %d fish%s" % [int(a.visits), "" if int(a.visits) == 1 else "s", soc.fish_owned(a),
+			"   following" if a.followed else ""], 13, Color(0.6, 0.7, 0.8)))
+		row.add_child(col)
+		list.add_child(row)
+
+## Clickable @name that opens that customer's page.
+func _user_link(user: String) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = "@" + user
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_size_override("font_size", 17)
+	b.add_theme_color_override("font_color", Color(0.95, 0.95, 1))
+	b.add_theme_color_override("font_hover_color", Color(0.5, 0.9, 1))
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.pressed.connect(func(): _show_feed_tab.call("@" + user))
+	return b
+
+## A customer's own page: picture, bio, what they've bought here, follow button and their posts.
+func _customer_profile(parent: Control, width: float, a: Dictionary) -> void:
+	var soc = main.social
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	top.add_child(_avatar(a.user, a.color, 64))
+	var who := VBoxContainer.new()
+	who.add_child(_lbl("@" + String(a.user), 21, Color(0.95, 0.97, 1)))
+	var regular: String = "Regular" if int(a.visits) >= 3 else ("Returning customer" if int(a.visits) == 2 else "New customer")
+	who.add_child(_lbl(regular + ("  -  follows you" if a.following else ""), 14, Color(0.5, 0.9, 1)))
+	top.add_child(who)
+	parent.add_child(top)
+	var bio := _lbl(String(a.bio), 15, Color(0.9, 0.92, 0.95))
+	bio.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bio.custom_minimum_size.x = width
+	parent.add_child(bio)
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 20)
+	var theirs: Array = soc.posts_by(a.user)
+	for st in [[int(a.followers), "followers"], [theirs.size(), "posts"], [int(a.visits), "visits"], [soc.fish_owned(a), "fish"]]:
+		var col := VBoxContainer.new()
+		col.add_child(_lbl(str(st[0]), 19, Color(1, 1, 1)))
+		col.add_child(_lbl(st[1], 13, Color(0.65, 0.75, 0.85)))
+		stats.add_child(col)
+	parent.add_child(stats)
+	var fav: String = soc.favorite_fish(a)
+	if fav != "":
+		parent.add_child(_lbl("Favorite fish: " + Data.FISH[fav].name, 14, Color(0.7, 0.8, 0.9)))
+	parent.add_child(_hbox([_btn("Following" if a.followed else "Follow", func():
+		soc.toggle_follow(a)
+		_show_feed_tab.call("@" + String(a.user)))]))
+	_post_list(parent, width, theirs, "No posts right now.", maxf(feed_min_h - 170.0, 200.0))
 
 func _avatar(nm: String, color: String, size := 40) -> Control:
 	var av := PanelContainer.new()
@@ -1517,7 +1605,11 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	av.add_child(ini)
 	top.add_child(av)
 	var who := VBoxContainer.new()
-	who.add_child(_lbl("@" + String(post.user), 17, Color(0.95, 0.95, 1)))
+	if post.get("own", false):
+		who.add_child(_lbl("@" + String(post.user), 17, Color(0.95, 0.95, 1)))
+	else:
+		main.social.account_of_post(post)
+		who.add_child(_user_link(String(post.user)))
 	who.add_child(_lbl("Day %d, %s" % [int(post.day), Game.fmt_time(float(post.min))], 13, Color(0.6, 0.7, 0.8)))
 	top.add_child(who)
 	var sp := Control.new()
@@ -1526,6 +1618,8 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	var own: bool = post.get("own", false)
 	if own:
 		top.add_child(_lbl("YOUR STORE", 13, Color(0.5, 0.9, 1)))
+	elif post.get("home", false):
+		top.add_child(_lbl("AT HOME", 13, Color(0.6, 0.9, 0.6)))
 	else:
 		top.add_child(StarRow.new(float(post.stars), 18))
 	v.add_child(top)

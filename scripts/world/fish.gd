@@ -854,18 +854,18 @@ func _process(delta: float) -> void:
 		"go_door":
 			if hide_node == null or not is_instance_valid(hide_node):
 				_pick_action()
-			elif position.distance_to(hide_door) < 0.006:
+			elif position.distance_to(hide_door) < (0.006 if state_was_inside_roomy() else maxf(L * 0.6, 0.02)):
 				state = "go_hide"
 				target = hide_point
 				timer = 6.0
 			elif timer <= 0.0:
 				hide_node = null
 				_pick_action()
-			elif position.distance_to(hide_door) < L * 1.5:
+			elif state_was_inside_roomy() and position.distance_to(hide_door) < L * 1.5:
 				direct = true   # line up exactly on the doorway, so the way in is straight through the opening
 		"leave_hide":
 			spd *= 0.7
-			direct = true
+			direct = state_was_inside_roomy()
 			if leave_via_middle and hide_node != null and is_instance_valid(hide_node):
 				# back to the middle first, then straight out along the same line it came in on
 				target = hide_point
@@ -883,8 +883,10 @@ func _process(delta: float) -> void:
 				_pick_action()
 		"go_hide":
 			spd *= 0.8
-			direct = true   # straight in from the doorway, never across the shell
-			if position.distance_to(hide_point) < L * 0.4:
+			direct = state_was_inside_roomy()   # straight in from the doorway, never across the shell
+			var to_mid := position.distance_to(hide_point)
+			# (close enough counts too, when a neighbouring decoration keeps it from the exact middle)
+			if to_mid < L * 0.4 or (timer < 3.5 and to_mid < L * 0.9):
 				state = "hiding"
 				timer = randf_range(4.0, 10.0)
 			elif timer <= 0.0:
@@ -984,9 +986,14 @@ func _process(delta: float) -> void:
 		position = tank.clamp_point(position, L * 0.5)
 	# swim around decorations, not through them (except into the one we're hiding in, via its door)
 	var inside_ok = hide_node if state in ["go_hide", "hiding", "leave_hide"] else null
+	if state == "go_door" and state_was_inside_roomy() and position.distance_to(hide_door) < L * 1.5:
+		inside_ok = hide_node   # lined up on the doorway: the shell mustn't shove it back off the opening
 	if crawler:
 		position.y = tank.floor_y() + L * 0.02   # stay on the gravel (before the push, so it can't undo it)
-	position = tank.push_out_of_decor(position, L * 0.3, inside_ok, crawler)
+	# inside the hollow skull its own shell keeps the neighbours out, so nothing should shove the fish
+	# (same on the short way in and out: get_hide_point only offers openings that are clear)
+	if not (state in ["go_hide", "hiding", "leave_hide"] and state_was_inside_roomy()):
+		position = tank.push_out_of_decor(position, L * 0.3, inside_ok, crawler)
 	if inside_ok == null:
 		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5), L * 0.3, null, crawler)
 	update_look(delta)

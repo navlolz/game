@@ -22,7 +22,7 @@ var sec_per_game_min := 0.6   # 13 game hours ~ 7.8 real minutes
 var store_name := "Coral Cove Aquatics"
 var decor := {"wall": "white", "trim": "marine", "floor": "gray", "posters": {}}   # posters: slot index -> poster id
 var decor_owned := []    # "wall:ocean", "poster:koi" ... bought once, free to switch back to
-var money := 1000.0
+var money := 300.0
 var day := 1
 var minutes := float(START_MIN)
 var store_open := false
@@ -51,6 +51,7 @@ var stats := {}               # lifetime counters for achievements
 var achievements := {}        # id -> day unlocked
 var followers := 0            # FinFeed followers
 var posts := []               # FinFeed posts, newest first
+var fans := []                # customers' FinFeed accounts (see social.gd)
 signal achievement_unlocked(a: Dictionary)
 signal new_post(p: Dictionary)
 signal decor_changed       # paint, floor or posters changed: rebuild the store's look
@@ -283,7 +284,7 @@ func new_game() -> void:
 	store_name = "Coral Cove Aquatics"
 	decor = {"wall": "white", "trim": "marine", "floor": "gray", "posters": {}}
 	decor_owned = []
-	money = 1000.0
+	money = 300.0
 	day = 1
 	minutes = float(START_MIN)
 	store_open = false
@@ -304,6 +305,7 @@ func new_game() -> void:
 	achievements = {}
 	followers = 12
 	posts = []
+	fans = []
 	messages = []
 	weather = "sunny"
 	forecast = [_roll_weather(), _roll_weather(), _roll_weather()]
@@ -773,7 +775,7 @@ func save_game(world_boxes: Array) -> void:
 		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "employees": employees, "bills": bills,
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
 		"power_out": power_out, "water_off": water_off, "locked_out": locked_out, "loan": loan,
-		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts,
+		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts, "fans": fans,
 		"decor": decor, "decor_owned": decor_owned,
 		"messages": messages, "weather": weather, "forecast": forecast, "deal": deal,
 		# where in the day you were (an autosave can happen mid-day)
@@ -846,6 +848,7 @@ func load_game() -> bool:
 	stats = d.get("stats", {})
 	achievements = d.get("achievements", {})
 	followers = int(d.get("followers", 12))
+	fans = Array(d.get("fans", []))
 	posts = d.get("posts", [])
 	for p in posts:
 		p.likes = int(p.likes)

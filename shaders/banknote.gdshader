@@ -14,7 +14,7 @@ float vnoise(vec2 p) {
 void fragment() {
 	vec2 uv = UV;
 	vec2 p = (uv - 0.5) * vec2(2.08, 1.0);          // aspect-correct, centred
-	vec3 paper = mix(vec3(0.86, 0.88, 0.82), tint.rgb, 0.35);
+	vec3 paper = mix(vec3(0.86, 0.88, 0.82), tint.rgb, 0.6);
 	paper *= 0.95 + 0.05 * vnoise(uv * vec2(160.0, 80.0));
 	// tinted background wash, stronger in the middle
 	vec3 col = mix(paper, tint.rgb * 0.95, 0.35 * smoothstep(0.9, 0.1, length(p * vec2(0.6, 1.0))));
