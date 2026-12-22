@@ -832,7 +832,7 @@ func _process(delta: float) -> void:
 			_cashier_step()
 	else:
 		cashier_t = 0.0
-	screen.text = "%d in line" % queue.size() if queue.size() > 0 else "OPEN"
+	screen.text = "%d in line" % queue.size() if queue.size() > 0 else ("OPEN" if Game.store_open else "CLOSED")
 
 ## A hired cashier works through the same steps automatically.
 func _cashier_step() -> void:

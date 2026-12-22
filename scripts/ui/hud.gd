@@ -1937,8 +1937,18 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 			s += "      [color=#ffc8e0]Breeding: %s[/color]\n" % bt
 	s += "\n[b][color=#7fd8ff]Plants & decorations[/color][/b] (plants %d/%d, decorations %d/%d)\n" % [td.plants.size(),
 		t.max_items(), td.decor.size(), t.max_decor()]
+	var kinds := {}
 	for p in td.plants:
-		s += "  %s (%d%% grown)\n" % [Data.PLANTS[p.id].name, int(float(p.growth) * 100)]
+		var k := [p.id, p.get("keep", false)]
+		if not kinds.has(k):
+			kinds[k] = []
+		kinds[k].append(float(p.growth))
+	for k in kinds:
+		var grown := 0.0
+		for g in kinds[k]:
+			grown += g * 100.0 / kinds[k].size()
+		s += "  %s%s (%d%% grown)%s\n" % [Data.PLANTS[k[0]].name, " x%d" % kinds[k].size() if kinds[k].size() > 1 else "", int(grown),
+			"  - display, not for sale" if k[1] else ("  - for sale" if grown >= 60.0 else "")]
 	for d in td.decor:
 		s += "  %s%s\n" % [Data.DECOR[d.id].name, "  - fish can hide inside" if Data.DECOR[d.id].hide else ""]
 	tank_info.text = s
@@ -1979,6 +1989,10 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 			var n: int = t.remove_dead()
 			Game.emit_signal("notify", "Removed %d dead fish." % n, Color(0.8, 0.8, 0.8))
 			_after_tank()))
+		if not td.plants.is_empty():
+			tank_buttons.add_child(_btn("Put the plants up for sale" if t.plants_kept() else "Keep these plants (not for sale)", func():
+				t.keep_plants(not t.plants_kept())
+				_after_tank()))
 		tank_buttons.add_child(_btn("Remove last plant/decoration (to storage)", func():
 			var nm: String = t.remove_last_item()
 			if nm != "":

@@ -794,15 +794,23 @@ func remove_last_item() -> String:
 func sellable_plants() -> Array:
 	var out := []
 	for p in td.plants:
-		if float(p.growth) >= 0.6 and float(p.get("bleach", 0.0)) < 0.5 and not out.has(p.id):
+		if not p.get("keep", false) and float(p.growth) >= 0.6 and float(p.get("bleach", 0.0)) < 0.5 and not out.has(p.id):
 			out.append(p.id)
 	return out
+
+## Display plants are part of the scenery: shoppers leave them alone.
+func plants_kept() -> bool:
+	return not td.plants.is_empty() and td.plants.all(func(p): return p.get("keep", false))
+
+func keep_plants(on: bool) -> void:
+	for p in td.plants:
+		p.keep = on
 
 ## A customer takes one grown plant; its spot is remembered so staff can replant it.
 func take_plant(id: String) -> bool:
 	for i in range(td.plants.size()):
 		var p: Dictionary = td.plants[i]
-		if p.id != id or float(p.growth) < 0.6 or float(p.get("bleach", 0.0)) >= 0.5:
+		if p.id != id or p.get("keep", false) or float(p.growth) < 0.6 or float(p.get("bleach", 0.0)) >= 0.5:
 			continue
 		if not td.has("sold_spots"):
 			td["sold_spots"] = []

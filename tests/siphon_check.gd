@@ -28,7 +28,7 @@ func _process(_d: float) -> void:
 		return
 	f += 1
 	# sweep back and forth across the gravel with the button held
-	var W: float = t.W
+	var W: float = minf(t.W, 1.2)      # a hand moves at the same speed over any tank
 	var D: float = t.D
 	var row := (f / 240) % 4
 	var x := -W * 0.45 + W * 0.9 * fmod(f / 240.0, 1.0)

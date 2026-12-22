@@ -350,7 +350,7 @@ func new_game(how_hard := 1) -> void:
 			["rotala", 0.82, -0.18, 0.9], ["rotala", -0.34, -0.2, 0.8], ["anubias", 0.26, 0.05, 0.85], ["anubias", -0.28, 0.02, 0.7],
 			["hairgrass", -0.6, 0.12, 0.85], ["hairgrass", -0.45, 0.17, 0.7], ["hairgrass", 0.55, 0.13, 0.85], ["hairgrass", 0.7, 0.17, 0.7]]:
 		if Data.PLANTS.has(q[0]):
-			tank.plants.append({"id": q[0], "x": q[1], "z": q[2], "growth": q[3]})
+			tank.plants.append({"id": q[0], "x": q[1], "z": q[2], "growth": q[3], "keep": true})
 	tank.decor.append({"id": "driftwood", "x": 0.0, "z": -0.05, "rot": 0.4})
 	fixtures.append({"uid": next_uid(), "type": "tank_125", "slot": "back_0_1", "tank": tank})
 	var shelf := new_shelf_data("shelf_small")

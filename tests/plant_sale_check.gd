@@ -28,6 +28,14 @@ func _ready() -> void:
 		if it.id == "plant_" + pl: found = true
 	assert(found, "tank plant not offered to customers")
 	assert(main.find_tank_with_plant("plant_" + pl) == t)
+	for id in ["vallisneria", "amazon_sword"]:
+		assert(not t.sellable_plants().has(id) and not t.take_plant(id), "display plants must stay")
+	t.keep_plants(true)
+	assert(t.sellable_plants().is_empty() and t.plants_kept())
+	t.keep_plants(false)
+	assert(t.sellable_plants().has("vallisneria"))
+	t.keep_plants(true)
+	t.td.plants[-1].keep = false
 	var n0: int = t.td.plants.size()
 	assert(t.take_plant(pl), "couldn't take plant")
 	assert(t.td.plants.size() == n0 - 1 and t.plant_nodes.size() == t.td.plants.size())

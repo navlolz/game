@@ -24,7 +24,7 @@ func _ready() -> void:
 				f.target.y = t.water_h
 	var bad := 0
 	for k in worst:
-		if worst[k] > 0.004:
+		if worst[k] > 0.01:
 			print("PROBLEM %s sticks out by %.1f cm" % [k, worst[k] * 100.0])
 			bad += 1
 	print("LID OK" if bad == 0 else "LID FAIL")

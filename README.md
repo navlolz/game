@@ -126,6 +126,9 @@ external art assets.
   bags of live fish, empty it at the till, and drop it back on the stack on their way out with a paper bag.
 - **Snack machine:** stock the retro vending machine with chips, candy and drinks ordered from the computer. Shoppers
   key in a code, the coil turns, the snack drops and they take it out through the flap. The stocker refills it.
+- **Display plants:** the starting aquarium is a planted showpiece and its plants aren't for sale. In any tank's panel you
+  can keep its plants as scenery or put them up for sale.
+- **Quick stocking:** hold E at a shelf or the snack machine to keep putting items on.
 - **Feeding time crowd:** hold the food over the water and hungry fish race up, take turns gulping at the surface and
   follow the tub around.
 - **People:** customers and staff come in different heights and builds, with faces, hairstyles, beards,
