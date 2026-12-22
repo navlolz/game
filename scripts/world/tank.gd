@@ -179,13 +179,13 @@ func _build_hood() -> void:
 	cord.set_meta("hood_part", false)     # the cord stays put when the lid opens
 
 ## Flips the lid up on its back hinge (feeding) or lowers it again.
-func set_hood_open(open: bool) -> void:
+func set_hood_open(open: bool, angle := -1.35) -> void:
 	if hood_pivot == null:
 		return
 	if _hood_tw:
 		_hood_tw.kill()
 	_hood_tw = create_tween()
-	_hood_tw.tween_property(hood_pivot, "rotation:x", -1.35 if open else 0.0, 0.45 if open else 0.35) \
+	_hood_tw.tween_property(hood_pivot, "rotation:x", angle if open else 0.0, 0.45 if open else 0.35) \
 		.set_trans(Tween.TRANS_BACK if not open else Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	Sfx.play_3d("drop", global_position + Vector3(0, STAND_H + H, 0), -22.0, 1.6 if open else 1.3)
 
@@ -992,10 +992,7 @@ func eat_algae(from: Vector3, to: Vector3, r: float, appetite: float) -> void:
 	var bite := minf(float(td.algae), 0.05 * appetite * minf(1.0, from.distance_to(to) / 0.01))
 	td.algae -= bite
 	eaten += bite
-	if _eat_img == null:
-		_eat_img = Image.create(EAT_W, EAT_H * 3, false, Image.FORMAT_L8)
-		_eat_tex = ImageTexture.create_from_image(_eat_img)
-		glass_mat.set_shader_parameter("eaten", _eat_tex)
+	ensure_wipe_map()
 	var a := _pane_at(from)
 	var b := _pane_at(to)
 	if a[0] != b[0]:
@@ -1016,6 +1013,51 @@ func eat_algae(from: Vector3, to: Vector3, r: float, appetite: float) -> void:
 				if v > old:
 					_eat_img.set_pixel(x, b[0] * EAT_H + y, Color(v, v, v))
 	_eat_dirty = true
+
+func ensure_wipe_map() -> void:
+	if _eat_img == null:
+		_eat_img = Image.create(EAT_W, EAT_H * 3, false, Image.FORMAT_L8)
+		_eat_tex = ImageTexture.create_from_image(_eat_img)
+		glass_mat.set_shader_parameter("eaten", _eat_tex)
+
+func clear_wipe_map() -> void:
+	if _eat_img != null:
+		_eat_img.fill(Color.BLACK)
+		_eat_dirty = true
+
+## How clean the front glass is here (0..1), for the scrubbing game.
+func wiped_at(p: Vector3) -> float:
+	if _eat_img == null:
+		return 0.0
+	var y := (p.y + water_root.position.y - (STAND_H + 0.01)) / H
+	return _eat_img.get_pixel(clampi(int((p.x / W + 0.5) * EAT_W), 0, EAT_W - 1), clampi(int(y * EAT_H), 0, EAT_H - 1)).r
+
+## A sponge of half-size `half` wipes the front glass from a to b (low / high: also right down to the
+## bottom edge / up to the waterline).
+func wipe_glass(a: Vector3, b: Vector3, half: Vector2, low: bool, high: bool) -> void:
+	ensure_wipe_map()
+	var y0 := water_root.position.y - (STAND_H + 0.01)
+	var r := Vector2(half.x / W * EAT_W, half.y / H * EAT_H)
+	var n := clampi(int(ceil(Vector2((b.x - a.x) / half.x, (b.y - a.y) / half.y).length() * 2.0)), 1, 24)
+	for k in range(n):
+		var p := a.lerp(b, float(k + 1) / n)
+		var c := Vector2((p.x / W + 0.5) * EAT_W, (p.y + y0) / H * EAT_H)
+		var top := (c.y + r.y) if not high else (water_h + y0) / H * EAT_H + 2.0
+		var bottom := (c.y - r.y) if not low else 0.0
+		for y in range(maxi(0, int(bottom)), mini(EAT_H - 1, int(top)) + 1):
+			var fy := 1.0 if (low and y < c.y) or (high and y > c.y) else clampf((r.y - absf(y + 0.5 - c.y)) + 0.5, 0.0, 1.0)
+			for x in range(maxi(0, int(c.x - r.x)), mini(EAT_W - 1, int(c.x + r.x)) + 1):
+				var v := minf(fy, clampf((r.x - absf(x + 0.5 - c.x)) + 0.5, 0.0, 1.0))
+				if v > _eat_img.get_pixel(x, y).r:
+					_eat_img.set_pixel(x, y, Color(v, v, v))
+	_eat_dirty = true
+
+## The finishing gleam takes the last wisps with it, from left to right.
+func wipe_columns(k: float) -> void:
+	var w := clampi(int(k * EAT_W), 0, EAT_W)
+	if w > 0:
+		_eat_img.fill_rect(Rect2i(0, 0, w, EAT_H), Color.WHITE)
+		_eat_dirty = true
 
 ## It grows back over a day or so, a few rows at a time.
 func _regrow_algae(hours: float) -> void:
@@ -1602,8 +1644,12 @@ func refresh_equipment() -> void:
 			gq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_heater_glow.add_child(gq)
 		_apply_heater_lit()
+	if is_instance_valid(thermo_root):
+		thermo_root.queue_free()
+		thermo_root = null
 	if td.get("thermo", false):
 		_build_thermometer()
+		StaticBatch.fuse(thermo_root, [_thermo_col])
 	if td.air and _powered:
 		AquaBuild.bubbles(equip_root, water_root.position + Vector3(-W * 0.3, floor_y() + 0.01, -D * 0.3), water_h - 0.06, 24, 0.012)
 	if td.co2:
@@ -2260,30 +2306,33 @@ func _update_labels() -> void:
 var _vis_timer := 0.0
 var water_temp := randf_range(24.9, 26.1)
 var _thermo_col: MeshInstance3D
+var thermo_root: Node3D
 var _thermo_len := 0.1
 var _thermo_base := Vector3.ZERO
 
 ## Glass thermometer stuck inside the front glass with a suction cup: a red liquid line on a scale.
 func _build_thermometer() -> void:
+	thermo_root = Node3D.new()        # on its own, so it can be taken out while the glass is scrubbed
+	add_child(thermo_root)
 	_thermo_len = minf(H * 0.4, 0.16)
 	var pos: Vector3 = water_root.position + Vector3(W * 0.5 - 0.05, water_h * 0.55, D * 0.5 - 0.012)
-	var tube := Mk.cyl(equip_root, 0.0055, 0.0055, _thermo_len, Color(0.9, 0.96, 1.0, 0.35), pos, 8)
+	var tube := Mk.cyl(thermo_root, 0.0055, 0.0055, _thermo_len, Color(0.9, 0.96, 1.0, 0.35), pos, 8)
 	tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Mk.sphere(equip_root, 0.0075, Mk.mat(Color(0.85, 0.08, 0.06), 0.2, 0.0, 0.3), pos - Vector3(0, _thermo_len * 0.5, 0), Vector3.ONE, 8)
+	Mk.sphere(thermo_root, 0.0075, Mk.mat(Color(0.85, 0.08, 0.06), 0.2, 0.0, 0.3), pos - Vector3(0, _thermo_len * 0.5, 0), Vector3.ONE, 8)
 	# scale card behind the tube with tick marks and a green "safe" band
-	Mk.box(equip_root, Vector3(0.016, _thermo_len * 0.95, 0.001), Color(0.97, 0.97, 0.94), pos - Vector3(0, 0, 0.004))
+	Mk.box(thermo_root, Vector3(0.016, _thermo_len * 0.95, 0.001), Color(0.97, 0.97, 0.94), pos - Vector3(0, 0, 0.004))
 	for k in range(8):
 		var ty := -_thermo_len * 0.4 + k * _thermo_len * 0.8 / 7.0
-		Mk.box(equip_root, Vector3(0.006 if k % 2 == 0 else 0.004, 0.0008, 0.001), Color(0.1, 0.1, 0.1),
+		Mk.box(thermo_root, Vector3(0.006 if k % 2 == 0 else 0.004, 0.0008, 0.001), Color(0.1, 0.1, 0.1),
 			pos + Vector3(-0.005, ty, -0.0032))
 	var band_lo := _temp_y(24.0)
 	var band_hi := _temp_y(28.0)
-	Mk.box(equip_root, Vector3(0.003, band_hi - band_lo, 0.001), Color(0.2, 0.7, 0.3), pos + Vector3(0.006, (band_lo + band_hi) * 0.5, -0.0032))
+	Mk.box(thermo_root, Vector3(0.003, band_hi - band_lo, 0.001), Color(0.2, 0.7, 0.3), pos + Vector3(0.006, (band_lo + band_hi) * 0.5, -0.0032))
 	# suction cup holding it to the glass
-	var cup := Mk.sphere(equip_root, 0.008, Color(0.85, 0.92, 0.95, 0.5), pos + Vector3(0, _thermo_len * 0.3, 0.006), Vector3(1, 1, 0.35), 8)
+	var cup := Mk.sphere(thermo_root, 0.008, Color(0.85, 0.92, 0.95, 0.5), pos + Vector3(0, _thermo_len * 0.3, 0.006), Vector3(1, 1, 0.35), 8)
 	cup.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_thermo_base = pos - Vector3(0, _thermo_len * 0.45, 0)
-	_thermo_col = Mk.box(equip_root, Vector3(0.0028, 1.0, 0.0028), Mk.mat(Color(0.85, 0.08, 0.06), 0.2, 0.0, 0.3), _thermo_base)
+	_thermo_col = Mk.box(thermo_root, Vector3(0.0028, 1.0, 0.0028), Mk.mat(Color(0.85, 0.08, 0.06), 0.2, 0.0, 0.3), _thermo_base)
 	_update_thermo()
 
 ## Height (relative to the tube centre) of a temperature on the scale, 16..32 °C.

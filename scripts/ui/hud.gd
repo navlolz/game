@@ -2057,7 +2057,9 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 		tank_buttons.add_child(_btn("Quick feed", func():
 			t.feed()
 			_after_tank()))
-		tank_buttons.add_child(_btn("Scrub algae off the glass", func():
+		tank_buttons.add_child(_btn("Scrub the glass (do it yourself)", func():
+			main.start_scrub(t)))
+		tank_buttons.add_child(_btn("Quick scrub", func():
 			t.scrub()
 			_after_tank()))
 		tank_buttons.add_child(_btn("Gravel vacuum (do it yourself)", func():

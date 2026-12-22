@@ -260,7 +260,7 @@ func _hands_on() -> bool:
 			_problem("Esc doesn't leave the register")
 			main.hud.close_panel()
 		return true
-	for g in ["siphon_game", "feed_game"]:
+	for g in ["siphon_game", "feed_game", "scrub_game"]:
 		if main.get(g) != null and is_instance_valid(main.get(g)) and not main.get(g).is_queued_for_deletion() and not main.get(g).finished:
 			_use(g)
 			await _frames(rng.randi_range(5, 60))

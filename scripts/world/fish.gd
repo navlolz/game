@@ -39,6 +39,7 @@ var mate = null
 var date: Dictionary = {}
 var curl := 0.0              # bends the back half of the body to one side
 var roll := 0.0              # leans over on its side
+var ease_t := 0.0            # just parted: turns away calmly for a moment
 var mate_o := -1.0           # how far the mouth is open (-1: just breathing)
 var bites := 0             # food bits eaten since the last feeding (a full fish stops chasing)
 
@@ -2288,7 +2289,7 @@ func _process(frame_delta: float) -> void:
 		_was_down = false                 # afterwards it sinks back down, it does not drop
 	var cling: bool = state == "graze" or peel_t > 0.0 or riding_on          # on the glass: nearer the pane than a swimming fish gets
 	if state != "hiding" and state != "go_hide" and not cling:
-		position = tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble", "mate"] else L * 0.3)
+		position = tank.clamp_point(position, L * 0.5 if not (state in ["sift", "nibble"] or (state == "mate" and mate != null and mate.up_close(date))) else L * 0.3)
 	# swim around decorations, not through them (except into the one we're hiding in, via its door)
 	var inside_ok = hide_node if state in ["go_hide", "hiding", "leave_hide"] else null
 	if state == "go_door" and state_was_inside_roomy() and position.distance_to(hide_door) < L * 1.5:
@@ -2306,7 +2307,7 @@ func _process(frame_delta: float) -> void:
 	if not (state in ["go_hide", "hiding", "leave_hide"] and state_was_inside_roomy()):
 		position = tank.push_out_of_decor(position, L * 0.3, inside_ok, crawler)
 	if inside_ok == null and not cling:
-		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble", "mate"] else L * 0.3), L * 0.3, null, crawler)
+		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5 if not (state in ["sift", "nibble"] or (state == "mate" and mate != null and mate.up_close(date))) else L * 0.3), L * 0.3, null, crawler)
 	# tall fins stay under the surface too (an angelfish's would go through the lid)
 	if state in ["eat", "chew", "beg", "air"]:
 		position.y = minf(position.y, _highest())
@@ -2389,6 +2390,8 @@ func _update_fold(delta: float) -> void:
 			want = 0.7          # roomy inside (the hollow skull): half-spread, but still clear of the walls
 		if state == "leave_hide" and not near_door:
 			want = 1.0
+	if state == "mate" and not date.is_empty() and date.acts[mini(date.i, date.acts.size() - 1)] == "wrap":
+		want = 0.75 if date.m == self else 0.45      # fins in, or they'd be in each other's way
 	var f := move_toward(fin_fold, want, delta * (3.0 if want > fin_fold else 1.5))
 	if f == fin_fold:
 		return
@@ -2521,7 +2524,12 @@ func update_look(delta := 1.0) -> void:
 		return
 	var b := Basis.looking_at(d.normalized(), Vector3.UP)
 	var turn := 9.0 if look_dir != Vector3.ZERO else 5.0
-	var q := Quaternion(transform.basis.orthonormalized()).slerp(Quaternion(b), clampf(delta * turn, 0, 1))
+	var now := Quaternion(transform.basis.orthonormalized())
+	var part := delta * turn
+	ease_t = maxf(0.0, ease_t - delta)
+	if state == "mate" or (ease_t > 0.0 and state != "flee"):              # courting is graceful: no whipping round
+		part = minf(part, delta * (9.0 if vel.length() > speed * 1.6 else 4.5) / maxf(now.angle_to(Quaternion(b)), 0.01))
+	var q := now.slerp(Quaternion(b), clampf(part, 0, 1))
 	transform.basis = Basis(q).scaled(Vector3.ONE * grow_scale)   # keep fry small while turning
 
 func _process_dead(delta: float) -> void:

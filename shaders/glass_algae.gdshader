@@ -11,6 +11,8 @@ uniform float water_top = 0.8;      // tank-local y of the water surface
 
 uniform sampler2D eaten : filter_linear, repeat_disable, hint_default_black;   // where fish and snails have been: front, right, left pane
 
+uniform float gleam = -1.0;          // a streak of light that runs over freshly scrubbed front glass
+
 varying vec3 lp;
 
 void vertex() {
@@ -54,16 +56,27 @@ void fragment() {
 	float spots = step(h, a * (0.4 + 1.6 * bias)) * (1.0 - smoothstep(0.12 + 0.25 * a, 0.2 + 0.3 * a, d));
 	float above = step(wy + 0.008, uv.y);                              // no algae above the water
 	float cov = clamp(max(film, spots * 0.9), 0.0, 1.0) * (1.0 - above) * step(0.001, a);
+	// before the thick patches come: a thin green dust over the whole pane, a bit blotchy
+	float haze = smoothstep(0.1, 0.55, algae) * (0.65 + 0.5 * fbm(uv * 9.0 + 5.0)) * (1.0 - above);
 	// cleaned by algae eaters: a bare track with ragged edges and a few specks left behind
-	if (cov > 0.0 && (p.z > -half_size.z + 0.02)) {
+	if ((cov > 0.0 || haze > 0.0) && (p.z > -half_size.z + 0.02)) {
 		float row = side ? (p.x > 0.0 ? 1.0 : 2.0) : 0.0;
 		vec2 e = vec2(uv.x / hw * 0.5 + 0.5, clamp(uv.y / half_size.y * 0.5 + 0.5, 0.01, 0.99));
 		float gone = texture(eaten, vec2(e.x, (row + e.y) / 3.0)).r;
-		cov *= 1.0 - smoothstep(0.25, 0.6, gone + (n - 0.5) * 0.35) * 0.97;
+		float bare = smoothstep(0.25, 0.6, gone + (n - 0.5) * 0.35);
+		cov *= 1.0 - bare * 0.97;
+		haze *= 1.0 - bare;
 	}
 	vec3 green = mix(vec3(0.42, 0.62, 0.18), vec3(0.16, 0.34, 0.08), fbm(uv * 60.0));
-	ALBEDO = mix(glass_col.rgb, green, cov);
-	ALPHA = mix(glass_col.a, 0.55 + 0.35 * film, cov);
+	ALBEDO = mix(mix(glass_col.rgb, vec3(0.42, 0.56, 0.24), min(1.0, haze * 1.5)), green, cov);
+	ALPHA = mix(glass_col.a + haze * 0.34, 0.55 + 0.35 * film, cov);
 	ROUGHNESS = mix(0.2, 0.85, cov);
 	SPECULAR = mix(0.35, 0.15, cov);
+	if (gleam >= 0.0 && !side && p.z > 0.0 && above < 0.5) {
+		float s = uv.x / hw * 0.5 + 0.5 - uv.y / hw * 0.25;
+		float g = smoothstep(0.07, 0.0, abs(s - gleam)) + 0.5 * smoothstep(0.02, 0.0, abs(s - gleam + 0.11));
+		ALBEDO = mix(ALBEDO, vec3(1.0), g);
+		ALPHA = max(ALPHA, min(g, 1.0) * 0.55);
+		EMISSION = vec3(0.5) * g;
+	}
 }

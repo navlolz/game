@@ -49,6 +49,8 @@ func process(delta: float) -> void:
 			_end(d)
 			continue
 		_advance(d, delta)
+		if d.m != null and d.f != null and d.i < d.acts.size() and not d.acts[d.i] in ["kiss", "wrap", "ride"]:
+			_apart(d.m, d.f, delta)
 	_tick -= delta
 	if _tick > 0.0:
 		return
@@ -68,6 +70,32 @@ func process(delta: float) -> void:
 			if not dates.any(func(d): return d.egg == e):
 				start(e.sp, "care", e)
 
+## How deep two bodies are inside each other (metres, sideways), and which way b has to go.
+static func overlap(a, b) -> Array:
+	var fa: Vector3 = -a.transform.basis.z.normalized() * a.L * 0.42
+	var fb: Vector3 = -b.transform.basis.z.normalized() * b.L * 0.42
+	var c := Geometry3D.get_closest_points_between_segments(a.position - fa, a.position + fa, b.position - fb, b.position + fb)
+	var d: Vector3 = c[1] - c[0]
+	# bodies taper to nose and tail
+	var ta := sqrt(maxf(0.1, 1.0 - pow(c[0].distance_to(a.position) / (a.L * 0.5), 2.0)))
+	var tb := sqrt(maxf(0.1, 1.0 - pow(c[1].distance_to(b.position) / (b.L * 0.5), 2.0)))
+	var tall: float = (a._bh * ta + b._bh * tb) * 0.46
+	if absf(d.y) >= tall:
+		return [0.0, Vector3.ZERO]
+	var wide: float = (a._bw * ta + b._bw * tb) * 0.46 * sqrt(1.0 - pow(d.y / tall, 2.0))
+	var flat := Vector3(d.x, 0, d.z)
+	if flat.length() < 0.0005:
+		flat = a.transform.basis.x.normalized() * 0.0005
+	return [maxf(0.0, wide - flat.length()), flat.normalized()]
+
+func _apart(a, b, delta: float) -> void:
+	var o := overlap(a, b)
+	if o[0] <= 0.0:
+		return
+	var by: Vector3 = o[1] * minf(o[0] * 0.5, delta * 0.12)
+	a.position = tank.clamp_point(a.position - by, minf(a.L * 0.1, 0.02))
+	b.position = tank.clamp_point(b.position + by, minf(b.L * 0.1, 0.02))
+
 func _alive(d: Dictionary) -> bool:
 	for k in ["m", "f"]:
 		var x = d[k]
@@ -86,6 +114,7 @@ func _end(d: Dictionary) -> void:
 		var x = d[k]
 		if x != null and is_instance_valid(x) and x.state == "mate" and x.date == d:
 			x._pick_action()
+			x.ease_t = 1.5
 
 func _free(sp: String, sex: String):
 	var out := []
@@ -131,6 +160,10 @@ func start(sp: String, what: String, egg = null) -> bool:
 		tank._refresh_eggs()
 	return true
 
+## Acts for which a fish may go right up to a surface.
+func up_close(d: Dictionary) -> bool:
+	return not d.is_empty() and d.acts[mini(d.i, d.acts.size() - 1)] in ["clean", "rows", "stick", "fan"]
+
 ## An open patch of water for two, preferably across the view.
 func _find_room(d: Dictionary, x) -> bool:
 	var other = d.f if d.f != null else x
@@ -147,6 +180,8 @@ func _find_room(d: Dictionary, x) -> bool:
 		var ok := true
 		for q in [-1.2, -0.55, 0.0, 0.55, 1.2]:
 			ok = ok and not tank.inside_decor(c + u * L * q, L * 0.35)
+			if absf(q) > 0.0:
+				ok = ok and not tank.inside_decor(c + u.cross(Vector3.UP) * L * q * 0.7, L * 0.25)
 		if ok:
 			d.c = c
 			d.u = u
@@ -187,6 +222,8 @@ func _ready(d: Dictionary, act: String) -> bool:
 		return d.m._mouth().distance_to(d.f._mouth()) < d.m.L * 0.13
 	if act == "ride":
 		return d.m.position.distance_to(d.f.position) < d.f.L * 1.2
+	if d.wait > 4.0 and act != "ride" and d.m.vel.length() < d.m.L * 0.25 and d.f.vel.length() < d.f.L * 0.25:
+		return true                  # as close as they'll get: something is in the way
 	for x in [d.m, d.f]:
 		if x.position.distance_to(x.target) > x.L * (0.3 if act != "rows" else 0.7):
 			return false
@@ -208,7 +245,6 @@ func step(x, _delta: float, spd: float) -> Array:
 	x.curl = 0.0
 	x.roll = 0.0
 	x.mate_o = -1.0
-	x.fin_fold = maxf(0.0, x.fin_fold - 0.02)
 	match d.acts[d.i]:
 		"meet", "bow":                   # nose to nose, all fins spread; cichlids bow
 			x.look_dir = -u * s
@@ -272,7 +308,7 @@ func step(x, _delta: float, spd: float) -> Array:
 				x.look_dir = level + Vector3.UP * (0.8 if way == Vector3.UP else 0.0)
 				x.quiver = 0.35
 				return [maxf(spd * 0.7, 0.05), true]
-			x.target = d.spot + d.out * L * 0.75 + level * s * L * 1.15
+			x.target = d.spot + d.out * L * 0.75 + level * s * L * (1.4 if x.sp.shape in x.SAIL_FINS else 1.15)
 			x.look_dir = d.spot - x.position
 			return _to(x, spd)
 		"fan":                           # hangs in front of the eggs, fanning fresh water over them; chases off visitors
@@ -306,14 +342,14 @@ func step(x, _delta: float, spd: float) -> Array:
 			var sinking := maxf(0.0, t - 3.0) * 0.012
 			var tight := smoothstep(0.0, 1.2, t) * (1.0 - smoothstep(4.2, 5.2, t))
 			x.target = under + Vector3(0, -sinking, 0)
-			if he:
-				x.look_dir = u.rotated(Vector3.UP, 0.9)
-				x.target += Vector3(0, -x._bh * 0.32 * tight, 0) + u.cross(Vector3.UP) * (x._bw + o._bw) * 0.55
-				x.curl = 1.5 * tight
-				x.roll = 0.9 * tight
+			if he:                       # he lies crosswise beneath her and bends his body up around her far side
+				x.look_dir = (Vector3(0, 0, 1) + u * 0.55 + Vector3.UP * 0.12).normalized()
+				x.target += Vector3(0, -(o._bh * 0.5 + lerpf(x._bh, x._bw, tight) * 0.5 + 0.001), 0)
+				x.curl = 1.15 * tight
+				x.roll = 1.35 * tight
 			else:
 				x.look_dir = u
-				x.roll = -0.5 * tight
+				x.roll = -0.35 * tight
 			x.quiver = 0.35 if tight > 0.9 else 0.0
 			return _to(x, spd)
 		"gather":                        # he picks up the sinking eggs and spits them into the nest
@@ -391,7 +427,10 @@ func step(x, _delta: float, spd: float) -> Array:
 				x.target = o.position + Vector3(0, o.L * 0.55 if d.lock else 0.0, 0) + o.transform.basis.z.normalized() * o.L * 0.18
 				x.look_dir = -o.transform.basis.z.normalized()
 				return [maxf(spd * 1.5, 0.02), true]
-			x.target = x.position - x.transform.basis.z.normalized() * L if d.lock else x.position
+			var ahead: Vector3 = x.position - x.transform.basis.z.normalized() * L * 1.2
+			if absf(ahead.x) > tank.W * 0.5 - L * 0.6 or absf(ahead.z) > tank.D * 0.5 - L * 0.6:
+				ahead = Vector3(0, x.position.y, 0)          # turns away from the glass
+			x.target = ahead if d.lock else x.position
 			return [spd * 0.3, false]
 	return [spd, false]
 

@@ -351,6 +351,15 @@ func _build_sounds() -> void:
 				b[idx] += v * env * 0.22
 	sounds.scrub = _wav(b)
 	await _breathe()
+	# rub: a single stroke of the sponge, for the glass-scrubbing game
+	b = _buf(0.3)
+	var rp := 0.0
+	for i in range(b.size()):
+		var t := float(i) / RATE
+		rp += TAU * 1040.0 * (1.0 + 0.05 * sin(t * 41.0)) * (1.0 + 0.3 * t) / RATE
+		b[i] = (sin(rp) * 0.6 + sin(rp * 0.5) * 0.35 + sin(rp * 2.0) * 0.15) * pow(sin(PI * float(i) / b.size()), 2.0) * 0.24
+	sounds.rub = _wav(b)
+	await _breathe()
 	b = _buf(0.3)
 	_tone(b, 0, 0.3, 700, 300, 0.2, 9.0)
 	for k in range(6):

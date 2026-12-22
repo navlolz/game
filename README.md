@@ -65,6 +65,10 @@ external art assets.
   makes fish **sick** (pale with white spots, swimming tilted near the bottom). Sick fish die without
   **medicine**. Dead fish float belly-up and upset customers. Look at a tank and press E to feed, scrub, change
   water, medicate and net out dead fish.
+- **Scrub the glass yourself:** algae starts as a thin green haze, then turns into thick patches. Hold the left
+  mouse button to press the sponge on and wipe clear tracks through it, rub the dark spots until they pop, and
+  keep your streak going for rising chimes. A spotless pane gets a gleam and a little reputation. In a hurry?
+  "Quick scrub" and the aquarist still do it for you.
 - **Feeding time:** food floats for a moment, then flutters slowly down. Fish dart over and snap it up
   mid-water until they're full; corydoras, plecos, loaches, shrimp and snails pick the leftovers off the
   gravel. Food nobody eats rots and dirties the water.

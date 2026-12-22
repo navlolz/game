@@ -1440,6 +1440,19 @@ func start_siphon(t) -> void:
 	t.water_root.add_child(siphon_game)
 	siphon_game.setup(t, self)
 
+const ScrubGame := preload("res://scripts/world/scrub_game.gd")
+var scrub_game = null
+
+## Hands-on glass cleaning on tank `t`.
+func start_scrub(t) -> void:
+	if float(t.td.algae) < 20.0:
+		Game.emit_signal("notify", "The glass is still clear. No need to scrub yet.", Color(0.7, 1, 0.8))
+		return
+	scrub_game = Node3D.new()
+	scrub_game.set_script(ScrubGame)
+	t.water_root.add_child(scrub_game)
+	scrub_game.setup(t, self)
+
 const FeedGame := preload("res://scripts/world/feed_game.gd")
 var feed_game = null
 
@@ -1988,7 +2001,8 @@ func _autosave(delta: float) -> void:
 	autosave_t -= delta
 	if autosave_t > 0.0:
 		return
-	var busy: bool = (siphon_game != null and is_instance_valid(siphon_game)) or (feed_game != null and is_instance_valid(feed_game))
+	var busy: bool = (siphon_game != null and is_instance_valid(siphon_game)) or (feed_game != null and is_instance_valid(feed_game)) \
+		or (scrub_game != null and is_instance_valid(scrub_game))
 	if customers.is_empty() and not report_shown and not hud.report_open and not busy and not Game.closing:
 		save_now(true)
 		autosave_t = 180.0
