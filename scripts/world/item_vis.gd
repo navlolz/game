@@ -26,11 +26,7 @@ static func fish_bag(sp_id: String, count: int) -> Node3D:
 	var sp: Dictionary = Data.FISH[sp_id]
 	var root = BagSwim.new()
 	root.name = "FishBag"
-	Mk.sphere(root, 0.07, _water_mat, Vector3(0, -0.14, 0), Vector3(1, 0.95, 1), 12)
-	Mk.sphere(root, 0.075, _bag_mat, Vector3(0, -0.13, 0), Vector3(1, 1.15, 1), 12)
-	Mk.cyl(root, 0.012, 0.05, 0.07, _bag_mat, Vector3(0, -0.045, 0), 10)
-	Mk.cyl(root, 0.013, 0.013, 0.012, Color(0.95, 0.85, 0.2), Vector3(0, -0.01, 0), 8)   # twist tie
-	Mk.prism(root, Vector3(0.04, 0.03, 0.004), _bag_mat, Vector3(0, 0.012, 0))
+	_bag_body(root)
 	var n := clampi(count, 1, 3)
 	for i in range(n):
 		var f := Node3D.new()
@@ -42,24 +38,108 @@ static func fish_bag(sp_id: String, count: int) -> Node3D:
 		root.add_child(f)
 		root.add_swimmer(f, a, fy, crawl)
 		var l := clampf(sp.len * 0.9, 0.018, 0.05)
-		if sp.shape in ["shrimp", "snail"]:
-			Mk.sphere(f, l * 0.4, sp.c1, Vector3.ZERO, Vector3(0.8, 0.8, 1.4), 6)
-		else:
-			Mk.sphere(f, 0.5, sp.c1, Vector3.ZERO, Vector3(l * 0.3, l * 0.45, l), 8)
-			Mk.prism(f, Vector3(0.002, l * 0.45, l * 0.35), sp.c2, Vector3(0, 0, l * 0.55)).rotation.x = PI * 0.5
+		_tiny(f, sp_id, sp, l)
 	return root
+
+static var _bag_meshes: Array = []
+
+## Knotted clear bag: water with a level surface, air above, the neck gathered into pleats under a rubber band.
+static func _bag_body(root: Node3D) -> void:
+	if _bag_meshes.is_empty():
+		var w := Pen.new()
+		w.lathe([[0, -0.208], [0.03, -0.207], [0.054, -0.199], [0.066, -0.18], [0.0705, -0.15], [0.07, -0.118], [0, -0.118]], Color.WHITE, 20)
+		var b := Pen.new()
+		b.lathe([[0, -0.21], [0.032, -0.209], [0.057, -0.201], [0.07, -0.18], [0.0745, -0.15], [0.073, -0.115], [0.064, -0.082], [0.045, -0.052]], Color.WHITE, 24)
+		b.lathe([[0.045, -0.052], [0.026, -0.028], [0.011, -0.012]], Color.WHITE, 40, 1.0, 10, 0.005)
+		b.lathe([[0.01, -0.006], [0.017, 0.012], [0.027, 0.03]], Color.WHITE, 40, 0.55, 8, 0.008)     # frilly top
+		var r := Pen.new()
+		r.lathe([[0.0105, -0.013], [0.0135, -0.011], [0.0135, -0.007], [0.0105, -0.005]], Color(0.9, 0.16, 0.12), 14)
+		var tmp := Node3D.new()
+		_bag_meshes = [w.commit(tmp, null).mesh, b.commit(tmp, null).mesh, r.commit(tmp, null).mesh]
+		tmp.free()
+	Mk._mi(_bag_meshes[0], _water_mat, Vector3.ZERO, root)
+	Mk._mi(_bag_meshes[1], _bag_mat, Vector3.ZERO, root)
+	Mk._mi(_bag_meshes[2], Pen.mat(0.6), Vector3.ZERO, root)
+
+static var _tiny_cache := {}
+
+## Small model of a fish (or shrimp / snail) for bags: facing -Z, l long, in the species' own colours.
+static func _tiny(parent: Node3D, id: String, sp: Dictionary, l: float) -> void:
+	if not _tiny_cache.has(id):
+		var g := Pen.new()
+		var c1: Color = sp.c1
+		var c2: Color = sp.c2
+		var c3: Color = sp.c3
+		var tmp := Node3D.new()
+		if sp.shape == "snail":
+			var pts := []
+			var rad := []
+			for k in range(26):       # coiled shell
+				var t := k / 25.0
+				var a := t * TAU * 2.1
+				var r := 0.3 * (1.0 - t * 0.86)
+				pts.append(Vector3((0.5 - t) * 0.16, 0.3 + sin(a) * r, cos(a) * r))
+				rad.append(0.2 * (1.0 - t * 0.8))
+			g.tube(pts, rad, c1, 8)
+			g.rock(Vector3(0.14, 0.09, 0.48), Vector3(0, 0.04, -0.1), c2, 1, 0.0, 10)
+			for sx in [-1.0, 1.0]:
+				g.tube([Vector3(sx * 0.05, 0.08, -0.5), Vector3(sx * 0.11, 0.2, -0.68)], [0.02, 0.008], c2, 4)
+		elif sp.shape == "shrimp":
+			g.tube([Vector3(0, 0.16, -0.5), Vector3(0, 0.22, -0.28), Vector3(0, 0.24, -0.05), Vector3(0, 0.2, 0.18), Vector3(0, 0.1, 0.36), Vector3(0, 0.03, 0.46)], [0.02, 0.11, 0.13, 0.11, 0.07, 0.03], c1, 9)
+			for k in range(4):
+				g.tube([Vector3(0, 0.23 - 0.03 * k, -0.02 + k * 0.1), Vector3(0, 0.226 - 0.035 * k, 0.01 + k * 0.1)], 0.134 - 0.014 * k, c2, 9)
+			g.box(Vector3(0.2, 0.01, 0.16), Vector3(0, 0.02, 0.52), c1)
+			for sx in [-1.0, 1.0]:
+				g.tube([Vector3(sx * 0.03, 0.2, -0.48), Vector3(sx * 0.12, 0.34, -0.75), Vector3(sx * 0.2, 0.3, -1.05)], [0.012, 0.008, 0.003], c2, 4)
+				g.rock(Vector3.ONE * 0.025, Vector3(sx * 0.07, 0.24, -0.44), Color(0.02, 0.02, 0.02), 1, 0.0, 6)
+				for k in range(4):
+					g.tube([Vector3(sx * 0.05, 0.14, -0.2 + k * 0.1), Vector3(sx * 0.13, 0.0, -0.26 + k * 0.11)], [0.014, 0.006], c1, 4)
+		else:
+			# half height of the body, and how flat it is, by body type
+			var hh: float = {"slim": 0.14, "shark": 0.13, "disc": 0.36, "tang": 0.33, "angel": 0.3, "eel": 0.06, "round": 0.24, "fancy": 0.27}.get(sp.shape, 0.19)
+			var tk := hh * (0.42 if hh > 0.28 else 0.62)
+			var kp := g.at
+			g.at = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5).scaled(Vector3(tk / hh, 1, 1)), Vector3.ZERO)
+			var prof := [[0.0, 0.5]]
+			var cols := []
+			for k in range(1, 11):
+				var t := k / 10.0
+				prof.append([hh * maxf(0.12 if t > 0.85 else 0.0, pow(sin(PI * pow(t, 0.62) * 0.96), 0.75)), 0.5 - t * 0.98])
+			prof.append([0.0, -0.49])
+			prof.reverse()          # tail first, so it is turned the right way round
+			for k in range(prof.size() - 1):
+				var t := float(k) / (prof.size() - 2)
+				var base := c2.lerp(c1, smoothstep(0.0, 0.6, t))
+				cols.append(c3 if int(sp.pattern) in [1, 2, 3] and k in [3, 6] else base)
+			g.lathe(prof, c1, 12, 1.0, 0, 0.0, cols)
+			g.at = kp
+			var fin := func(pts: Array, col: Color) -> void:
+				for k in range(1, pts.size() - 1):
+					g.tri([pts[0], Vector3.RIGHT], [pts[k], Vector3.RIGHT], [pts[k + 1], Vector3.RIGHT], col)
+			var big: float = {"betta": 1.9, "fancy": 1.6, "guppy": 1.8}.get(sp.shape, 1.0)
+			var tz := 0.44
+			fin.call([Vector3(0, 0, tz), Vector3(0, 0.2 * big, tz + 0.3 * big), Vector3(0, 0.07 * big, tz + 0.24 * big), Vector3(0, -0.07 * big, tz + 0.24 * big), Vector3(0, -0.2 * big, tz + 0.3 * big)], c2)
+			fin.call([Vector3(0, hh * 0.8, -0.12), Vector3(0, hh + 0.13 * big, 0.02), Vector3(0, hh * 0.9 + 0.11 * big, 0.24), Vector3(0, hh * 0.45, 0.26)], c2.lerp(c1, 0.3))
+			fin.call([Vector3(0, -hh * 0.8, 0.02), Vector3(0, -hh - 0.1 * big, 0.16), Vector3(0, -hh * 0.45, 0.26)], c2.lerp(c1, 0.3))
+			for sx in [-1.0, 1.0]:
+				var ex := tk * 0.62
+				g.rock(Vector3(0.014, 0.036, 0.036), Vector3(sx * ex, hh * 0.18, -0.37), Color(0.95, 0.95, 0.9), 1, 0.0, 8)
+				g.rock(Vector3(0.016, 0.02, 0.02), Vector3(sx * (ex + 0.004), hh * 0.18, -0.373), Color(0.02, 0.02, 0.02), 1, 0.0, 6)
+				g.tri([Vector3(sx * tk * 0.85, -hh * 0.15, -0.16), Vector3(sx, 0, 0)], [Vector3(sx * (tk + 0.07), -hh * 0.5, 0.02), Vector3(sx, 0, 0)], [Vector3(sx * tk * 0.95, -hh * 0.05, 0.03), Vector3(sx, 0, 0)], c2)
+		_tiny_cache[id] = g.commit(tmp, null).mesh
+		tmp.free()
+	var mi := Mk._mi(_tiny_cache[id], Pen.mat(0.32, 0.0, true), Vector3.ZERO, parent)
+	mi.scale = Vector3.ONE * l
 
 ## Bag with a little live plant inside.
 static func plant_bag(plant_id: String) -> Node3D:
 	_mats()
 	var root := Node3D.new()
 	root.name = "PlantBag"
-	# tall clear pouch: water in the lower two thirds, an air pocket above, twisted shut at the top
-	Mk.sphere(root, 0.055, _water_mat, Vector3(0, -0.15, 0), Vector3(1, 1.25, 0.8), 12)
-	Mk.sphere(root, 0.06, _bag_mat, Vector3(0, -0.135, 0), Vector3(1, 1.55, 0.85), 12)
-	Mk.cyl(root, 0.012, 0.045, 0.05, _bag_mat, Vector3(0, -0.03, 0), 10)
-	Mk.cyl(root, 0.013, 0.013, 0.012, Color(0.95, 0.85, 0.2), Vector3(0, -0.006, 0), 8)   # twist tie
-	Mk.prism(root, Vector3(0.035, 0.025, 0.004), _bag_mat, Vector3(0, 0.012, 0))
+	var pouch := Node3D.new()        # the same knotted bag as the fish get, a little taller and slimmer
+	pouch.scale = Vector3(0.84, 1.1, 0.78)
+	root.add_child(pouch)
+	_bag_body(pouch)
 	# the plant sits in a little mesh cup with rockwool, scaled so it fits inside the bag
 	Mk.cyl(root, 0.022, 0.017, 0.022, Color(0.12, 0.12, 0.12), Vector3(0, -0.21, 0), 10)
 	Mk.cyl(root, 0.02, 0.02, 0.004, Color(0.86, 0.82, 0.68), Vector3(0, -0.198, 0), 10)
@@ -164,7 +244,31 @@ static func product(pid: String) -> Node3D:
 			size = Vector3(0.18, 0.16, 0.12)
 		"xl":
 			size = Vector3(0.24, 0.18, 0.16)
-	ShelfScript.make_item(root, p, size, Vector3.ZERO)
+	if not _made.has(pid):          # built once, then shared by everyone carrying one
+		var proto := Node3D.new()
+		ShelfScript.make_item(proto, p, size, Vector3.ZERO)
+		_made[pid] = StaticBatch.bake(proto)
+		proto.free()
+	for part in _made[pid]:
+		var mi := Mk._mi(part[0], part[1], Vector3.ZERO, root)
+		mi.transform = part[3]
+		mi.cast_shadow = part[2]
+	return root
+
+static var _made := {}
+
+## The real ornament, scaled down to fit in a box of the given size. Origin = bottom centre.
+static func decor_piece(id: String, room: Vector3) -> Node3D:
+	var root := Node3D.new()
+	var d := AquaBuild.decor(id, 0.3, true)
+	for b in d.find_children("*", "CPUParticles3D", true, false):
+		b.free()
+	var box := _aabb(d, Transform3D.IDENTITY)
+	var k := minf(room.x / box.size.x, minf(room.y / box.size.y, room.z / box.size.z))
+	d.scale = Vector3.ONE * k
+	var c := box.get_center()
+	d.position = Vector3(-c.x, -box.position.y, -c.z) * k
+	root.add_child(d)
 	return root
 
 ## Item for a cart entry {kind, id, qty}. Origin = bottom center (bags sit upright).
@@ -180,16 +284,43 @@ static func cart_item(it: Dictionary) -> Node3D:
 static func basket() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Basket"
-	var c := Color(0.85, 0.15, 0.15)
-	Mk.box(root, Vector3(0.36, 0.01, 0.24), c, Vector3(0, 0.005, 0))
-	for s in [-1, 1]:
-		Mk.box(root, Vector3(0.36, 0.14, 0.008), c, Vector3(0, 0.07, s * 0.12))
-		Mk.box(root, Vector3(0.008, 0.14, 0.24), c, Vector3(s * 0.18, 0.07, 0))
-	var h := Mk.box(root, Vector3(0.012, 0.012, 0.22), Color(0.2, 0.2, 0.2), Vector3(0, 0.2, 0))
-	h.name = "Handle"
-	for s in [-1, 1]:
-		Mk.box(root, Vector3(0.01, 0.07, 0.01), Color(0.2, 0.2, 0.2), Vector3(0, 0.165, s * 0.105))
+	if _basket_mesh == null:
+		# moulded plastic: slatted sides that lean out, a rolled rim, and wire handles folded up to the middle
+		var g := Pen.new()
+		var c := Color(0.8, 0.1, 0.12)
+		var grip := Color(0.12, 0.12, 0.13)
+		for k in range(9):
+			g.box(Vector3(0.012, 0.006, 0.22), Vector3(-0.152 + k * 0.038, 0.004, 0), c, 0.001)
+		for sz in [-1.0, 1.0]:
+			g.box(Vector3(0.32, 0.008, 0.014), Vector3(0, 0.004, sz * 0.105), c, 0.002)
+			for k in range(12):
+				var x := -0.154 + k * 0.028
+				g.box(Vector3(0.012, 0.13, 0.005), Vector3(x * 1.05, 0.066, sz * 0.115), c, 0.001, Basis(Vector3.RIGHT, sz * 0.13))
+			g.box(Vector3(0.35, 0.012, 0.006), Vector3(0, 0.07, sz * 0.1165), c, 0.002, Basis(Vector3.RIGHT, sz * 0.13))
+		for sx in [-1.0, 1.0]:
+			g.box(Vector3(0.014, 0.008, 0.22), Vector3(sx * 0.155, 0.004, 0), c, 0.002)
+			for k in range(8):
+				g.box(Vector3(0.005, 0.13, 0.012), Vector3(sx * 0.169, 0.066, -0.098 + k * 0.028), c, 0.001, Basis(Vector3(0, 0, 1), -sx * 0.13))
+			g.box(Vector3(0.006, 0.012, 0.23), Vector3(sx * 0.17, 0.07, 0), c, 0.002, Basis(Vector3(0, 0, 1), -sx * 0.13))
+		var rim := []
+		for k in range(25):
+			var a := TAU * k / 24.0
+			var e := Vector2(cos(a), sin(a))
+			var q := maxf(absf(e.x), absf(e.y))
+			e = e.lerp(e / q, 0.72)
+			rim.append(Vector3(e.x * 0.182, 0.133, e.y * 0.127))
+		g.tube(rim, 0.0075, c.darkened(0.06), 6)
+		for sz in [-1.0, 1.0]:
+			g.tube([Vector3(0, 0.133, sz * 0.127), Vector3(0, 0.165, sz * 0.118), Vector3(0, 0.19, sz * 0.1), Vector3(0, 0.2, sz * 0.07)], 0.0032, Color(0.7, 0.72, 0.74), 6)
+			g.box(Vector3(0.022, 0.026, 0.01), Vector3(0, 0.128, sz * 0.13), grip, 0.003)
+		g.tube([Vector3(0, 0.2, -0.078), Vector3(0, 0.201, 0), Vector3(0, 0.2, 0.078)], 0.0085, grip, 8)
+		var tmp := Node3D.new()
+		_basket_mesh = g.commit(tmp, null).mesh
+		tmp.free()
+	Mk._mi(_basket_mesh, Pen.mat(0.42), Vector3.ZERO, root)
 	return root
+
+static var _basket_mesh: Mesh
 
 static func shopping_bag() -> Node3D:
 	var root := Node3D.new()

@@ -380,7 +380,7 @@ func _put_items_on_counter(c) -> void:
 			var sc := 0.75 if (it.kind == "product" and Data.PRODUCTS[it.id].size in ["l", "xl"]) else 1.0
 			node.scale = Vector3.ONE * sc
 			node.position = _counter_slot(n)
-			node.rotation.y = randf_range(-0.3, 0.3)
+			node.rotation.y = -PI * 0.5 + randf_range(-0.3, 0.3)      # labels towards the cashier
 			items_root.add_child(node)
 			var u := {"name": nm, "price": price, "node": node, "scanned": false}
 			u["area"] = _clickable(node, Vector3(0.16, 0.24, 0.14) / sc, Vector3(0, 0.1, 0) / sc,

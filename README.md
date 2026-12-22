@@ -167,6 +167,7 @@ scripts/main.gd            world building and the simulation loop
 scripts/player.gd          first-person controller and carrying
 scripts/world/             tank, fish, shelf, register, box, truck, customer, employee, item_vis
 scripts/ui/hud.gd          HUD and all menus
+assets/labels.webp         printed packaging artwork (drawn by tools/label_art/make_labels.js)
 shaders/                   fish patterns, swaying plants, floor tiles
 tests/                     headless smoke test and screenshot scripts
 ```

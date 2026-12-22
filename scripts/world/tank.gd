@@ -233,7 +233,9 @@ func push_out_of_decor(p: Vector3, r: float, skip = null, flat := false) -> Vect
 	# a few passes: being pushed out of one decoration can land the fish inside a neighbouring one
 	for pass_i in range(6):
 		var q := _push_once(p, r, skip, flat)
-		if q.distance_squared_to(p) < 0.0000001:
+		if q == p:
+			return q            # touching nothing
+		if q.distance_squared_to(p) < 0.0000001 and _is_clear(q, r, skip):
 			return q
 		p = q
 	# still wedged between decorations, or one and the glass: the nearest open water
@@ -247,9 +249,28 @@ func push_out_of_decor(p: Vector3, r: float, skip = null, flat := false) -> Vect
 			if flat and k >= 8:
 				break
 			var c := p + dir * reach
-			if _push_once(c, r, skip, flat).distance_squared_to(c) < 0.0000001 and clamp_point(c, r).distance_squared_to(c) < 0.0000001:
+			if _is_clear(c, r, skip) and clamp_point(c, r).distance_squared_to(c) < 0.0000001:
 				return c
-	return p
+	# packed solid at this size (tight gaps in a crowded tank): settle for the roomiest spot a slimmer
+	# body fits in, so it never ends up inside something
+	return p if r < 0.004 else push_out_of_decor(p, r * 0.6, skip, flat)
+
+## Really outside every decoration? (Between two that overlap, one can push a fish into the other and back
+## again, so "the pushes cancel out" isn't proof of being clear.)
+func _is_clear(p: Vector3, r: float, skip) -> bool:
+	for d in decor_nodes:
+		if d == skip or not is_instance_valid(d):
+			continue
+		var s: float = d.get_meta("size", 0.1)
+		if absf(p.x - d.position.x) > s * 1.6 + r or absf(p.z - d.position.z) > s * 1.6 + r:
+			continue
+		for cap in d.get_meta("solids", []):
+			var a: Vector3 = d.transform * cap[0]
+			var b: Vector3 = d.transform * cap[1]
+			var c := Geometry3D.get_closest_point_to_segment(p, a, b) if a != b else a
+			if p.distance_to(c) < float(cap[2]) + r - 0.0004:
+				return false
+	return true
 
 ## `flat`: for fish crawling on the gravel, push sideways only (never down into the floor).
 func _push_once(p: Vector3, r: float, skip, flat := false) -> Vector3:

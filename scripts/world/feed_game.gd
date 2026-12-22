@@ -60,15 +60,12 @@ func _avg_hunger() -> float:
 func _build_tub() -> void:
 	tub = Node3D.new()
 	add_child(tub)
-	var col := Color(0.95, 0.55, 0.15) if not chunky else Color(0.75, 0.25, 0.25)
-	Mk.cyl(tub, 0.032, 0.03, 0.085, Mk.mat(col, 0.4), Vector3(0, 0, 0), 16)
-	Mk.cyl(tub, 0.0325, 0.0325, 0.03, Mk.mat(Color(0.97, 0.97, 0.95), 0.5), Vector3(0, 0.005, 0), 16)   # label
-	Mk.cyl(tub, 0.034, 0.034, 0.012, Mk.mat(Color(0.15, 0.45, 0.85), 0.35), Vector3(0, 0.048, 0), 16)    # lid
-	# shaker holes in the lid
-	for i in range(6):
-		var a := TAU * i / 6.0
-		Mk.cyl(tub, 0.003, 0.003, 0.002, Color(0.05, 0.05, 0.05), Vector3(cos(a) * 0.016, 0.0545, sin(a) * 0.016), 6)
-	Mk.cyl(tub, 0.003, 0.003, 0.002, Color(0.05, 0.05, 0.05), Vector3(0, 0.0545, 0), 6)
+	# the same tub that stands on the shelves, with its lid flipped open
+	var g := ItemArt.pen()
+	g.at = Transform3D(Basis.IDENTITY, Vector3(0, -0.0425, 0))
+	var id := "bloodworms" if chunky else "flakes"
+	ItemArt.tub(g, id, Vector3(0.068, 0.1, 0.068), Color(ItemArt.LOOK[id][1]), Color(ItemArt.LOOK[id][2]), true)
+	g.commit(tub, ItemArt.material())
 	for c in tub.get_children():
 		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

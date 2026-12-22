@@ -94,7 +94,7 @@ func refresh_slot(i: int) -> void:
 		tag_labels[i].text = "(empty)"
 		return
 	var p: Dictionary = Data.PRODUCTS[s.pid]
-	tag_labels[i].text = "%s  %s" % [p.name.left(18), Mk.money(Game.get_price(s.pid))]
+	tag_labels[i].text = "%s  %s" % [_short(p.name), Mk.money(Game.get_price(s.pid))]
 	var cap := Data.slot_capacity(s.pid)
 	var nx := 3
 	var nz := 4
@@ -140,6 +140,13 @@ func refresh_slot(i: int) -> void:
 			nl.visibility_range_end = 6.0
 			n.add_child(nl)
 
+## Name for the price strip: no brackets, cut at a whole word when it's too long.
+static func _short(nm: String) -> String:
+	nm = nm.get_slice(" (", 0)
+	while nm.length() > 20 and nm.contains(" "):
+		nm = nm.left(nm.rfind(" "))
+	return nm.trim_suffix(" &")
+
 static var _parts_cache := {}
 
 static func _item_parts(pid: String, p: Dictionary, size: Vector3) -> Array:
@@ -151,31 +158,16 @@ static func _item_parts(pid: String, p: Dictionary, size: Vector3) -> Array:
 	return _parts_cache[pid]
 
 static func make_item(parent: Node3D, p: Dictionary, size: Vector3, pos: Vector3) -> void:
-	var c: Color = p.color
-	match p.shape:
-		"bottle":
-			Mk.cyl(parent, size.x * 0.45, size.x * 0.5, size.y * 0.8, c, pos + Vector3(0, size.y * 0.4, 0), 10)
-			Mk.cyl(parent, size.x * 0.3, size.x * 0.3, size.y * 0.2, Color(0.95, 0.95, 0.95), pos + Vector3(0, size.y * 0.9, 0), 8)
-			Mk.cyl(parent, size.x * 0.51, size.x * 0.51, size.y * 0.3, Color(0.97, 0.97, 0.97), pos + Vector3(0, size.y * 0.4, 0), 10)
-		"bag":
-			Mk.box(parent, Vector3(size.x, size.y, size.z * 0.6), c, pos + Vector3(0, size.y * 0.5, 0))
-			Mk.box(parent, Vector3(size.x * 0.7, size.y * 0.35, size.z * 0.62), Color(0.97, 0.97, 0.97), pos + Vector3(0, size.y * 0.6, 0))
-		"pot":
-			if p.has("plant"):
-				var pc := ItemVis.plant_cup(p.plant)   # the real plant in a clear lidded cup
-				pc.position = pos
-				parent.add_child(pc)
-			else:
-				Mk.cyl(parent, size.x * 0.35, size.x * 0.28, size.y * 0.35, Color(0.15, 0.15, 0.15), pos + Vector3(0, size.y * 0.17, 0), 8)
-		"tank":
-			Mk.box(parent, size * Vector3(0.95, 0.85, 0.9), Mk.clear_mat(Color(0.7, 0.9, 1.0, 0.35)), pos + Vector3(0, size.y * 0.43, 0))
-			Mk.box(parent, Vector3(size.x * 0.95, size.y * 0.06, size.z * 0.9), Color(0.1, 0.1, 0.1), pos + Vector3(0, size.y * 0.88, 0))
-		"decor":
-			Mk.box(parent, size * Vector3(1, 0.9, 1), Color(0.85, 0.8, 0.7), pos + Vector3(0, size.y * 0.45, 0))
-			Mk.sphere(parent, size.x * 0.3, c, pos + Vector3(0, size.y * 0.5, size.z * 0.4), Vector3(1, 1, 0.4), 8)
-		_:
-			Mk.box(parent, size, c, pos + Vector3(0, size.y * 0.5, 0))
-			Mk.box(parent, Vector3(size.x * 1.01, size.y * 0.25, size.z * 1.01), Color(0.97, 0.97, 0.97), pos + Vector3(0, size.y * 0.7, 0))
+	if p.has("plant"):
+		var pc := ItemVis.plant_cup(p.plant)   # the real plant in a clear lidded cup
+		pc.position = pos
+		parent.add_child(pc)
+	elif p.has("decor"):
+		var d := ItemVis.decor_piece(p.decor, size * Vector3(1.6, 1.3, 1.1))
+		d.position = pos
+		parent.add_child(d)
+	else:
+		ItemArt.build(parent, p.id, p, size, pos)
 
 func refresh_all() -> void:
 	for i in range(sd.slots.size()):

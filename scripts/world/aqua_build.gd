@@ -29,13 +29,12 @@ static func bubbles(parent: Node, pos: Vector3, height: float, amount := 12, spr
 	return p
 
 ## Returns a Node3D; meta "hide" holds an Array of local hide points.
-static func decor(id: String, water_h: float) -> Node3D:
+static func decor(id: String, water_h: float, lite := false) -> Node3D:
 	var d: Dictionary = Data.DECOR[id]
 	var s: float = d.size
 	var c: Color = d.color
 	var root := Node3D.new()
 	root.name = "Decor_" + id
-	var dark := Color(0.04, 0.04, 0.05)
 	var hide := []
 	var doors := []
 	match d.kind:
@@ -43,7 +42,7 @@ static func decor(id: String, water_h: float) -> Node3D:
 			# a classic aquarium skull ornament: a cranium resting flat on the gravel, big eye sockets,
 			# a two-hole nose, stubby upper teeth and a jagged hole broken out of the back of the top.
 			# Small fish swim in through the openings and can be seen inside through the eye sockets.
-			_skull_shell(root, s, c)
+			_skull_shell(root, s, c, lite)
 			_skull_teeth(root, s, c)
 			for sx in [-1.0, 1.0]:
 				# straight and level through the middle of an eye socket, so the body clears its rim
@@ -54,34 +53,13 @@ static func decor(id: String, water_h: float) -> Node3D:
 			root.set_meta("roam", Vector3(s * 0.19, s * 0.07, s * 0.2))   # room to swim around inside
 			root.set_meta("max_fish", s * 0.45)                          # longest fish that fits in
 		"castle":
-			Mk.box(root, Vector3(s, s * 0.7, s * 0.7), c, Vector3(0, s * 0.35, 0))
-			for x in [-1, 1]:
-				for z in [-1, 1]:
-					Mk.cyl(root, s * 0.15, s * 0.15, s * 1.0, c.lightened(0.05), Vector3(x * s * 0.5, s * 0.5, z * s * 0.35), 8)
-					Mk.cyl(root, 0.0, s * 0.19, s * 0.3, Color(0.6, 0.15, 0.15), Vector3(x * s * 0.5, s * 1.15, z * s * 0.35), 8)
-			Mk.box(root, Vector3(s * 0.28, s * 0.38, 0.01), dark, Vector3(0, s * 0.19, s * 0.355))
-			for i in range(4):
-				Mk.box(root, Vector3(s * 0.12, s * 0.1, s * 0.7), c, Vector3(-s * 0.3 + i * s * 0.2, s * 0.75, 0))
 			hide.append(Vector3(0, s * 0.3, 0))
 			doors.append(Vector3(0, s * 0.19, s * 0.5))
 		"ship":
-			var hull := Node3D.new()
-			hull.rotation = Vector3(0.15, 0.3, 0.28)
-			root.add_child(hull)
-			Mk.box(hull, Vector3(s * 1.4, s * 0.45, s * 0.55), c, Vector3(0, s * 0.25, 0))
-			Mk.prism(hull, Vector3(s * 0.55, s * 0.4, s * 0.45), c, Vector3(-s * 0.85, s * 0.27, 0)).rotation.z = PI * 0.5
-			Mk.cyl(hull, s * 0.03, s * 0.04, s * 0.9, c.darkened(0.2), Vector3(s * 0.1, s * 0.9, 0), 6)
-			Mk.box(hull, Vector3(s * 0.04, s * 0.35, s * 0.5), Color(0.8, 0.75, 0.6, 0.8), Vector3(s * 0.12, s * 0.95, 0))
-			Mk.box(hull, Vector3(s * 0.3, s * 0.2, 0.01), dark, Vector3(s * 0.2, s * 0.22, s * 0.28))
-			hide.append(hull.transform * Vector3(s * 0.1, s * 0.22, 0))
-			doors.append(hull.transform * Vector3(s * 0.2, s * 0.22, s * 0.48))
+			var hull := Transform3D(Basis.from_euler(Vector3(0.15, 0.3, 0.28)), Vector3.ZERO)
+			hide.append(hull * Vector3(s * 0.1, s * 0.22, 0))
+			doors.append(hull * Vector3(s * 0.2, s * 0.22, s * 0.48))
 		"chest":
-			Mk.box(root, Vector3(s, s * 0.55, s * 0.62), c, Vector3(0, s * 0.275, 0))
-			var lid := Mk.box(root, Vector3(s, s * 0.08, s * 0.62), c.darkened(0.1), Vector3(0, s * 0.6, -s * 0.2))
-			lid.rotation.x = -0.9
-			Mk.box(root, Vector3(s * 0.9, s * 0.05, s * 0.55), Color(1, 0.84, 0.2), Vector3(0, s * 0.53, 0)).material_override = \
-				Mk.mat(Color(1, 0.84, 0.2), 0.3, 0.8, 0.4)
-			Mk.box(root, Vector3(s * 1.02, s * 0.06, s * 0.64), Color(0.8, 0.65, 0.2), Vector3(0, s * 0.3, 0))
 			bubbles(root, Vector3(0, s * 0.6, 0), water_h - s * 0.6, 6, 0.02)
 		"driftwood":
 			# gnarled, tapering branches with knots, broken twig stubs and weathered grain
@@ -96,22 +74,12 @@ static func decor(id: String, water_h: float) -> Node3D:
 			w3.position = Vector3(-s * 0.35, s * 0.55, s * 0.05)
 			w3.rotation = Vector3(0.2, 0, 0.7)
 		"cave":
-			Mk.sphere(root, s * 0.5, c, Vector3(-s * 0.45, s * 0.3, 0), Vector3(0.7, 1.2, 1.0), 10)
-			Mk.sphere(root, s * 0.5, c.darkened(0.1), Vector3(s * 0.45, s * 0.28, 0), Vector3(0.8, 1.1, 1.0), 10)
-			Mk.sphere(root, s * 0.5, c.lightened(0.05), Vector3(0, s * 0.72, 0), Vector3(1.8, 0.55, 1.0), 10)
-			Mk.box(root, Vector3(s * 0.6, s * 0.4, s * 0.1), dark, Vector3(0, s * 0.25, -s * 0.45))
 			hide.append(Vector3(0, s * 0.25, 0))
 			doors.append(Vector3(0, s * 0.25, s * 0.62))   # the open front (the back is closed off)
 		"hut":
-			Mk.sphere(root, s * 0.5, c, Vector3(0, 0, 0), Vector3(1, 1.1, 1), 12)
-			Mk.sphere(root, s * 0.17, dark, Vector3(0, s * 0.12, s * 0.42), Vector3(1, 1.2, 0.4), 8)
 			hide.append(Vector3(0, s * 0.18, 0))
 			doors.append(Vector3(0, s * 0.12, s * 0.62))
 		"diver":
-			Mk.cyl(root, s * 0.16, s * 0.2, s * 0.55, Color(0.85, 0.8, 0.6), Vector3(0, s * 0.3, 0), 10)
-			Mk.sphere(root, s * 0.22, Mk.mat(c, 0.3, 0.8), Vector3(0, s * 0.72, 0), Vector3.ONE, 12)
-			Mk.sphere(root, s * 0.11, Color(0.1, 0.25, 0.3), Vector3(0, s * 0.74, s * 0.15), Vector3(1, 1, 0.5), 8)
-			Mk.box(root, Vector3(s * 0.5, s * 0.08, s * 0.4), Color(0.3, 0.3, 0.3), Vector3(0, s * 0.03, 0))
 			bubbles(root, Vector3(0, s * 0.95, 0), water_h - s, 5, 0.005)
 		"volcano":
 			var top := _volcano(root, s, c)
@@ -122,27 +90,10 @@ static func decor(id: String, water_h: float) -> Node3D:
 				[Vector3(0, s * 0.42, 0), Vector3(0, s * 0.42, 0), s * 0.3],
 				[Vector3(0, s * 0.66, 0), Vector3(0, s * 0.66, 0), s * 0.2]])
 		"log":
-			var lg := Mk.cyl(root, s * 0.24, s * 0.26, s * 1.2, c, Vector3(0, s * 0.24, 0), 10)
-			lg.rotation.z = PI * 0.5
-			for sx in [-1, 1]:
-				var e := Mk.cyl(root, s * 0.18, s * 0.18, 0.004, dark, Vector3(sx * s * 0.605, s * 0.24, 0), 10)
-				e.rotation.z = PI * 0.5
-			Mk.sphere(root, s * 0.12, Color(0.2, 0.45, 0.15), Vector3(s * 0.1, s * 0.48, 0), Vector3(1.6, 0.4, 1.2), 8)
 			hide.append(Vector3(0, s * 0.24, 0))
 			doors.append(Vector3(s * 0.75, s * 0.24, 0))
-		"ruins":
-			Mk.box(root, Vector3(s * 1.2, s * 0.08, s * 0.6), c.darkened(0.1), Vector3(0, s * 0.04, 0))
-			for i in range(3):
-				var hh := s * (0.9 - i * 0.25)
-				Mk.cyl(root, s * 0.08, s * 0.09, hh, c, Vector3(-s * 0.45 + i * s * 0.45, hh * 0.5 + s * 0.08, -s * 0.1), 10)
-			var fallen := Mk.cyl(root, s * 0.08, s * 0.08, s * 0.7, c, Vector3(s * 0.15, s * 0.16, s * 0.2), 10)
-			fallen.rotation = Vector3(0, 0.4, PI * 0.5)
-			Mk.box(root, Vector3(s * 0.6, s * 0.08, s * 0.22), c, Vector3(-s * 0.22, s * 0.95, -s * 0.1))
-		"rocks":
-			for i in range(5):
-				var r := s * randf_range(0.2, 0.35)
-				Mk.sphere(root, r, c.lightened(randf() * 0.1), Vector3(randf_range(-0.5, 0.5) * s, r * 0.7,
-					randf_range(-0.3, 0.3) * s), Vector3(1.0, randf_range(0.6, 1.0), 1.0), 8)
+	if not d.kind in ["skull", "driftwood", "volcano"]:
+		root.set_meta("solids_fixed", DecorBuild.build(root, id, d.kind, s, c))
 	root.set_meta("hide", hide)
 	root.set_meta("doors", doors)
 	root.set_meta("size", s)
@@ -297,9 +248,9 @@ static func _skull_round_holes() -> Array:
 		[Vector2(-0.06, -0.22), Vector2(0.05, 0.1)], [Vector2(0.06, -0.22), Vector2(0.05, 0.1)]]
 
 ## The cranium and upper jaw as a thin shell with a darker inside wall.
-static func _skull_shell(root: Node3D, s: float, c: Color) -> void:
-	var rings := 56
-	var segs := 96
+static func _skull_shell(root: Node3D, s: float, c: Color, lite := false) -> void:
+	var rings := 30 if lite else 56
+	var segs := 52 if lite else 96
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var dirs := []
@@ -330,9 +281,12 @@ static func _skull_shell(root: Node3D, s: float, c: Color) -> void:
 			st.add_index(i0 + 1); st.add_index(i1 + 1); st.add_index(i1)
 	st.generate_normals()
 	var mesh := st.commit()
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.9
+	var m := ShaderMaterial.new()          # weathered bone: stained, pitted, a little algae on top
+	m.shader = DecorBuild.SHADER
+	m.set_shader_parameter("sc", 1.0 / s)
+	m.set_shader_parameter("pits", 0.35)
+	m.set_shader_parameter("crust", Color(0.5, 0.47, 0.3))
+	m.set_shader_parameter("crust_amount", 0.4)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = m

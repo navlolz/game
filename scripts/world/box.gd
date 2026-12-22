@@ -98,6 +98,13 @@ func _build_look(col: Color, stripe: Color) -> void:
 		# hand holes on the ends
 		for sx in [-1, 1]:
 			Mk.box(self, Vector3(0.002, 0.03, 0.09), Color(0.15, 0.15, 0.17), Vector3(sx * (hx + 0.0016), hy * 0.45, 0))
+	elif content.type == "product":
+		var q := minf(size.y * 0.52, size.x * 0.4)
+		for side in [1.0, -1.0]:
+			var pic := ItemArt.picture(self, content.id, q, q)
+			if pic:
+				pic.position = Vector3(-hx * 0.45 * side, hy * 0.36, side * (hz + 0.0016))
+				pic.rotation.y = 0.0 if side > 0.0 else PI
 	StaticBatch.fuse(self)
 
 ## A printed photo of the species on the front and back, with its name underneath.

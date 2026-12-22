@@ -1112,6 +1112,9 @@ func refresh_storage_vis() -> void:
 				_store_box_mat.set_shader_parameter("size", Vector3(0.36, 0.3, 0.4))
 			Mk.box(storage_vis, Vector3(0.36, 0.3, 0.4), _store_box_mat, Vector3(x, 0.36 + lvl * 0.6, 0))
 			Mk.box(storage_vis, Vector3(0.362, 0.0015, 0.05), Mk.mat(Color(0.78, 0.62, 0.38), 0.2), Vector3(x, 0.511 + lvl * 0.6, 0))
+			var pic := ItemArt.picture(storage_vis, k, 0.15, 0.15)
+			if pic:
+				pic.position = Vector3(x + 0.07, 0.41 + lvl * 0.6, 0.2008)
 			Mk.box(storage_vis, Vector3(0.36, 0.06, 0.001), Data.PRODUCTS[k].color, Vector3(x, 0.32 + lvl * 0.6, 0.2006))
 			Mk.box(storage_vis, Vector3(0.365, 0.07, 0.405), Data.PRODUCTS[k].color, Vector3(x, 0.3 + lvl * 0.6, 0))
 			n += 1
