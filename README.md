@@ -35,6 +35,8 @@ external art assets.
   supplies, live fish and furniture; **Prices**; **Upgrades** (licenses, upgrades, expansions); **Staff**;
   **Bills**; **Decorate**; **FinFeed**; **Achievements**; **Store**. Orders arrive on a **delivery truck**
   at the back door about 11 game minutes later (4 with Express Delivery).
+- **Light switches:** the wall switch beside the back-room doors turns the store lights (E) and every aquarium light (F)
+  on and off; F on a tank switches just that one.
 - **Looks:** tank lights shine down through the water with rippling caustics on the gravel and soft
   light shafts; the street has neighbouring shops, parked cars, a crosswalk, curved street lights that come
   on at dusk, real grass, a brick store front with striped awnings, a lit sign and automatic glass doors.
@@ -107,7 +109,7 @@ external art assets.
 - **Decorate your store:** in the computer's **Decorate** tab pick the wall paint, trim colour and floor
   (tiles, checkerboard, wood planks, stone) and hang posters on 10 wall spots. Each design is bought once.
   A stylish store gets better reviews.
-- **Achievements:** 32 goals (sales, perfect change, breeding, cleaning, followers...) that pay cash bonuses.
+- **Achievements:** 32 goals (sales, perfect change, breeding, cleaning, followers...) that pay small cash bonuses.
   See the computer's Achievements tab.
 - **Sound:** all sounds and the background music are generated in code: door chime, register, coins and
   bills, splashes, bubbling filters, the delivery truck horn and more. Volume sliders and a mouse sensitivity slider are in the pause menu (Esc).

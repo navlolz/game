@@ -307,7 +307,7 @@ func _build_help() -> Control:
 [b]2. Stock shelves:[/b] pick up a product box and press {interact} on a shelf slot to put items out. Customers buy what's on the shelves. {secondary} takes one back.
 [b]3. Live fish:[/b] carry a fish box to a tank and press {interact} to release one fish ({secondary} releases all). Saltwater fish need a saltwater tank, sharks need the 300 gal Shark Tank. Corals need a reef light or they bleach.
 [b]4. Decorate:[/b] carry plants or decorations to a tank and press {interact}. Fish hide inside skulls, castles, caves and logs, and peck and play with live plants.
-[b]5. Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank ({interact} while carrying the box).
+[b]5. Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank ({interact} while carrying the box). {secondary} on a tank switches its light; the wall switch by the back-room doors does the store lights and all the tanks. Plants and corals need their light on to stay healthy.
 [b]6. Tank care:[/b] look at a tank and press {interact}. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!
 [b]7. Open the store:[/b] flip the sign by the front door. Check customers out at the register (scan items, then charge the card or count out the change).
 [b]8. Night:[/b] you close up yourself: from 5 PM, turn the front door sign to CLOSED to end the day (it closes by itself at midnight). You get a report of earnings. Bills (electricity, water, rent) arrive every 3 days. Pay them on the computer or face late fees, power cuts and lock-outs! Short of money? The Bills app offers an emergency bank loan.
@@ -1908,6 +1908,10 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 		tank_buttons.add_child(_lbl("Care actions", 20, Color(0.6, 0.9, 1)))
 		tank_buttons.add_child(_btn("Feed by hand (pour the flakes)", func():
 			main.start_feeding(t)))
+		if int(td.light) > 0:
+			tank_buttons.add_child(_btn("Turn light %s" % ("on" if td.get("lamp_off", false) else "off"), func():
+				t.set_lamp(td.get("lamp_off", false))
+				_refresh_tank(true)))
 		tank_buttons.add_child(_btn("Quick feed", func():
 			t.feed()
 			_after_tank()))

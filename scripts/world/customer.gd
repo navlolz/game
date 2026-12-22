@@ -157,7 +157,7 @@ func move_in_queue(i: int) -> void:
 		go_to(main.register.queue_spot(i))
 
 ## Builds what the customer is visibly holding from the cart.
-## Left hand: shopping basket (or the paid shopping bag). Right hand: fish / plant bags.
+## Left hand: shopping basket. Right hand: fish / plant bags. Once paid: the store's paper bag.
 func refresh_hands() -> void:
 	if holds.is_empty():
 		return
@@ -168,6 +168,9 @@ func refresh_hands() -> void:
 	arm_swing = [0.4, 0.4]
 	arm_out = [0.0, 0.0]
 	if hands_mode == "counter" or cart.is_empty():
+		return
+	if hands_mode == "paid":
+		_carry_paper_bag()
 		return
 	var bags := []
 	var goods := []
@@ -191,29 +194,41 @@ func refresh_hands() -> void:
 		arm_out[1] = 0.12
 	if goods.is_empty():
 		return
-	var carrier: Node3D
-	if hands_mode == "paid":
-		carrier = ItemVis.shopping_bag()
-		carrier.position = Vector3(-0.04, 0.0, 0.0)
-		carrier.rotation.y = PI * 0.5
-	else:
-		carrier = ItemVis.basket()
-		carrier.position = Vector3(-0.05, -0.2, 0.0)
-		carrier.rotation.y = PI * 0.5
-		var n := 0
-		for it in goods:
-			for _q in range(int(it.qty)):
-				if n >= 4:
-					break
-				var m := ItemVis.product(it.id)
-				m.scale = Vector3.ONE * 0.75
-				@warning_ignore("integer_division")
-				m.position = Vector3(-0.08 + (n % 2) * 0.16, 0.012, -0.05 + (n / 2) * 0.1)
-				carrier.add_child(m)
-				n += 1
+	var carrier := ItemVis.basket()
+	carrier.position = Vector3(-0.05, -0.2, 0.0)
+	carrier.rotation.y = PI * 0.5
+	var n := 0
+	for it in goods:
+		for _q in range(int(it.qty)):
+			if n >= 4:
+				break
+			var m := ItemVis.product(it.id)
+			m.scale = Vector3.ONE * 0.75
+			@warning_ignore("integer_division")
+			m.position = Vector3(-0.08 + (n % 2) * 0.16, 0.012, -0.05 + (n / 2) * 0.1)
+			carrier.add_child(m)
+			n += 1
 	holds[0].add_child(carrier)
 	arm_swing[0] = 0.15
 	arm_out[0] = 0.14
+
+## Everything that was paid for (fish and plants too) went into the store's paper bag at the till:
+## every shopper walks out with one, the top of their shopping showing.
+func _carry_paper_bag() -> void:
+	var bag := ItemVis.shopping_bag()
+	var n := 0
+	for it in cart:
+		for _q in range(1 if it.kind == "fish" else int(it.qty)):
+			if n >= 2:
+				break
+			var m := ItemVis.cart_item(it)
+			m.scale = Vector3.ONE * 0.6
+			m.position = Vector3(0, -0.373 + (0.17 if it.kind == "fish" else 0.21), -0.06 + n * 0.12)
+			bag.add_child(m)
+			n += 1
+	holds[0].add_child(bag)
+	arm_swing[0] = 0.12
+	arm_out[0] = 0.2       # wide side along the leg, clear of it
 
 func set_hands(mode: String) -> void:
 	hands_mode = mode

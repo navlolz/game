@@ -195,10 +195,11 @@ static func shopping_bag() -> Node3D:
 	var root := Node3D.new()
 	root.name = "ShoppingBag"
 	var b := paper_bag(Vector2(0.14, 0.26), 0.28, false)
-	b.position.y = -0.36
+	b.position.y = 0.012 - (0.28 - 0.02 + HANDLE_UP)      # the handles meet inside the closed fingers
 	root.add_child(b)
 	return root
 
+const HANDLE_UP := 0.125
 const KRAFT := Color(0.68, 0.54, 0.38)
 const PAPER_SHADER := preload("res://shaders/paper_bag.gdshader")
 static var _paper_mats := {}
@@ -206,7 +207,7 @@ static var _paper_mats := {}
 ## Brown paper carrier bag, origin at the middle of its base. w = depth (x) and width (z), h = height.
 ## The sides are creased inwards like a real gusset, the mouth flares a little and has a folded-over
 ## rim with a wavy edge, and it has twisted-paper handles and the store's logo on both faces. With
-## open = true the handles flop outwards so things can be dropped in.
+## open = true the handles flop outwards so things can be dropped in; otherwise they meet above the middle.
 static func paper_bag(w: Vector2, h: float, open: bool) -> Node3D:
 	var root := Node3D.new()
 	root.name = "PaperBag"
@@ -289,12 +290,16 @@ static func paper_bag(w: Vector2, h: float, open: bool) -> Node3D:
 	# twisted paper handles
 	for s in [-1.0, 1.0]:
 		var pts := []
-		for k in range(13):
-			var a := PI * k / 12.0
-			var up := sin(a) * 0.085
-			var lean := up * (0.95 if open else 0.12)
-			pts.append(Vector3(s * (hx * 1.035 + 0.004 + lean if open else hx * 1.03 + 0.003 - lean), h - 0.02 + up * (0.45 if open else 1.0),
-				-cos(a) * minf(0.05, hz * 0.45)))
+		for k in range(17):
+			var a := PI * k / 16.0
+			if open:
+				var up := sin(a) * 0.085
+				pts.append(Vector3(s * (hx * 1.035 + 0.004 + up * 0.95), h - 0.02 + up * 0.45, -cos(a) * minf(0.05, hz * 0.45)))
+			else:
+				# carried: both handles pulled up and together into one hand
+				var k01 := pow(sin(a), 0.7)
+				pts.append(Vector3(s * lerpf(hx * 1.03 + 0.003, 0.0035, k01), h - 0.02 + k01 * HANDLE_UP,
+					-cos(a) * lerpf(minf(0.05, hz * 0.45), 0.03, k01)))
 		_cord(root, pts, 0.0032, Mk.mat(KRAFT.darkened(0.14), 0.95))
 	# printed logo on both faces
 	for s in [-1.0, 1.0]:

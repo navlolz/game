@@ -44,6 +44,7 @@ var today := {}
 var uid_counter := 1
 var running := false          # true while a game is loaded and the world exists
 var power_out := false
+var store_lights := true      # the switch on the wall
 var water_off := false
 var locked_out := false
 var loan := 0.0               # owed to the bank (emergency loan), repaid a bit each night
@@ -313,6 +314,7 @@ func new_game() -> void:
 	text_msg("Mom", "Good luck on opening day, sweetie! So proud of you. Send me pictures of the fish!", "family")
 	text_msg("AquaSupply Co.", "Welcome! Orders from the computer in the back room arrive by truck within the hour.", "deal")
 	power_out = false
+	store_lights = true
 	water_off = false
 	locked_out = false
 	loan = 0.0
@@ -774,7 +776,7 @@ func save_game(world_boxes: Array) -> void:
 		"xp": xp, "expansion": expansion, "upgrades": upgrades, "licenses": licenses, "prices": prices,
 		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "employees": employees, "bills": bills,
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
-		"power_out": power_out, "water_off": water_off, "locked_out": locked_out, "loan": loan,
+		"power_out": power_out, "store_lights": store_lights, "water_off": water_off, "locked_out": locked_out, "loan": loan,
 		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts, "fans": fans,
 		"decor": decor, "decor_owned": decor_owned,
 		"messages": messages, "weather": weather, "forecast": forecast, "deal": deal,
@@ -842,6 +844,7 @@ func load_game() -> bool:
 			it.count = int(it.count)
 	uid_counter = int(d.uid_counter)
 	power_out = bool(d.get("power_out", false))
+	store_lights = bool(d.get("store_lights", true))
 	water_off = bool(d.get("water_off", false))
 	locked_out = bool(d.get("locked_out", false))
 	loan = float(d.get("loan", 0.0))

@@ -18,7 +18,9 @@ func _ready() -> void:
 	ok = ok and Game.set_decor("poster", "koi", 7)
 	var spent := m0 - Game.money
 	if Game.achievements.has("decor_8"):
-		spent += 150.0   # the Interior Designer achievement paid out along the way
+		for a in Data.ACHIEVEMENTS:
+			if a.id == "decor_8":
+				spent += float(a.reward)   # the Interior Designer achievement paid out along the way
 	var expect := 150.0 + 120.0 + 400.0
 	for i in range(4):
 		expect += float(Data.POSTERS[Data.POSTERS.keys()[i]].cost)

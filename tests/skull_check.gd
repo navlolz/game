@@ -104,6 +104,8 @@ func _physics_process(_d: float) -> void:
 				seen_hiding[fn] = true
 				hid += 1
 			continue
+		if f < 10:
+			continue      # the decorations were just dropped on top of them: give the fish a moment to move
 		var p: Vector3 = fn.position
 		# how far the fish's body (half its own clearance) sits inside a decoration
 		var pen: float = t.push_out_of_decor(p, fn.L * 0.15).distance_to(p)

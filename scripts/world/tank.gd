@@ -236,18 +236,19 @@ func push_out_of_decor(p: Vector3, r: float, skip = null, flat := false) -> Vect
 		if q.distance_squared_to(p) < 0.0000001:
 			return q
 		p = q
-	# still wedged between overlapping rocks: slide straight away from that decoration's middle
-	for d in decor_nodes:
-		if d == skip or not is_instance_valid(d):
-			continue
-		var away := Vector2(p.x - d.position.x, p.z - d.position.z)
-		if away.length() < 0.0001:
-			away = Vector2(1, 0)
-		for step in range(30):
-			if _push_once(p, r, skip, flat).distance_squared_to(p) < 0.0000001:
+	# still wedged between decorations, or one and the glass: the nearest open water
+	for ring in range(1, 41):
+		var reach := ring * 0.01
+		for k in range(17):
+			var dir := Vector3.UP
+			if k < 16:
+				var a := TAU * (k % 8) / 8.0
+				dir = Vector3(cos(a), 0.0 if k < 8 else 1.0, sin(a)).normalized()
+			if flat and k >= 8:
 				break
-			var a2 := away.normalized() * 0.003
-			p += Vector3(a2.x, 0, a2.y)
+			var c := p + dir * reach
+			if _push_once(c, r, skip, flat).distance_squared_to(c) < 0.0000001 and clamp_point(c, r).distance_squared_to(c) < 0.0000001:
+				return c
 	return p
 
 ## `flat`: for fish crawling on the gravel, push sideways only (never down into the floor).
@@ -578,7 +579,15 @@ func coral_count() -> int:
 
 ## True when the light can keep corals alive (a reef light that has power).
 func reef_lit() -> bool:
-	return int(td.light) in Data.REEF_LIGHTS and not Game.power_out
+	return int(td.light) in Data.REEF_LIGHTS and not Game.power_out and not td.get("lamp_off", false)
+
+## Is the tank's own light shining right now?
+func lamp_on() -> bool:
+	return int(td.light) > 0 and not td.get("lamp_off", false) and not Game.power_out and main != null and main.lights_on
+
+func set_lamp(on: bool) -> void:
+	td.lamp_off = not on
+	refresh_visuals()
 
 func sick_count() -> int:
 	var n := 0
@@ -1016,7 +1025,7 @@ func sim(hours: float, night := false) -> void:
 		dirt_rate *= 0.4
 	td.dirt = clampf(td.dirt + dirt_rate * hours, 0.0, 100.0)
 	var light_g: float = Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)].growth
-	if night or Game.power_out:
+	if night or Game.power_out or td.get("lamp_off", false):
 		light_g = 0.15
 	var eaters := 0.0
 	for f in alive:
@@ -1152,7 +1161,8 @@ func refresh_visuals() -> void:
 	_update_substrate(dirt)
 	_update_sponge()
 	var lt: Dictionary = Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)]
-	var on: bool = not Game.power_out and main != null and main.lights_on and int(td.light) > 0
+	var on := lamp_on()
+	_update_heat()
 	light.visible = on
 	light.light_color = lt.color
 	light.light_energy = lt.energy * 1.35
@@ -1178,6 +1188,7 @@ func refresh_visuals() -> void:
 	_update_labels()
 
 const GLASS_SHADER := preload("res://shaders/glass_algae.gdshader")
+const HEAT_SHADER := preload("res://shaders/heat_glow.gdshader")
 const SUBSTRATE_SHADER := preload("res://shaders/substrate.gdshader")
 var _sub_mat: ShaderMaterial
 var _pebbles: MultiMeshInstance3D
@@ -1256,7 +1267,7 @@ var heater_heating := true
 var _heater_glass: MeshInstance3D
 var _heater_elem: MeshInstance3D
 var _heater_led: MeshInstance3D
-var _heater_glow: OmniLight3D
+var _heater_glow: Node3D       # warm light on the glass and in the water; the gravel's part is in its shader
 # filter current, in water-local space (same space as the fish)
 var flow_src := Vector3.ZERO
 var flow_dir := Vector3.FORWARD
@@ -1278,13 +1289,23 @@ func refresh_equipment() -> void:
 		_heater_elem = Mk.cyl(equip_root, 0.006, 0.006, hl * 0.8, Color(0.35, 0.2, 0.15), hp - Vector3(0, hl * 0.05, 0), 8)
 		Mk.cyl(equip_root, 0.013, 0.013, 0.035, Color(0.08, 0.08, 0.09), hp + Vector3(0, hl * 0.5, 0), 10)
 		_heater_led = Mk.sphere(equip_root, 0.006, Color(0.25, 0.05, 0.05), hp + Vector3(0, hl * 0.5, 0.013), Vector3.ONE, 8)
-		_heater_glow = OmniLight3D.new()
-		_heater_glow.light_color = Color(1.0, 0.5, 0.2)
-		_heater_glow.light_energy = 0.9
-		_heater_glow.omni_range = 0.3
-		_heater_glow.shadow_enabled = false
-		_heater_glow.position = hp + Vector3(0.03, 0, 0.03)
+		_heater_glow = Node3D.new()
+		_heater_glow.position = hp
 		equip_root.add_child(_heater_glow)
+		var reach := 0.24
+		var tall := hl + reach * 1.6
+		# [quad size, position, turned to the side glass, strength]
+		for g in [[Vector2(reach * 2.0, tall), Vector3(0, 0, -0.022), false, 0.55], [Vector2(reach * 2.0, tall), Vector3(-0.021, 0, 0), true, 0.4],
+				[Vector2(0.13, hl + 0.1), Vector3(0, 0, 0.013), false, 0.5]]:
+			var gm := ShaderMaterial.new()
+			gm.shader = HEAT_SHADER
+			gm.set_shader_parameter("tube", hl * 0.8 / g[0].y)
+			gm.set_shader_parameter("strength", g[3])
+			gm.render_priority = 1
+			var gq := _clipped_quad(g[0], hp + g[1], g[2])
+			gq.material_override = gm
+			gq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_heater_glow.add_child(gq)
 		_apply_heater_lit()
 	if td.get("thermo", false):
 		_build_thermometer()
@@ -1847,6 +1868,24 @@ func _update_thermo() -> void:
 	_thermo_col.scale = Vector3(1, hgt, 1)
 	_thermo_col.position = _thermo_base + Vector3(0, hgt * 0.5, 0)
 
+## A glow quad at pos (tank space), facing the front or, if side is set, the side glass; cut off at the tank's walls.
+func _clipped_quad(size: Vector2, pos: Vector3, side: bool) -> MeshInstance3D:
+	var c := Vector2(pos.z if side else pos.x, pos.y)
+	var lim := Vector2((D if side else W) * 0.5 - 0.006, 0)
+	var x0 := maxf(c.x - size.x * 0.5, -lim.x) - c.x
+	var x1 := minf(c.x + size.x * 0.5, lim.x) - c.x
+	var y0 := maxf(c.y - size.y * 0.5, STAND_H + 0.02) - c.y
+	var y1 := minf(c.y + size.y * 0.5, STAND_H + H - 0.01) - c.y
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p in [Vector2(x0, y0), Vector2(x0, y1), Vector2(x1, y1), Vector2(x0, y0), Vector2(x1, y1), Vector2(x1, y0)]:
+		st.set_uv(p / size + Vector2(0.5, 0.5))
+		st.add_vertex(Vector3(0, p.y, p.x) if side else Vector3(p.x, p.y, 0))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.position = pos - (_heater_glow.position if _heater_glow else Vector3.ZERO)
+	return mi
+
 ## Water temperature: the heater warms it while its LED is on, it cools towards room temperature otherwise.
 func _sim_temp(delta: float) -> void:
 	var room := 21.5
@@ -1877,6 +1916,16 @@ func _apply_heater_lit() -> void:
 	_heater_led.material_override = Mk.mat(Color(1.0, 0.08, 0.05), 0.3, 0.0, 8.0) if on \
 		else Mk.mat(Color(0.25, 0.05, 0.05), 0.5)
 	_heater_glow.visible = on
+	_update_heat()
+
+## The heater's warm light on the gravel around it.
+func _update_heat() -> void:
+	if _sub_mat == null:
+		return
+	var on: bool = td.get("heater", false) and _powered and heater_heating and _heater_glow != null and is_instance_valid(_heater_glow)
+	_sub_mat.set_shader_parameter("heat", 2.4 if on else 0.0)
+	if on and is_inside_tree():
+		_sub_mat.set_shader_parameter("heat_pos", _heater_glow.global_position)
 
 var fish_step := 0.0        # how often the fish here need updating (see fish.gd)
 var _step_timer := randf() * 0.1
@@ -1894,12 +1943,12 @@ func _update_fish_step(delta: float) -> void:
 		return
 	var mid := global_transform * Vector3(0, STAND_H + H * 0.5, 0)
 	var d := cam.global_position.distance_to(mid)
-	if d < W + 1.5:
-		return
 	# a lamp's shadows redraw everything in the tank: only the tanks right in front of you get them
 	if _near != (d < W + (3.5 if _near else 3.0)):
 		_near = not _near
 		light.shadow_enabled = _want_shadow and _near
+	if d < W + 1.5:
+		return
 	var r := (W + H) * 0.6
 	if not (cam.is_position_in_frustum(mid) or cam.is_position_in_frustum(mid + cam.global_basis.x * r)
 			or cam.is_position_in_frustum(mid - cam.global_basis.x * r)):
@@ -1966,7 +2015,8 @@ func get_prompt(player, _hit := Vector3.ZERO) -> String:
 	var box = player.held
 	var title: String = spec.name
 	if box == null:
-		return "[E] Open %s   [R] Pack up (if empty)" % title
+		var sw := "" if int(td.light) <= 0 else "   [F] Light %s" % ("on" if td.get("lamp_off", false) else "off")
+		return "[E] Open %s%s   [R] Pack up (if empty)" % [title, sw]
 	var c: Dictionary = box.content
 	match c.type:
 		"fish":
@@ -1992,6 +2042,9 @@ func interact(player, action: String, _hit := Vector3.ZERO) -> void:
 	if box == null:
 		if action == "interact":
 			main.hud.open_tank(self)
+		elif action == "secondary" and int(td.light) > 0:
+			set_lamp(td.get("lamp_off", false))
+			Sfx.play_3d("click", global_position + Vector3(0, STAND_H + H, 0), -8.0, 1.0)
 		return
 	var c: Dictionary = box.content
 	if c.type == "fish":

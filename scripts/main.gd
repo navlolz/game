@@ -40,7 +40,8 @@ var staff_nodes := []
 var stock_claims := {}
 var truck = null
 var spawn_t := 3.0
-var lights_on := true
+var lights_on := true          # false once the day is over
+var ceil_mat: StandardMaterial3D
 var report_shown := false
 var exit_point := Vector3(-14, 0, 10)
 var storage_point := Vector3(-3.5, 0, -9.6)
@@ -817,12 +818,14 @@ func _build_shell() -> void:
 			Game.set_open(not Game.store_open)
 		elif action == "secondary" and not Game.store_open and Game.minutes >= Game.NIGHT_MIN:
 			Game.close_for_night()
+	_build_light_switch()
 	# ceiling lights
+	ceil_mat = Mk.mat(Color(1, 1, 0.97), 0.5, 0.0, 2.5).duplicate()
 	var nx := int(width / 4.0)
 	for i in range(nx):
 		for z in [-3.0, 2.5]:
 			var lp := Vector3(lx + (i + 0.5) * width / nx, h - 0.08, z)
-			Mk.box(shell, Vector3(1.2, 0.04, 0.3), Mk.mat(Color(1, 1, 0.97), 0.5, 0.0, 2.5), lp)
+			Mk.box(shell, Vector3(1.2, 0.04, 0.3), ceil_mat, lp)
 			if i % 2 == 0 or nx <= 4:
 				var ol := OmniLight3D.new()
 				ol.position = lp - Vector3(0, 0.3, 0)
@@ -885,6 +888,55 @@ func _build_posters() -> void:
 		t.outline_size = 6
 		var sub := Mk.label(n, pd.sub, 24, Vector3(0, -0.45, 0.02), Color(0.9, 0.9, 0.85))
 		sub.outline_size = 4
+
+## Wall plate beside the back-room doors: one rocker for the store's lights, one for every aquarium's.
+var _rockers := []
+func _build_light_switch() -> void:
+	var sw := Node3D.new()
+	sw.name = "LightSwitch"
+	sw.set_script(InteractScript)
+	sw.position = Vector3(1.32, 1.25, -5.994)
+	shell.add_child(sw)
+	var plate := Mk.mat(Color(0.42, 0.44, 0.46), 0.4, 0.6)      # brushed steel, so it stands out on the wall
+	Mk.box(sw, Vector3(0.15, 0.13, 0.008), plate, Vector3(0, 0, 0.002))
+	Mk.box(sw, Vector3(0.142, 0.122, 0.004), plate, Vector3(0, 0, 0.007))
+	_rockers = []
+	for i in range(2):
+		var x := -0.034 + i * 0.068
+		Mk.box(sw, Vector3(0.04, 0.074, 0.003), Mk.mat(Color(0.55, 0.55, 0.53), 0.6), Vector3(x, 0.006, 0.0085))
+		var r := Mk.box(sw, Vector3(0.036, 0.07, 0.009), Mk.mat(Color(0.96, 0.96, 0.94), 0.25), Vector3(x, 0.006, 0.011))
+		_rockers.append(r)
+		var l := Mk.label(sw, ["STORE", "TANKS"][i], 20, Vector3(x, -0.046, 0.0095), Color(0.97, 0.97, 0.97))
+		l.pixel_size = 0.0005
+		l.outline_size = 0
+	for sy in [-1.0, 1.0]:
+		var scr := Mk.cyl(sw, 0.0035, 0.0035, 0.002, Mk.mat(Color(0.6, 0.6, 0.6), 0.3, 0.8), Vector3(0, sy * 0.05, 0.0095), 10)
+		scr.rotation.x = PI * 0.5
+	var sb := Mk.collider(sw, Vector3(0.3, 0.34, 0.08), Vector3.ZERO, false)
+	sb.set_meta("interact", sw)
+	sw.prompt_fn = func(_p, _h):
+		return "[E] Store lights %s   [F] Aquarium lights %s" % ["off" if Game.store_lights else "on", "off" if _any_tank_lamp() else "on"]
+	sw.interact_fn = func(_p, action, _h):
+		if action == "interact":
+			Game.store_lights = not Game.store_lights
+			_update_daylight()
+		elif action == "secondary":
+			var on := not _any_tank_lamp()
+			for t in tanks:
+				t.set_lamp(on)
+		else:
+			return
+		Sfx.play_3d("click", sw.global_position, -4.0, 0.8)
+		_pose_rockers()
+	_pose_rockers()
+
+func _any_tank_lamp() -> bool:
+	return tanks.any(func(t): return is_instance_valid(t) and int(t.td.light) > 0 and not t.td.get("lamp_off", false))
+
+func _pose_rockers() -> void:
+	if _rockers.size() == 2 and is_instance_valid(_rockers[0]):
+		_rockers[0].rotation.x = -0.12 if Game.store_lights else 0.12
+		_rockers[1].rotation.x = -0.12 if _any_tank_lamp() else 0.12
 
 ## Double swing doors that hide the back room, like the ones to a supermarket's stockroom: they push
 ## open by themselves for the player and staff (they never block the way) and swing shut again.
@@ -1768,7 +1820,12 @@ func _update_daylight() -> void:
 			sl[0].visible = dark_out and bool(Sfx.gfx.lights)
 			sl[1].material_override = Mk.mat(Color(1.0, 0.85, 0.6) if dark_out else Color(0.8, 0.8, 0.75), 0.3, 0.0,
 				4.0 if dark_out else 0.0)
-	var on := lights_on and not Game.power_out
+	var on := lights_on and Game.store_lights and not Game.power_out
+	if ceil_mat:
+		ceil_mat.emission_energy_multiplier = 2.5 if on else 0.0
+		ceil_mat.albedo_color = Color(1, 1, 0.97) if on else Color(0.7, 0.71, 0.7)
+	if not on:
+		env.ambient_light_energy *= 0.6 if Game.store_lights else 0.45      # no light bouncing round the shop
 	var all_lights := bool(Sfx.gfx.lights)   # low graphics: every other ceiling light, a bit brighter
 	for i in range(interior_lights.size()):
 		var l = interior_lights[i]
