@@ -352,34 +352,37 @@ func show_main_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main_menu = Control.new()
 	main_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.12, 0.2)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	main_menu.add_child(bg)
-	var bubbles := Control.new()
-	bubbles.set_anchors_preset(Control.PRESET_FULL_RECT)
-	main_menu.add_child(bubbles)
-	for i in range(30):
-		var b := _lbl("o", randi_range(14, 40), Color(0.6, 0.9, 1.0, 0.25))
-		b.position = Vector2(randf() * 1600, randf() * 900)
-		bubbles.add_child(b)
-	main_menu.set_meta("bubbles", bubbles)
+	# a dark wash from the left, so the menu reads well over the aquarium
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(0.01, 0.05, 0.07, 0.94), Color(0.01, 0.05, 0.07, 0.72), Color(0.01, 0.05, 0.07, 0.0)])
+	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 4
+	var wash := TextureRect.new()
+	wash.texture = gt
+	wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	wash.anchor_right = 0.58
+	main_menu.add_child(wash)
+	var cover := ColorRect.new()
+	cover.color = Color(0.012, 0.045, 0.06)
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.show_behind_parent = true
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main_menu.add_child(cover)
+	main_menu.move_child(cover, 0)
+	_title_scene(cover)
 	var v := VBoxContainer.new()
-	v.anchor_left = 0.5
-	v.anchor_right = 0.5
 	v.anchor_top = 0.5
 	v.anchor_bottom = 0.5
-	v.offset_left = -300
-	v.offset_right = 300
-	v.offset_top = -220
-	v.add_theme_constant_override("separation", 14)
+	v.offset_left = 90
+	v.offset_right = 510
+	v.offset_top = -330
+	v.add_theme_constant_override("separation", 12)
 	main_menu.add_child(v)
-	var t := _lbl("AQUARIUM SHOP SIMULATOR", 46, Color(0.5, 0.95, 1.0))
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
-	var st := _lbl("Run your own fish store", 20, Color(0.8, 0.9, 1.0))
-	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(st)
+	_logo(v)
 	v.add_child(Control.new())
 	if Game.has_save():
 		var cb := _btn("Continue", func(): _start(true))
@@ -402,9 +405,49 @@ func show_main_menu() -> void:
 		qb.custom_minimum_size.y = 50
 		v.add_child(qb)
 	var c := _lbl("WASD + mouse to move, E to interact, H for help in game", 15, Color(0.6, 0.7, 0.8))
-	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(c)
 	root.add_child(main_menu)
+
+var title_scene
+## The menu shows at once; the tank is built right after and fades in.
+func _title_scene(cover: ColorRect) -> void:
+	for i in range(3):
+		await get_tree().process_frame
+	if main_menu == null or main_menu.has_meta("loading") or not is_instance_valid(cover):
+		return
+	title_scene = Node3D.new()
+	title_scene.set_script(preload("res://scripts/ui/title_scene.gd"))
+	main.add_child(title_scene)
+	title_scene.setup(main)
+	for i in range(3):
+		await get_tree().process_frame
+	if is_instance_valid(cover):
+		var tw := cover.create_tween()
+		tw.tween_property(cover, "color:a", 0.0, 1.2)
+		tw.tween_callback(cover.hide)
+
+func _logo(v: VBoxContainer) -> void:
+	var a := _lbl("Aquarium Shop", 76, Color(1.0, 0.9, 0.7))
+	a.add_theme_font_override("font", preload("res://assets/lobster.woff2"))
+	a.add_theme_color_override("font_shadow_color", Color(0.55, 0.14, 0.1))
+	a.add_theme_constant_override("shadow_offset_x", 4)
+	a.add_theme_constant_override("shadow_offset_y", 5)
+	v.add_child(a)
+	for c in [Color(0.95, 0.68, 0.2), Color(0.88, 0.4, 0.14), Color(0.68, 0.17, 0.12)]:
+		var r := ColorRect.new()
+		r.color = c
+		r.custom_minimum_size = Vector2(420, 7)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if c.r < 0.95:
+			var pull := MarginContainer.new()
+			pull.add_theme_constant_override("margin_top", -9)
+			pull.add_child(r)
+			v.add_child(pull)
+		else:
+			v.add_child(r)
+	var b := _lbl("SIMULATOR", 34, Color(0.45, 0.85, 0.85))
+	b.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
+	v.add_child(b)
 
 ## New Game: how tough should it be? The menu buttons make way for three choices.
 func _pick_difficulty(menu: VBoxContainer) -> void:
@@ -414,17 +457,17 @@ func _pick_difficulty(menu: VBoxContainer) -> void:
 	var v := VBoxContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		v.set("anchor_" + side, 0.5)
-	v.offset_left = -300
-	v.offset_right = 300
+	v.anchor_left = 0.0
+	v.anchor_right = 0.0
+	v.offset_left = 90
+	v.offset_right = 600
 	v.offset_top = -210
 	v.add_theme_constant_override("separation", 12)
 	main_menu.add_child(v)
 	var t := _lbl("How tough should business be?", 32, Color(0.5, 0.95, 1.0))
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	if Game.has_save():
 		var w := _lbl("This replaces your saved store as soon as the new one is saved.", 16, Color(1, 0.8, 0.5))
-		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(w)
 	for i in range(Data.DIFFICULTY.size()):
 		var d: Dictionary = Data.DIFFICULTY[i]
@@ -433,7 +476,6 @@ func _pick_difficulty(menu: VBoxContainer) -> void:
 		b.custom_minimum_size.y = 50
 		v.add_child(b)
 		var l := _lbl(d.desc, 16, Color(0.75, 0.85, 0.95))
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 	v.add_child(_btn("Back", func():
 		v.queue_free()
@@ -464,6 +506,9 @@ func _start(load_save: bool, how_hard := 1) -> void:
 	await get_tree().process_frame
 	main_menu.queue_free()
 	main_menu = null
+	if title_scene != null:
+		title_scene.leave()
+		title_scene = null
 	main.start_game(load_save, how_hard)
 	# the first frames of the store are the slow ones (the graphics get prepared): keep the loading
 	# screen up until the game is actually drawing smoothly, then fade it out
@@ -496,11 +541,6 @@ func _on_notify(text: String, col: Color) -> void:
 
 func _process(delta: float) -> void:
 	if main_menu != null:
-		for b in main_menu.get_meta("bubbles").get_children():
-			b.position.y -= delta * (20 + b.get_theme_font_size("font_size"))
-			if b.position.y < -50:
-				b.position.y = 950
-				b.position.x = randf() * 1600
 		return
 	if not game_ui.visible:
 		return

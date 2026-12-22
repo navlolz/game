@@ -343,7 +343,22 @@ func new_game(how_hard := 1) -> void:
 		{"type": "product", "id": "decor_skull", "count": 2, "pos": [4.2, 0.3, -8.5]},
 		{"type": "fish", "id": "guppy", "count": 8, "pos": [5.4, 0.3, -8.5]},
 	]
-	# the showpiece everyone sees first: a big planted aquarium on the back wall, with plenty of room for more fish
+	fixtures.append({"uid": next_uid(), "type": "tank_125", "slot": "back_0_1", "tank": showpiece_tank()})
+	var shelf := new_shelf_data("shelf_small")
+	shelf.slots[0] = {"pid": "flakes", "count": 8}
+	fixtures.append({"uid": next_uid(), "type": "shelf_small", "slot": "back_1_0", "shelf": shelf})
+	fixtures.append(snack_machine())
+	reset_today()
+	running = true
+	emit_signal("state_changed")
+	emit_signal("money_changed", money)
+
+func next_uid() -> int:
+	uid_counter += 1
+	return uid_counter
+
+## The showpiece everyone sees first: a big planted aquarium on the back wall, with plenty of room for more fish
+func showpiece_tank() -> Dictionary:
 	var tank := new_tank_data("tank_125")
 	tank.light = 2
 	for i in range(18):
@@ -357,19 +372,7 @@ func new_game(how_hard := 1) -> void:
 		if Data.PLANTS.has(q[0]):
 			tank.plants.append({"id": q[0], "x": q[1], "z": q[2], "growth": q[3], "keep": true})
 	tank.decor.append({"id": "driftwood", "x": 0.0, "z": -0.05, "rot": 0.4})
-	fixtures.append({"uid": next_uid(), "type": "tank_125", "slot": "back_0_1", "tank": tank})
-	var shelf := new_shelf_data("shelf_small")
-	shelf.slots[0] = {"pid": "flakes", "count": 8}
-	fixtures.append({"uid": next_uid(), "type": "shelf_small", "slot": "back_1_0", "shelf": shelf})
-	fixtures.append(snack_machine())
-	reset_today()
-	running = true
-	emit_signal("state_changed")
-	emit_signal("money_changed", money)
-
-func next_uid() -> int:
-	uid_counter += 1
-	return uid_counter
+	return tank
 
 func new_tank_data(type: String) -> Dictionary:
 	var salt: bool = Data.FIXTURES[type].water == "salt"
