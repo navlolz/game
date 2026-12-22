@@ -615,6 +615,7 @@ static func _coral(id: String, growth: float, bleach: float) -> Node3D:
 	mm.shader = PLANT_SHADER
 	root.set_meta("mat", mm)
 	root.set_meta("coral", true)
+	StaticBatch.fuse(root)      # dozens of polyps and branches -> two or three meshes
 	return root
 
 ## Recursive branching for staghorn / kenya tree corals.

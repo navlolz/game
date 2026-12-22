@@ -1,16 +1,17 @@
 extends Node3D
 ## Checkout counter with a customer queue.
-## The front customer puts their items on the belt. The player (or a hired cashier) scans them,
+## The front customer puts their items on the counter. The player (or a hired cashier) scans them,
 ## then takes cash and counts change from the drawer, or types the amount on the card terminal.
 ## Layout (local space): counter runs along Z; customers stand on +X, the cashier on -X.
 ## From the cashier's camera, +Z is screen-right.
 
 const CLICK_LAYER := 16
-const BELT_X := 0.18
-const SCAN_POS := Vector3(BELT_X, 1.0, -0.02)
-const BAG_POS := Vector3(BELT_X, 1.0, -0.42)
+const ITEMS_X := 0.18
+const SCAN_POS := Vector3(ITEMS_X, 1.0, -0.02)
+const BAG_POS := Vector3(ITEMS_X, 0.9755, -0.42)
 const BAG_IN_X := 0.0                      # open bag's centre, along x from BAG_POS
-const BAG_W := Vector2(0.2, 0.28)          # its footprint (x, z)
+const BAG_W := Vector2(0.21, 0.3)          # its footprint (x, z)
+const BAG_H := 0.24
 const TRAY_POS := Vector3(-0.24, 1.0, 0.12)
 const TERM_POS := Vector3(-0.26, 1.0, 0.62)
 const DRAWER_CLOSED_X := -0.22
@@ -92,23 +93,27 @@ func setup(p_main) -> void:
 	for z in [-0.4, 0.4]:
 		Mk.cyl(self, 0.008, 0.008, 3.4 - top, Color(0.55, 0.56, 0.58), Vector3(0, top + (3.4 - top) * 0.5, z), 6)
 		Mk.cyl(self, 0.03, 0.03, 0.015, Color(0.55, 0.56, 0.58), Vector3(0, 3.34, z), 10)
+	# the counter, till, drawer and terminal are built from hundreds of small shapes: merge what moves together
+	StaticBatch.fuse(self, [drawer, term_node, printer, tray_root, items_root])
+	StaticBatch.fuse(drawer)
+	StaticBatch.fuse(term_node)
+	StaticBatch.fuse(printer)
 	if Game.upgrade_level("comfy_queue") > 0:
 		add_lounge()
 	var body := Mk.collider(self, Vector3(0.8, 1.1, 2.4), Vector3(0, 0.55, 0))
 	body.set_meta("interact", self)
 	beep_player = AudioStreamPlayer3D.new()
 	beep_player.stream = _make_beep()
-	beep_player.volume_db = -8.0
+	beep_player.volume_db = -18.0
 	beep_player.bus = "SFX"
 	beep_player.unit_size = 2.0
 	beep_player.max_distance = 20.0
-	beep_player.position = Vector3(BELT_X, 1.1, 0)
+	beep_player.position = Vector3(ITEMS_X, 1.1, 0)
 	add_child(beep_player)
 	_update_displays()
 
 ## A realistic checkout counter: laminate cabinet with a stainless kick plate and corner trim, an
-## overhanging stone-look countertop with a rounded edge, a recessed conveyor with rollers and a
-## divider bar, a flatbed scanner with a glass window and laser lines, a bag carousel and an
+## overhanging stone-look countertop with a rounded edge, an inset mat for the shopping, a flatbed scanner with a glass window and laser lines, a paper bag standing open and an
 ## impulse-buy rack on the customer side.
 func _build_counter() -> void:
 	var lam := Mk.mat(Color(0.2, 0.34, 0.46), 0.55)
@@ -130,20 +135,9 @@ func _build_counter() -> void:
 	for x in [-0.43, 0.43]:
 		var e := Mk.cyl(self, 0.02, 0.02, 2.46, Color(0.8, 0.8, 0.78), Vector3(x, 0.955, 0), 12)
 		e.rotation.x = PI * 0.5
-	# conveyor: stainless frame, rubber belt, end rollers, side guards
-	Mk.box(self, Vector3(0.4, 0.03, 1.04), steel, Vector3(BELT_X, 0.98, 0.65))
-	var bm := ShaderMaterial.new()
-	bm.shader = preload("res://shaders/belt.gdshader")
-	var belt := Mk.box(self, Vector3(0.34, 0.012, 1.0), Color.WHITE, Vector3(BELT_X, 0.997, 0.65))
-	belt.material_override = bm
-	for z in [0.15, 1.15]:
-		var r := Mk.cyl(self, 0.012, 0.012, 0.34, Color(0.3, 0.3, 0.32), Vector3(BELT_X, 0.997, z), 10)
-		r.rotation.z = PI * 0.5
-	for x in [BELT_X - 0.19, BELT_X + 0.19]:
-		Mk.box(self, Vector3(0.015, 0.04, 1.04), steel, Vector3(x, 1.01, 0.65))
-	var bar := Mk.box(self, Vector3(0.035, 0.035, 0.3), Mk.mat(Color(0.9, 0.55, 0.1), 0.4), Vector3(BELT_X + 0.12, 1.022, 1.1))
-	bar.rotation.y = PI * 0.5
-	ItemVis.flat_label(self, "NEXT CUSTOMER", 14, Vector3(BELT_X + 0.12, 1.041, 1.1), Color(0.1, 0.1, 0.1)).rotation.y = PI * 0.5
+	# where customers set their shopping down: a thin inset rubber mat with a steel edge, flat on the counter
+	Mk.box(self, Vector3(0.4, 0.004, 0.98), steel, Vector3(ITEMS_X, 0.976, 0.68))
+	Mk.box(self, Vector3(0.38, 0.005, 0.96), Mk.mat(Color(0.13, 0.14, 0.16), 0.92), Vector3(ITEMS_X, 0.9775, 0.68))
 	# flatbed scanner: glass window with crossing red lines, and a scanner tower behind it
 	Mk.box(self, Vector3(0.32, 0.014, 0.18), steel, SCAN_POS)
 	Mk.box(self, Vector3(0.22, 0.016, 0.11), Mk.clear_mat(Color(0.25, 0.1, 0.1, 0.7)), SCAN_POS + Vector3(0, 0.001, 0))
@@ -152,26 +146,14 @@ func _build_counter() -> void:
 		ln.rotation.y = a
 	Mk.box(self, Vector3(0.3, 0.17, 0.04), dark, SCAN_POS + Vector3(0, 0.09, -0.09))
 	Mk.box(self, Vector3(0.2, 0.08, 0.004), Mk.clear_mat(Color(0.3, 0.08, 0.08, 0.75)), SCAN_POS + Vector3(0, 0.1, -0.068))
-	# bagging carousel: steel posts with plastic bags hanging open
-	Mk.box(self, Vector3(0.38, 0.01, 0.38), steel, BAG_POS)
-	for z in [-0.14, 0.14]:
-		Mk.cyl(self, 0.008, 0.008, 0.32, Color(0.7, 0.7, 0.72), BAG_POS + Vector3(-0.12, 0.16, z), 6)
-	Mk.box(self, Vector3(0.01, 0.01, 0.32), steel, BAG_POS + Vector3(-0.12, 0.32, 0))
-	# one bag hangs open from the rack, ready to take the scanned shopping (it sits on the platform,
-	# its handles looped over the bar); a stack of folded spares hangs flat behind it
-	var bag := Mk.clear_mat(Color(0.95, 0.95, 0.97, 0.38))
-	var bc := BAG_POS + Vector3(BAG_IN_X, 0, 0)
-	Mk.box(self, Vector3(BAG_W.x, 0.003, BAG_W.y), bag, bc + Vector3(0, 0.007, 0))                        # bottom
-	for sz in [-1, 1]:
-		Mk.box(self, Vector3(BAG_W.x, 0.22, 0.003), bag, bc + Vector3(0, 0.118, sz * BAG_W.y * 0.5))       # sides
-	for sx in [-1, 1]:
-		Mk.box(self, Vector3(0.003, 0.22, BAG_W.y), bag, bc + Vector3(sx * BAG_W.x * 0.5, 0.118, 0))       # front / back
-	for sz in [-1, 1]:
-		# handles from the bag's back edge up over the rack bar
-		var hnd := Mk.box(self, Vector3(0.004, 0.11, 0.02), bag, BAG_POS + Vector3(-0.115, 0.27, sz * 0.08))
-		hnd.rotation.z = -0.25
-	for k in range(4):
-		Mk.box(self, Vector3(0.002, 0.2, 0.2), Mk.clear_mat(Color(0.95, 0.95, 0.97, 0.3)), BAG_POS + Vector3(-0.155 + k * 0.004, 0.22, 0))
+	# bagging: an open paper bag stands at the end of the counter, with a stack of flat ones beside it
+	var bag := ItemVis.paper_bag(BAG_W, BAG_H, true)
+	bag.position = BAG_POS + Vector3(BAG_IN_X, 0, 0)
+	add_child(bag)
+	for k in range(5):
+		var flat := Mk.box(self, Vector3(0.15, 0.0035, 0.24), Mk.mat(ItemVis.KRAFT.darkened(0.03 * (k % 2)), 0.95),
+			Vector3(-0.27, 0.977 + k * 0.0038, -0.42) + Vector3((k % 3) * 0.003, 0, (k % 2) * 0.004))
+		flat.rotation.y = (k - 2) * 0.012
 	# impulse rack on the customer side: little tubs of fish food and water conditioner
 	var rack := Node3D.new()
 	rack.position = Vector3(0.43, 0.3, -0.75)
@@ -351,7 +333,7 @@ func _print_receipt(c) -> void:
 	txt.rotation.y = PI * 0.5
 	paper.add_child(txt)
 	paper.scale = Vector3(1, 0.02, 1)
-	Sfx.play_3d("printer", global_position + PRINTER_POS, -6.0 if player_busy else -14.0)
+	Sfx.play_3d("printer", global_position + PRINTER_POS, -15.0 if player_busy else -23.0)
 	var tw := paper.create_tween()
 	tw.tween_property(paper, "scale", Vector3.ONE, 0.9)   # feeding out
 	tw.tween_interval(0.35)
@@ -368,7 +350,7 @@ func finish(c, received: float) -> void:
 	Game.earn(received)
 	Game.today.customers += 1
 	Game.track("customers")
-	Sfx.play_3d("kaching", global_position + Vector3(0, 1.2, 0), -4.0 if player_busy else -13.0)
+	Sfx.play_3d("kaching", global_position + Vector3(0, 1.2, 0), -14.0 if player_busy else -22.0)
 	for it in c.cart:
 		if it.kind == "fish":
 			Game.today.fish_sold += it.qty
@@ -397,7 +379,7 @@ func _put_items_on_counter(c) -> void:
 			var node := ItemVis.cart_item(it)
 			var sc := 0.75 if (it.kind == "product" and Data.PRODUCTS[it.id].size in ["l", "xl"]) else 1.0
 			node.scale = Vector3.ONE * sc
-			node.position = _belt_slot(n)
+			node.position = _counter_slot(n)
 			node.rotation.y = randf_range(-0.3, 0.3)
 			items_root.add_child(node)
 			var u := {"name": nm, "price": price, "node": node, "scanned": false}
@@ -408,10 +390,11 @@ func _put_items_on_counter(c) -> void:
 	phase = "scan"
 	_update_displays()
 
-func _belt_slot(n: int) -> Vector3:
+func _counter_slot(n: int) -> Vector3:
 	@warning_ignore("integer_division")
-	var row := n / 6
-	return Vector3(BELT_X + (0.07 if n % 2 == 0 else -0.07) - row * 0.03, 1.005 + row * 0.02, 0.25 + (n % 6) * 0.15)
+	var row := n / 6         # six zig-zag along the mat, the next six fill the gaps, more go on top
+	var side := 1.0 if (n + row) % 2 == 0 else -1.0
+	return Vector3(ITEMS_X + side * 0.095, 0.98 + (row / 2) * 0.1, 0.28 + (n % 6) * 0.158)
 
 func _clear_counter() -> void:
 	_taken()
@@ -463,12 +446,12 @@ func scan_unit(i: int) -> void:
 	@warning_ignore("integer_division")
 	var layer := (k - 1) / 6
 	var slot := (k - 1) % 6
-	var dest := BAG_POS + Vector3(BAG_IN_X + (slot % 2 - 0.5) * 0.09, 0.01 + mini(layer, 2) * 0.09,
+	var dest := BAG_POS + Vector3(BAG_IN_X + (slot % 2 - 0.5) * 0.09, 0.07 + mini(layer, 1) * 0.08,
 		(int(slot / 2) - 1) * 0.085)
 	var tw := node.create_tween()
 	tw.tween_property(node, "position", SCAN_POS + Vector3(0, 0.08, 0), 0.18)
 	tw.tween_property(node, "position", dest, 0.22)
-	tw.parallel().tween_property(node, "scale", node.scale * 0.62, 0.22)
+	tw.parallel().tween_property(node, "scale", node.scale * 0.72, 0.22)
 	_update_displays()
 	if all_scanned():
 		_start_payment()
@@ -540,7 +523,7 @@ func _taken() -> void:
 func take_cash() -> void:
 	if phase != "pay_cash":
 		return
-	_snd("bill", -2.0)
+	_snd("bill", -11.0)
 	_taken()
 	for n in cash_nodes:
 		var tw: Tween = n.create_tween()
@@ -567,7 +550,7 @@ func change_counted() -> float:
 func add_change(v: float) -> void:
 	if phase != "change":
 		return
-	_snd("coin" if ItemVis.is_coin(v) else "bill", -6.0, randf_range(0.95, 1.08))
+	_snd("coin" if ItemVis.is_coin(v) else "bill", -15.0, randf_range(0.95, 1.08))
 	var p := ItemVis.money_piece(v)
 	var nb := 0
 	var nc := 0
@@ -934,7 +917,7 @@ func _refresh_overlay() -> void:
 		t += "Total: [b]%s[/b]\n" % Mk.money(scanned_total())
 		match phase:
 			"scan":
-				t += "[color=#bfe0ff]Click each item on the belt to scan it (%d left).[/color]" % left
+				t += "[color=#bfe0ff]Click each item on the counter to scan it (%d left).[/color]" % left
 			"pay_cash":
 				t += "[color=#a0ffa0]Customer pays CASH. Click their cash.[/color]"
 			"change":
@@ -1085,7 +1068,7 @@ func _beep(freq := 1600.0, dur := 0.09) -> void:
 	if beep_player == null:
 		return
 	beep_player.pitch_scale = freq / 1600.0
-	beep_player.volume_db = (-8.0 if dur >= 0.08 else -12.0) - (0.0 if player_busy else 10.0)
+	beep_player.volume_db = (-18.0 if dur >= 0.08 else -22.0) - (0.0 if player_busy else 8.0)
 	beep_player.play()
 
 ## Register sounds: full volume when you're working the till, quieter and from the counter when a
@@ -1094,7 +1077,7 @@ func _snd(name: String, vol: float, pitch := 1.0) -> void:
 	if player_busy:
 		Sfx.play(name, vol, pitch)
 	else:
-		Sfx.play_3d(name, global_position + Vector3(BELT_X, 1.05, 0), vol - 10.0, pitch)
+		Sfx.play_3d(name, global_position + Vector3(ITEMS_X, 1.05, 0), vol - 10.0, pitch)
 
 func _make_beep() -> AudioStreamWAV:
 	var rate := 22050

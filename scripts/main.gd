@@ -90,6 +90,10 @@ func _build_environment() -> void:
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = preload("res://shaders/sky.gdshader")   # gradient, sun, clouds, stars and moon
 	sky.sky_material = sky_mat
+	# the clouds drift all the time, so the sky's reflections are never finished: refresh a small copy a
+	# bit at a time instead of redrawing a big one every frame (that alone took a third of the frame)
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.92, 0.9, 0.86)
@@ -105,7 +109,8 @@ func _build_environment() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.08
 	sun.shadow_normal_bias = 2.5
-	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_max_distance = 50.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS   # each split redraws the scene
 	if Sfx.is_web():
 		# one shadow map instead of four cascades: each cascade redraws the whole town
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -983,6 +988,7 @@ func _build_backroom() -> void:
 	br.add_child(comp)
 	OfficeBuild.desk(comp)
 	OfficeBuild.chair(comp, Vector3(-0.1, 0, 0.75), 0.25)
+	StaticBatch.fuse(comp)
 	Mk.label(comp, "ORDER COMPUTER", 30, Vector3(0, 1.5, -0.2), Color(0.7, 0.9, 1))
 	var cb := Mk.collider(comp, Vector3(1.6, 1.4, 0.8), Vector3(0, 0.7, 0))
 	cb.set_meta("interact", comp)
@@ -996,6 +1002,7 @@ func _build_backroom() -> void:
 	rack.position = storage_rack_pos
 	br.add_child(rack)
 	OfficeBuild.rack(rack, 3.0, 0.6, 4, 0.6)
+	StaticBatch.fuse(rack)
 	storage_vis = Node3D.new()
 	rack.add_child(storage_vis)
 	Mk.label(rack, "STORAGE", 40, Vector3(0, 2.85, 0.31), Color(1, 0.8, 0.4))
@@ -1029,6 +1036,10 @@ func _backstock_total() -> int:
 func refresh_storage_vis() -> void:
 	if storage_vis == null:
 		return
+	var sig := str(Game.backstock)
+	if storage_vis.get_meta("sig", "") == sig:
+		return            # nothing went in or out
+	storage_vis.set_meta("sig", sig)
 	for c in storage_vis.get_children():
 		c.queue_free()
 	var n := 0
@@ -1627,9 +1638,11 @@ func _process(delta: float) -> void:
 	# auto feeders
 	var mi := int(Game.minutes)
 	if Game.upgrade_level("auto_feeders") > 0 and mi != last_feed_check:
-		if mi == 9 * 60 or mi == 17 * 60:
-			for t in tanks:
-				t.feed()
+		# "passed since the last look", not "exactly now": a slow frame can jump over a minute
+		for at in [9 * 60, 17 * 60]:
+			if last_feed_check >= 0 and last_feed_check < at and mi >= at:
+				for t in tanks:
+					t.feed()
 		last_feed_check = mi
 	_check_deliveries()
 	_autosave(delta)
@@ -1649,7 +1662,10 @@ func _process(delta: float) -> void:
 		hud.open_report()
 	_animate_doors(delta)
 	_animate_staff_doors(delta)
-	_update_daylight()
+	_daylight_t -= delta
+	if _daylight_t <= 0.0:
+		_daylight_t = 0.1
+		_update_daylight()
 	if weather_fx == null:
 		weather_fx = WeatherFxScript.new()
 		weather_fx.main = self
@@ -1657,6 +1673,7 @@ func _process(delta: float) -> void:
 	weather_fx.update(delta)
 	_tank_alerts()
 
+var _daylight_t := 0.0
 var _door_open := false
 func _animate_doors(delta: float) -> void:
 	var near := false

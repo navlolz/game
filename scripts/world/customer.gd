@@ -347,6 +347,8 @@ func give_up() -> void:
 		elif c.kind == "fish":
 			# the bagged fish go back into the tank they came from
 			var tk = c.get("tank")
+			if not is_instance_valid(tk):
+				tk = main.tank_for_fish(c.id, self)      # that tank was packed up meanwhile: any other that suits
 			if tk != null and is_instance_valid(tk):
 				for k in range(int(c.qty)):
 					tk.return_fish(c.id)

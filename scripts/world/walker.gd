@@ -231,6 +231,11 @@ func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := f
 	for part in [head] + arms:
 		for mi in part.find_children("*", "MeshInstance3D", true, false):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# each limb's little shapes become one mesh; the joints keep moving
+	var joints := legs + arms + knees + elbows + holds + [head, torso_node, head_node]
+	for j in [body_root] + joints:
+		if j != null and is_instance_valid(j):
+			StaticBatch.fuse(j, joints)
 	bubble = Mk.label(self, "", 34, Vector3(0, 2.1, 0), Color(1, 1, 1), true)
 	bubble.visible = false
 

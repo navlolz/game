@@ -14,6 +14,7 @@ var skull_bad := 0
 var skull_last := {}
 var skull_swim := 0.0
 var skull_who := {}
+var unwatched := false
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
@@ -50,6 +51,12 @@ func _physics_process(_d: float) -> void:
 	if t == null:
 		return
 	f += 1
+	if f % 60 == 1:
+		# stand in front of the tank: fish nobody can see take coarser steps (tank.fish_step), and only what
+		# the player can see has to be clean
+		main.player.global_position = t.approach_point()
+		if f > 60 and t.fish_step > 0.0:
+			print("the watched tank isn't updating every frame"); unwatched = true
 	if f % 900 == 120:
 		# send a small fish into a skull, so the test always sees one swimming around inside
 		for fn in t.fish_nodes:
@@ -119,6 +126,7 @@ func _physics_process(_d: float) -> void:
 	if f == 60 * 100:
 		print("skull entries/exits: %d, through the skull wall instead of the mouth: %d" % [skull_cross, skull_bad])
 		print("swam %.2f m inside the skull; fish inside: %s" % [skull_swim, skull_who.keys()])
-		var ok := worst < 0.003 and hid > 0 and skull_bad == 0 and skull_swim > 0.05
+		print("worst over the whole test: %.4f m (%s)" % [worst, worst_who])
+		var ok := not unwatched and worst < 0.003 and hid > 0 and skull_bad == 0 and skull_swim > 0.05
 		print("SKULL OK" if ok else "SKULL FAIL")
 		get_tree().quit(0 if ok else 1)

@@ -67,15 +67,18 @@ func _build() -> void:
 	match sp.shape:
 		"ray":
 			_build_ray()
+			_fuse_body()
 			return
 		"jelly":
 			_build_jelly()
 			return
 		"shrimp":
 			_build_shrimp()
+			_fuse_body()
 			return
 		"snail":
 			_build_snail()
+			_fuse_body()
 			return
 	var dims := {
 		"slim": Vector2(0.32, 0.17), "round": Vector2(0.48, 0.21), "guppy": Vector2(0.27, 0.15),
@@ -97,9 +100,10 @@ func _build() -> void:
 	body.scale = Vector3(w, h, L)
 	body.name = "Body"
 	body_root.add_child(body)
-	_build_face(h, w)
 	if sp.shape == "shark":
+		_build_face(body_root, h, w)
 		_build_shark(h, w, fin_col)
+		_fuse_body()
 		return
 	# tail: forked on fast swimmers, rounded on chunky ones, long and flowing on fancy fish
 	tail_pivot = Node3D.new()
@@ -140,6 +144,55 @@ func _build() -> void:
 	if sp.shape == "sword":
 		_fin(tail_pivot, [Vector3(0, -ts * 0.45, ts * 0.5), Vector3(0, -ts * 0.85, ts * 1.0),
 			Vector3(0, -ts * 0.8, ts * 2.3), Vector3(0, -ts * 0.6, ts * 1.2)], Color(0.1, 0.1, 0.1))
+	_build_details(h, w, fin_col)
+
+## Fins, barbels, eyes and mouth. Every fish of a species has the same ones, so they are built once,
+## fused into two or three meshes and shared; the eyes of fry stay separate because they're oversized.
+static var _detail_cache := {}
+
+func _build_details(h: float, w: float, fin_col: Color) -> void:
+	if not StaticBatch.enabled:
+		_build_face(body_root, h, w)
+		_build_fins(body_root, h, w, fin_col)
+		return
+	var key := String(data.sp)
+	if not _detail_cache.has(key):
+		var at := Node3D.new()
+		_build_fins(at, h, w, fin_col)
+		StaticBatch.fuse(at, [], true)
+		var face := Node3D.new()
+		_build_face(face, h, w)
+		_detail_cache[key] = {"fins": StaticBatch.bake(at), "face": StaticBatch.bake(face)}
+		eye_nodes.clear()
+		at.free()
+		face.free()
+	_add_parts(_detail_cache[key].fins)
+	if Game.is_fry(data):
+		_fry_face = Node3D.new()
+		body_root.add_child(_fry_face)
+		_build_face(_fry_face, h, w)
+	else:
+		_add_parts(_detail_cache[key].face)
+
+var _fry_face: Node3D
+
+## Sharks, rays, shrimp and snails: merge the little parts of the body and of the tail.
+func _fuse_body() -> void:
+	if tail_pivot:
+		StaticBatch.fuse(tail_pivot, [], true)
+	StaticBatch.fuse(body_root, [tail_pivot] + wings + eye_nodes, true)
+
+func _add_parts(parts: Array) -> void:
+	for d in parts:
+		var mi := MeshInstance3D.new()
+		mi.mesh = d[0]
+		mi.material_override = d[1]
+		mi.transform = d[3]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 12.0      # a few pixels at most from across the store
+		body_root.add_child(mi)
+
+func _build_fins(at: Node3D, h: float, w: float, fin_col: Color) -> void:
 	# dorsal fin, rooted on the back
 	var dh := h * 0.35
 	var d0 := -0.12
@@ -156,7 +209,7 @@ func _build() -> void:
 		d0 = 0.05
 	elif sp.shape == "fancy":
 		dh = h * 0.45
-	_fin(body_root, [Vector3(0, _top_y(d0) * h - h * 0.03, L * d0), Vector3(0, _top_y(d0 + 0.08) * h + dh * 0.85, L * (d0 + 0.1)),
+	_fin(at, [Vector3(0, _top_y(d0) * h - h * 0.03, L * d0), Vector3(0, _top_y(d0 + 0.08) * h + dh * 0.85, L * (d0 + 0.1)),
 		Vector3(0, _top_y(d1) * h + dh, L * (d1 + 0.02)), Vector3(0, _top_y(d1) * h + dh * 0.35, L * (d1 + 0.12)),
 		Vector3(0, _top_y(d1) * h - h * 0.03, L * d1)], fin_col)
 	# anal fin under the rear of the belly (big on tall fish)
@@ -166,22 +219,22 @@ func _build() -> void:
 	elif sp.shape in ["disc", "tang", "gourami"]:
 		ah = h * 0.18
 	var a0 := 0.05 if sp.shape not in ["disc", "tang"] else -0.05
-	_fin(body_root, [Vector3(0, _bot_y(a0) * h + h * 0.03, L * a0), Vector3(0, _bot_y(a0 + 0.1) * h - ah, L * (a0 + 0.14)),
+	_fin(at, [Vector3(0, _bot_y(a0) * h + h * 0.03, L * a0), Vector3(0, _bot_y(a0 + 0.1) * h - ah, L * (a0 + 0.14)),
 		Vector3(0, _bot_y(0.36) * h - ah * 0.5, L * 0.4), Vector3(0, _bot_y(0.36) * h + h * 0.03, L * 0.36)], fin_col)
 	if sp.shape == "gourami":  # feeler fins
 		for sd in [-1, 1]:
-			Mk.fan(body_root, [Vector3(sd * w * 0.2, _bot_y(-0.2) * h, -L * 0.2), Vector3(sd * w * 0.35, -h * 1.0, L * 0.1),
+			Mk.fan(at, [Vector3(sd * w * 0.2, _bot_y(-0.2) * h, -L * 0.2), Vector3(sd * w * 0.35, -h * 1.0, L * 0.1),
 				Vector3(sd * w * 0.3, -h * 0.95, L * 0.12)], sp.c2)
 	if sp.shape in ["pleco", "cory"]:  # barbels at the mouth
 		for sd in [-1, 1]:
-			Mk.cyl(body_root, 0.0015, 0.001, L * 0.1, sp.c2, Vector3(sd * w * 0.12, _bot_y(-0.44) * h, -L * 0.47), 4).rotation.x = 1.2
+			Mk.cyl(at, 0.0015, 0.001, L * 0.1, sp.c2, Vector3(sd * w * 0.12, _bot_y(-0.44) * h, -L * 0.47), 4).rotation.x = 1.2
 	# pectoral fins behind the gills, angled out, and small pelvic fins under the belly
 	for sd in [-1, 1]:
 		var px: float = _half_w(-0.2) * w * sd
-		_fin(body_root, [Vector3(px * 0.92, -h * 0.08, -L * 0.2), Vector3(px * 1.35, -h * 0.14, -L * 0.07),
+		_fin(at, [Vector3(px * 0.92, -h * 0.08, -L * 0.2), Vector3(px * 1.35, -h * 0.14, -L * 0.07),
 			Vector3(px * 1.25, -h * 0.27, -L * 0.03), Vector3(px * 0.92, -h * 0.2, -L * 0.13)], fin_col)
 		var vy := _bot_y(-0.05) * h
-		_fin(body_root, [Vector3(sd * w * 0.12, vy + h * 0.03, -L * 0.08), Vector3(sd * w * 0.3, vy - h * 0.15, L * 0.02),
+		_fin(at, [Vector3(sd * w * 0.12, vy + h * 0.03, -L * 0.08), Vector3(sd * w * 0.3, vy - h * 0.15, L * 0.02),
 			Vector3(sd * w * 0.2, vy - h * 0.1, L * 0.06), Vector3(sd * w * 0.1, vy + h * 0.02, L * 0.02)], fin_col)
 
 # ---------------------------------------------------------------- body shape
@@ -291,7 +344,7 @@ static func _body_mesh(shape: String) -> ArrayMesh:
 	return mesh
 
 ## Eyes (silver iris, black pupil) on the side of the head, and a mouth at the tip of the snout.
-func _build_face(h: float, w: float) -> void:
+func _build_face(at: Node3D, h: float, w: float) -> void:
 	var ez := -0.33 if sp.shape not in ["pleco", "cory"] else -0.3
 	var ey := _top_y(ez) * 0.35 + _mid_y(ez) * 0.65
 	var er := clampf(L * (0.065 if sp.shape in ["slim", "guppy", "round", "angel"] else 0.05), 0.003, 0.03)
@@ -299,9 +352,9 @@ func _build_face(h: float, w: float) -> void:
 		er = L * 0.022
 	for sd in [-1, 1]:
 		var ex: float = _half_w(ez) * w * 0.86 * sd
-		var iris := Mk.sphere(body_root, er, Mk.mat(Color(0.62, 0.52, 0.28), 0.25, 0.7), Vector3(ex, ey * h, L * ez), Vector3(0.3, 1, 1), 8)
+		var iris := Mk.sphere(at, er, Mk.mat(Color(0.62, 0.52, 0.28), 0.1, 0.3), Vector3(ex, ey * h, L * ez), Vector3(0.3, 1, 1), 8)
 		iris.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var pupil := Mk.sphere(body_root, er * 0.76, Mk.mat(Color(0.01, 0.01, 0.015), 0.04, 0.2), Vector3(ex + sd * er * 0.14, ey * h, L * ez), Vector3(0.3, 1, 1), 8)
+		var pupil := Mk.sphere(at, er * 0.76, Mk.mat(Color(0.01, 0.01, 0.015), 0.1, 0.3), Vector3(ex + sd * er * 0.14, ey * h, L * ez), Vector3(0.3, 1, 1), 8)
 		pupil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		eye_nodes.append(iris)
 		eye_nodes.append(pupil)
@@ -309,48 +362,52 @@ func _build_face(h: float, w: float) -> void:
 	var my := _mid_y(-0.49) * h - h * 0.04
 	if sp.shape == "guppy":
 		my = _top_y(-0.48) * h * 0.55      # small upturned mouth
-	Mk.sphere(body_root, L * 0.022, Color(0.1, 0.06, 0.06), Vector3(0, my, -L * 0.497), Vector3(1.4 * w / L * 3.0, 0.35, 0.4), 6)
+	Mk.sphere(at, L * 0.022, Mk.mat(Color(0.1, 0.06, 0.06), 0.1, 0.3), Vector3(0, my, -L * 0.497), Vector3(1.4 * w / L * 3.0, 0.35, 0.4), 6)
 
+static var _tail_cache := {}      # tail shapes are the same for every fish of a species
 const FIN_SHADER := preload("res://shaders/fin.gdshader")
 
 ## Big flowing tail for guppies, bettas and fancy goldfish: a broad delta that widens from the
 ## tail stalk to a rounded edge, with rays, spots and see-through tips that ripple as it swims.
 func _fancy_tail(ts: float, ped: float, style: String) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var nu := 22
-	var nv := 10
-	var guppy: bool = sp.shape == "guppy"
-	var grid := []
-	for j in range(nv + 1):
-		var v := float(j) / nv
-		var row := []
-		for i in range(nu + 1):
-			var u := float(i) / nu * 2.0 - 1.0
-			var y: float
-			var z: float
-			var x := 0.0
-			if style == "flow":
-				var half := lerpf(ped * 0.9, ts * 0.8, pow(v, 0.75))
-				y = u * half - ts * 0.12 * v * v
-				z = ts * v * (1.0 - 0.1 * u * u) + ts * 0.15 * v * v * absf(u)   # betta: long trailing lobes
-			else:
-				# fancy guppy delta: flares quickly from a narrow stalk into a broad, rounded fan,
-				# a scalloped trailing edge, a gentle droop and a slight cup so it isn't a flat card
-				var length := ts * (1.25 if guppy else 1.0)
-				var half := lerpf(ped * 0.85, ts * (0.78 if guppy else 0.7), sin(pow(v, 0.8) * PI * 0.5))
-				y = u * half - ts * 0.1 * v * v
-				z = length * v * (1.0 + 0.06 * (1.0 - u * u))                     # rounded, convex edge
-				z += ts * 0.035 * sin(u * 13.0 + float(j)) * pow(v, 6.0)          # scalloped margin
-				x = ts * 0.07 * u * u * v                                          # cupped
-			row.append(Vector3(x, y, z))
-		grid.append(row)
-	for j in range(nv):
-		for i in range(nu):
-			for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
-				st.set_uv(Vector2(float(q[0]) / nu, float(q[1]) / nv))
-				st.add_vertex(grid[q[1]][q[0]])
-	st.generate_normals()
+	var key := String(data.sp)
+	if not _tail_cache.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var nu := 22
+		var nv := 10
+		var guppy: bool = sp.shape == "guppy"
+		var grid := []
+		for j in range(nv + 1):
+			var v := float(j) / nv
+			var row := []
+			for i in range(nu + 1):
+				var u := float(i) / nu * 2.0 - 1.0
+				var y: float
+				var z: float
+				var x := 0.0
+				if style == "flow":
+					var half := lerpf(ped * 0.9, ts * 0.8, pow(v, 0.75))
+					y = u * half - ts * 0.12 * v * v
+					z = ts * v * (1.0 - 0.1 * u * u) + ts * 0.15 * v * v * absf(u)   # betta: long trailing lobes
+				else:
+					# fancy guppy delta: flares quickly from a narrow stalk into a broad, rounded fan,
+					# a scalloped trailing edge, a gentle droop and a slight cup so it isn't a flat card
+					var length := ts * (1.25 if guppy else 1.0)
+					var half := lerpf(ped * 0.85, ts * (0.78 if guppy else 0.7), sin(pow(v, 0.8) * PI * 0.5))
+					y = u * half - ts * 0.1 * v * v
+					z = length * v * (1.0 + 0.06 * (1.0 - u * u))                     # rounded, convex edge
+					z += ts * 0.035 * sin(u * 13.0 + float(j)) * pow(v, 6.0)          # scalloped margin
+					x = ts * 0.07 * u * u * v                                          # cupped
+				row.append(Vector3(x, y, z))
+			grid.append(row)
+		for j in range(nv):
+			for i in range(nu):
+				for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+					st.set_uv(Vector2(float(q[0]) / nu, float(q[1]) / nv))
+					st.add_vertex(grid[q[1]][q[0]])
+		st.generate_normals()
+		_tail_cache[key] = st.commit()
 	var m := ShaderMaterial.new()
 	m.shader = FIN_SHADER
 	fin_mats.append(m)
@@ -363,7 +420,7 @@ func _fancy_tail(ts: float, ped: float, style: String) -> void:
 	m.set_shader_parameter("spots", 1.0 if sp.shape == "guppy" else 0.3)
 	m.set_shader_parameter("seed", randf() * 10.0)
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+	mi.mesh = _tail_cache[key]
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tail_pivot.add_child(mi)
@@ -371,38 +428,41 @@ func _fancy_tail(ts: float, ped: float, style: String) -> void:
 ## Ordinary tails (forked, rounded, fan) as a real fin membrane: fin rays, a see-through edge, a
 ## colour that deepens outward and a ripple, using the same fin shader as the fancy tails.
 func _membrane_tail(ts: float, ped: float, style: String, col: Color) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var nu := 18
-	var nv := 7
-	var grid := []
-	for j in range(nv + 1):
-		var v := float(j) / nv
-		var row := []
-		for i in range(nu + 1):
-			var u := float(i) / nu * 2.0 - 1.0
-			var au := absf(u)
-			var ye: float
-			var ze: float
-			match style:
-				"round":
-					ye = u * ts * 0.72
-					ze = ts * (1.0 - 0.28 * u * u)
-				"fan":
-					ye = u * ts * 0.9
-					ze = ts * (1.12 - 0.14 * u * u)
-				_:   # forked: two pointed lobes with a notch in the middle
-					ye = u * ts * 0.85 * (1.0 + 0.1 * au)
-					ze = ts * (0.55 + 0.62 * pow(au, 1.25))
-			var y := lerpf(u * ped * 0.9, ye, pow(v, 0.85))
-			row.append(Vector3(ts * 0.03 * u * u * v, y, ze * v))
-		grid.append(row)
-	for j in range(nv):
-		for i in range(nu):
-			for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
-				st.set_uv(Vector2(float(q[0]) / nu, float(q[1]) / nv))
-				st.add_vertex(grid[q[1]][q[0]])
-	st.generate_normals()
+	var key := String(data.sp)
+	if not _tail_cache.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var nu := 18
+		var nv := 7
+		var grid := []
+		for j in range(nv + 1):
+			var v := float(j) / nv
+			var row := []
+			for i in range(nu + 1):
+				var u := float(i) / nu * 2.0 - 1.0
+				var au := absf(u)
+				var ye: float
+				var ze: float
+				match style:
+					"round":
+						ye = u * ts * 0.72
+						ze = ts * (1.0 - 0.28 * u * u)
+					"fan":
+						ye = u * ts * 0.9
+						ze = ts * (1.12 - 0.14 * u * u)
+					_:   # forked: two pointed lobes with a notch in the middle
+						ye = u * ts * 0.85 * (1.0 + 0.1 * au)
+						ze = ts * (0.55 + 0.62 * pow(au, 1.25))
+				var y := lerpf(u * ped * 0.9, ye, pow(v, 0.85))
+				row.append(Vector3(ts * 0.03 * u * u * v, y, ze * v))
+			grid.append(row)
+		for j in range(nv):
+			for i in range(nu):
+				for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+					st.set_uv(Vector2(float(q[0]) / nu, float(q[1]) / nv))
+					st.add_vertex(grid[q[1]][q[0]])
+		st.generate_normals()
+		_tail_cache[key] = st.commit()
 	var m := ShaderMaterial.new()
 	m.shader = FIN_SHADER
 	fin_mats.append(m)
@@ -414,7 +474,7 @@ func _membrane_tail(ts: float, ped: float, style: String, col: Color) -> void:
 	m.set_shader_parameter("spots", 0.15)
 	m.set_shader_parameter("seed", randf() * 10.0)
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+	mi.mesh = _tail_cache[key]
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tail_pivot.add_child(mi)
@@ -759,6 +819,7 @@ func _pick_action() -> void:
 ## Food just hit the water: dart over after a short reaction time.
 func on_food() -> void:
 	bites = 0
+	_waited = maxf(_waited, tank.fish_step)      # react right away, watched or not
 	if sp.shape == "jelly":
 		glow_flash = 1.0       # disturbed jellies flash
 	if not data.dead:
@@ -797,7 +858,22 @@ func _go_for_food() -> bool:
 	timer = 6.0
 	return true
 
-func _process(delta: float) -> void:
+## Fish nobody is looking at (behind you, off screen, across the store) think and move in bigger, rarer
+## steps; tank.fish_step is how long they may wait. Up close it is 0: every frame.
+var _waited := randf() * 0.05
+var _look_state := -1
+var _careful := 0.0
+
+func _process(frame_delta: float) -> void:
+	_waited += frame_delta
+	# (threading through a decoration's doorway needs small steps, watched or not)
+	if state in ["go_door", "go_hide", "hiding", "leave_hide"]:
+		_careful = 1.5         # and for a moment after, while it's nudged clear of the decoration
+	_careful -= frame_delta
+	if _waited < tank.fish_step and _careful <= 0.0:
+		return
+	var delta := _waited
+	_waited = 0.0
 	t += delta
 	if food_alert > 0.0:
 		food_alert -= delta
@@ -808,9 +884,11 @@ func _process(delta: float) -> void:
 					_pick_action()
 			else:
 				_pick_action()
-	if body_mat:
-		body_mat.set_shader_parameter("sick", 1.0 if data.sick and not data.dead else 0.0)
-		body_mat.set_shader_parameter("dead", 1.0 if data.dead else 0.0)
+	var look := 2 if data.dead else (1 if data.sick else 0)
+	if body_mat and look != _look_state:
+		_look_state = look
+		body_mat.set_shader_parameter("sick", 1.0 if look == 1 else 0.0)
+		body_mat.set_shader_parameter("dead", 1.0 if look == 2 else 0.0)
 	if data.dead:
 		_process_dead(delta)
 		return
@@ -1060,6 +1138,11 @@ func _update_growth() -> void:
 			body_mat.set_shader_parameter("fry", 0.0)
 		for e in eye_nodes:
 			e.scale = Vector3(0.3, 1, 1)
+		if _fry_face:          # grown up: swap to the shared adult face
+			_fry_face.queue_free()
+			_fry_face = null
+			eye_nodes.clear()
+			_add_parts(_detail_cache[String(data.sp)].face)
 	var belly := 1.0
 	if data.has("gravid"):
 		var tot: float = data.get("gest_total", 20.0)

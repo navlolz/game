@@ -97,6 +97,7 @@ func _build() -> void:
 			remove_child(c)
 			hood_pivot.add_child(c)
 			c.position -= hood_pivot.position
+	StaticBatch.fuse(hood_pivot, [light_strip])
 	light = SpotLight3D.new()
 	light.position = Vector3(0, STAND_H + H - 0.01, 0.0)
 	light.rotation.x = -PI * 0.5
@@ -1155,7 +1156,8 @@ func refresh_visuals() -> void:
 	light.visible = on
 	light.light_color = lt.color
 	light.light_energy = lt.energy * 1.35
-	light.shadow_enabled = on and bool(Sfx.gfx.get("shadows", false)) and bool(Sfx.gfx.get("glow", false))
+	_want_shadow = on and bool(Sfx.gfx.get("shadows", false)) and bool(Sfx.gfx.get("glow", false))
+	light.shadow_enabled = _want_shadow and _near
 	spill.visible = on and bool(Sfx.gfx.get("lights", true))
 	spill.light_color = lt.color
 	spill.light_energy = lt.energy * 0.35
@@ -1331,6 +1333,9 @@ func refresh_equipment() -> void:
 		_flow_specks(wp, Vector3(-1, 0, 0.15), 0.12, 24, Vector3(0.01, 0.02, 0.02))
 		_set_flow(wp, Vector3(-1, 0, 0.15), maxf(flow_power, 0.11), 0.0)
 		strength = maxf(strength, 0.8)
+	# merge the fixed bits of equipment; the parts that change (heater glow, sponge, thermometer column) stay
+	StaticBatch.fuse(equip_root, [_heater_glass, _heater_elem, _heater_led, _sponge, _thermo_col].filter(
+		func(m): return is_instance_valid(m)))
 	# bubbling / trickling sound near the tank while the filter or air pump runs
 	if _powered and (int(td.filter) > 0 or td.air):
 		var kind: String = ["bubbles", "bubbles", "trickle", "soft"][clampi(int(td.filter), 0, 3)]
@@ -1873,8 +1878,38 @@ func _apply_heater_lit() -> void:
 		else Mk.mat(Color(0.25, 0.05, 0.05), 0.5)
 	_heater_glow.visible = on
 
+var fish_step := 0.0        # how often the fish here need updating (see fish.gd)
+var _step_timer := randf() * 0.1
+var _want_shadow := false
+var _near := true          # close enough to notice the shadows the fish throw on the gravel
+
+func _update_fish_step(delta: float) -> void:
+	_step_timer -= delta
+	if _step_timer > 0.0:
+		return
+	_step_timer = 0.1
+	fish_step = 0.0
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var mid := global_transform * Vector3(0, STAND_H + H * 0.5, 0)
+	var d := cam.global_position.distance_to(mid)
+	if d < W + 1.5:
+		return
+	# a lamp's shadows redraw everything in the tank: only the tanks right in front of you get them
+	if _near != (d < W + (3.5 if _near else 3.0)):
+		_near = not _near
+		light.shadow_enabled = _want_shadow and _near
+	var r := (W + H) * 0.6
+	if not (cam.is_position_in_frustum(mid) or cam.is_position_in_frustum(mid + cam.global_basis.x * r)
+			or cam.is_position_in_frustum(mid - cam.global_basis.x * r)):
+		fish_step = 0.1
+	elif d > 7.0:
+		fish_step = 0.033
+
 func _process(delta: float) -> void:
 	_sim_temp(delta)
+	_update_fish_step(delta)
 	_vis_timer -= delta
 	if _vis_timer <= 0.0:
 		_vis_timer = 0.5

@@ -98,6 +98,7 @@ func _build_look(col: Color, stripe: Color) -> void:
 		# hand holes on the ends
 		for sx in [-1, 1]:
 			Mk.box(self, Vector3(0.002, 0.03, 0.09), Color(0.15, 0.15, 0.17), Vector3(sx * (hx + 0.0016), hy * 0.45, 0))
+	StaticBatch.fuse(self)
 
 ## A printed photo of the species on the front and back, with its name underneath.
 func _fish_pictures(hx: float, hy: float, hz: float) -> void:

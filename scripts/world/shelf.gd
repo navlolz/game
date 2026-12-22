@@ -54,6 +54,7 @@ func _build() -> void:
 	# store-blue kick plate with a ventilated toe recess
 	Mk.box(self, Vector3(W - 0.004, 0.1, 0.012), Mk.mat(Color(0.12, 0.35, 0.6), 0.35, 0.4), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
 	Mk.box(self, Vector3(W - 0.02, 0.012, 0.03), Mk.mat(Color(0.05, 0.05, 0.05), 0.9), Vector3(0, 0.006, DEPTH * 0.5 - 0.03))
+	StaticBatch.fuse(self)
 	for i in range(levels * cols):
 		var n := Node3D.new()
 		n.position = slot_pos(i)
@@ -81,9 +82,14 @@ func slot_at(hit: Vector3) -> int:
 
 func refresh_slot(i: int) -> void:
 	var n: Node3D = slot_nodes[i]
+	var s: Dictionary = sd.slots[i]
+	# every sale refreshes every shelf: only touch the slots that really changed
+	var sig := "%s|%d|%.2f" % [s.pid, int(s.count), Game.get_price(s.pid) if s.pid != "" else 0.0]
+	if n.get_meta("sig", "") == sig:
+		return
+	n.set_meta("sig", sig)
 	for c in n.get_children():
 		c.queue_free()
-	var s: Dictionary = sd.slots[i]
 	if s.pid == "":
 		tag_labels[i].text = "(empty)"
 		return
@@ -101,13 +107,48 @@ func refresh_slot(i: int) -> void:
 		"xl":
 			nx = 1; nz = 1; size = Vector3(0.48, 0.32, 0.36)
 	var sw := W / cols - 0.06
+	var spots := []
 	for k in range(mini(int(s.count), cap)):
 		@warning_ignore("integer_division")
 		var iz := k / nx
 		var ix := k % nx
 		var x := -sw * 0.5 + (ix + 0.5) * sw / nx
 		var z := DEPTH * 0.5 - 0.06 - iz * (DEPTH - 0.08) / nz
-		make_item(n, p, size, Vector3(x, 0, z))
+		spots.append(Vector3(x, 0, z))
+	if not StaticBatch.enabled:
+		for v in spots:
+			make_item(n, p, size, v)
+		return
+	# one model of the product, drawn once per item standing in the slot
+	var parts := _item_parts(s.pid, p, size)
+	for d in parts:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = d[0]
+		mm.instance_count = spots.size()
+		for k in range(spots.size()):
+			mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, spots[k]) * d[3])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = d[1]
+		mmi.cast_shadow = d[2]
+		n.add_child(mmi)
+	if p.shape == "pot" and p.has("plant"):      # printed names, only where you can read them
+		for k in range(mini(nx, spots.size())):
+			var nl := ItemVis.cup_label(p.plant)
+			nl.position += spots[k]
+			nl.visibility_range_end = 6.0
+			n.add_child(nl)
+
+static var _parts_cache := {}
+
+static func _item_parts(pid: String, p: Dictionary, size: Vector3) -> Array:
+	if not _parts_cache.has(pid):
+		var proto := Node3D.new()
+		make_item(proto, p, size, Vector3.ZERO)
+		_parts_cache[pid] = StaticBatch.bake(proto)
+		proto.free()
+	return _parts_cache[pid]
 
 static func make_item(parent: Node3D, p: Dictionary, size: Vector3, pos: Vector3) -> void:
 	var c: Color = p.color
