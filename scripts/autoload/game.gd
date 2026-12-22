@@ -881,6 +881,10 @@ func load_game() -> bool:
 					z = 0.95      # room for the neon sign and the counter
 				it.merge({"x": -7.988 if i < 7 else rx - 0.012, "z": z, "yaw": PI * 0.5 if i < 7 else -PI * 0.5})
 			decor.items.append(it)
+		# still the plain look it came with: gets the new one (the old colours stay free to pick)
+		if decor.wall == "white" and decor.trim == "marine" and decor.floor == "gray":
+			for k in ["wall", "trim", "floor"]:
+				decor[k] = Data.DECOR_START[k]
 	decor_owned = Array(d.get("decor_owned", []))
 	money = float(d.money)
 	day = int(d.day)
@@ -987,11 +991,11 @@ func set_decor(kind: String, id: String) -> bool:
 ## 0..10: how nicely the store is decorated (custom paint, trim, floor and posters).
 func decor_score() -> int:
 	var sc := 0
-	if decor.wall != "white":
+	if not decor.wall in ["white", "cream"]:
 		sc += 2
-	if decor.trim != "marine":
+	if not decor.trim in ["marine", "teal"]:
 		sc += 1
-	if decor.floor != "gray":
+	if not decor.floor in ["gray", "caramel"]:
 		sc += 2
 	if not decor.get("mural", "none") in ["none", Data.DECOR_START.mural]:
 		sc += 1

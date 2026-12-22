@@ -55,6 +55,8 @@ static func mural(shell: Node3D, rx: float, wall: Color, trim: Color) -> void:
 	for q in [[-8.0, -1.0, 0.02], [-1.0, 1.0, 2.42], [1.0, rx, 0.02]]:
 		_pane(g, Vector3(q[0], 0, -6 + o), Vector3(q[1], 0, -6 + o), q[2], 3.35, Vector3.BACK, 20.0 + q[0], 20.0 + q[1])
 	_pane(g, Vector3(rx - o, 0, -6), Vector3(rx - o, 0, 6), 0.02, 3.35, Vector3.LEFT, 20.0 + rx, 32.0 + rx)
+	for q in [[-8.0, -1.27], [1.27, rx]]:       # and under the front windows
+		_pane(g, Vector3(q[1], 0, 6 - o), Vector3(q[0], 0, 6 - o), 0.02, 0.9, Vector3.FORWARD, 40.0 + q[1], 40.0 + q[0])
 	g.commit(shell, m).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static var _rug_mats := {}

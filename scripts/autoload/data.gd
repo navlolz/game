@@ -553,6 +553,7 @@ func slot_by_id(expansion: int, id: String) -> Dictionary:
 
 # ------------------------------------------------------------------ store decoration
 const WALL_PAINTS := {
+	"cream": {"name": "Vintage Cream", "color": Color(0.93, 0.86, 0.72), "cost": 0},
 	"white": {"name": "Clean White", "color": Color(0.86, 0.9, 0.92), "cost": 0},
 	"ocean": {"name": "Ocean Blue", "color": Color(0.45, 0.65, 0.82), "cost": 150},
 	"seafoam": {"name": "Seafoam", "color": Color(0.62, 0.84, 0.76), "cost": 150},
@@ -564,6 +565,7 @@ const WALL_PAINTS := {
 	"kelp": {"name": "Kelp Green", "color": Color(0.36, 0.48, 0.3), "cost": 160},
 }
 const TRIMS := {
+	"teal": {"name": "Retro Teal", "color": Color(0.06, 0.34, 0.36), "cost": 0},
 	"marine": {"name": "Marine Blue", "color": Color(0.1, 0.42, 0.62), "cost": 0},
 	"sunset": {"name": "Sunset Orange", "color": Color(0.9, 0.45, 0.15), "cost": 80},
 	"kelp": {"name": "Kelp Green", "color": Color(0.2, 0.45, 0.25), "cost": 80},
@@ -574,6 +576,7 @@ const TRIMS := {
 }
 ## mode 0 = checkerboard tiles, 1 = wood planks, 2 = single-colour tiles with grout
 const FLOORS := {
+	"caramel": {"name": "Caramel Checker", "a": Color(0.86, 0.79, 0.66), "b": Color(0.63, 0.49, 0.31), "mode": 0, "tile": 0.8, "cost": 0},
 	"gray": {"name": "Gray Checker", "a": Color(0.78, 0.78, 0.76), "b": Color(0.55, 0.62, 0.66), "mode": 0, "tile": 1.0, "cost": 0},
 	"white": {"name": "White Tile", "a": Color(0.9, 0.9, 0.88), "b": Color(0.86, 0.86, 0.84), "mode": 2, "tile": 0.6, "cost": 250},
 	"blue": {"name": "Blue Checker", "a": Color(0.85, 0.88, 0.9), "b": Color(0.25, 0.45, 0.65), "mode": 0, "tile": 0.8, "cost": 300},
@@ -593,8 +596,8 @@ const MURALS := {
 const RUGS := {
 	"retro": {"name": "Sunset Bands", "half": Vector2(1.75, 1.2), "mode": 1, "color": Color(0.88, 0.36, 0.13), "a": Color(0.93, 0.62, 0.16), "b": Color(0.82, 0.32, 0.12),
 		"c": Color(0.36, 0.12, 0.1), "d": Color(0.93, 0.86, 0.7), "cost": 0},
-	"runner": {"name": "Sunset Runner", "half": Vector2(2.6, 0.7), "mode": 1, "color": Color(0.88, 0.36, 0.13), "a": Color(0.93, 0.62, 0.16),
-		"b": Color(0.82, 0.32, 0.12), "c": Color(0.36, 0.12, 0.1), "d": Color(0.93, 0.86, 0.7), "cost": 0},
+	"runner": {"name": "Wave Runner", "half": Vector2(2.6, 0.7), "mode": 2, "color": Color(0.06, 0.34, 0.36), "a": Color(0.05, 0.3, 0.33),
+		"b": Color(0.12, 0.46, 0.47), "c": Color(0.93, 0.62, 0.16), "d": Color(0.93, 0.86, 0.7), "cost": 0},
 	"tide": {"name": "Rolling Tide", "half": Vector2(2.4, 0.75), "mode": 2, "color": Color(0.15, 0.45, 0.6), "a": Color(0.13, 0.42, 0.58), "b": Color(0.35, 0.68, 0.74),
 		"c": Color(0.06, 0.18, 0.3), "d": Color(0.92, 0.95, 0.93), "cost": 70},
 	"shag": {"name": "Checker Shag", "half": Vector2(1.2, 1.2), "mode": 3, "color": Color(0.55, 0.3, 0.5), "a": Color(0.5, 0.24, 0.46), "b": Color(0.5, 0.24, 0.46),
@@ -623,8 +626,8 @@ var DECOR_KINDS := {"wall": WALL_PAINTS, "trim": TRIMS, "floor": FLOORS, "mural"
 	"bench": BENCHES, "sign": WALL_SIGNS, "poster": POSTERS}
 const DECOR_PLACED := ["rug", "plant", "bench", "sign", "poster"]      # put wherever you like
 const MAX_DECOR_ITEMS := 60
-const DECOR_START := {"wall": "white", "trim": "marine", "floor": "gray", "mural": "retro", "items": [
-	{"kind": "rug", "id": "retro", "x": 0.1, "z": 3.0, "yaw": 0.0}, {"kind": "rug", "id": "runner", "x": -4.4, "z": -3.35, "yaw": 0.0},
+const DECOR_START := {"wall": "cream", "trim": "teal", "floor": "caramel", "mural": "retro", "items": [
+	{"kind": "rug", "id": "retro", "x": 0.1, "z": 3.0, "yaw": 0.0}, {"kind": "rug", "id": "runner", "x": -3.4, "z": -3.75, "yaw": 0.0},
 	{"kind": "bench", "id": "sunset", "x": 4.9, "z": 5.62, "yaw": PI}, {"kind": "plant", "id": "fern", "x": 3.3, "z": 5.6, "yaw": 0.0},
 	{"kind": "plant", "id": "fern", "x": 6.5, "z": 5.6, "yaw": 1.0}, {"kind": "plant", "id": "fern", "x": -7.6, "z": -5.55, "yaw": 2.0},
 	{"kind": "sign", "id": "aqua", "x": -7.988, "y": 3.03, "z": 0.3, "yaw": PI * 0.5},

@@ -58,6 +58,7 @@ external art assets.
   decorations have separate limits per tank (a 40 gal tank holds 18 plants and 9 decorations).
 - **Equipment:** use filters, LED lights, heaters, air pumps, CO2, gravel/sand, medicine, bacteria starter and
   fertilizer directly on a tank.
+- **Algae eaters:** plecos, otos and snails cling to the glass and rasp a clear track through the algae.
 - **Tank care:** algae grows on the glass, and the water gets murky from waste and leftover food. Dirty water
   makes fish **sick** (pale with white spots, swimming tilted near the bottom). Sick fish die without
   **medicine**. Dead fish float belly-up and upset customers. Look at a tank and press E to feed, scrub, change
@@ -79,7 +80,7 @@ external art assets.
   level), how much over the usual price customers accept, and how hard bad service hits your reputation.
 - **Levels and reputation:** level 2 needs $900 in sales, level 3 $3,600, level 4 $8,100, and so on. Reputation takes a
   good store about two weeks to fill, gets harder to earn the higher it is, and bad service costs it quickly.
-- **Checkout:** press E at the register to step behind the counter. Customers put their items on the counter:
+- **Checkout:** press E at the register to step behind the counter. The till's screen lists every item, its price and the total. Customers put their items on the counter:
   click each one to scan it. Cash customers put their money down: click it, the drawer opens, then click
   bills and coins in the drawer to count the change into the tray (click the tray to put one back) and press
   Enter. Card customers: click the card and type the total on the terminal keypad, or just start typing it with
@@ -115,9 +116,12 @@ external art assets.
   take the picture, then add a caption and post it. Clean, decorated tanks full of fish earn the most likes
   and followers; posting too often wears people out.
 - **Card payments:** the customer's card slides chip-first into the terminal's slot and pops out when approved.
-- **Decorate your store:** in the computer's **Decorate** tab pick the wall paint, trim colour and floor
-  (tiles, checkerboard, wood planks, stone) and hang posters on 10 wall spots. Each design is bought once.
-  A stylish store gets better reviews.
+- **Decorate your store:** in the computer's **Decorate** tab pick wall paint, a wall mural, trim colour and floor.
+  Rugs, potted plants, benches, neon signs and posters you **place yourself**: pick one, walk into the store and
+  point at the spot (E places, F turns, Q cancels). Look at anything you placed and press R to move it or put it
+  away. Each design is bought once and can be used as often as you like.
+- **Hand truck:** in the back room. Look at it and hold E to load nearby boxes (up to 8), press E on the handle to
+  push it, Q to let go. At the storage rack, F stores everything on it.
 - **Achievements:** 32 goals (sales, perfect change, breeding, cleaning, followers...) that pay small cash bonuses.
   See the computer's Achievements tab.
 - **Sound:** all sounds and the background music are generated in code: door chime, register, coins and

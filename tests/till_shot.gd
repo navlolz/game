@@ -9,6 +9,7 @@ func snap(n: String) -> void:
 	print("saved ", n)
 	RenderingServer.render_loop_enabled = false
 func _ready() -> void:
+	var only: bool = OS.has_environment("ROOM")
 	var main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
@@ -39,12 +40,14 @@ func _ready() -> void:
 		r.scan_unit(i)
 	for i in range(50):
 		await get_tree().process_frame
-	await snap("till_a")
+	if not only:
+		await snap("till_a")
 	for i in range(r.units.size()):
 		r.scan_unit(i)
 	for i in range(60):
 		await get_tree().process_frame
-	await snap("till_b")
+	if not only:
+		await snap("till_b")
 	main.hud.visible = false
 	var cam := Camera3D.new()
 	add_child(cam)
@@ -52,12 +55,17 @@ func _ready() -> void:
 	cam.make_current()
 	cam.global_position = r.to_global(Vector3(-0.95, 1.6, -0.35))
 	cam.look_at(r.to_global(Vector3(-0.1, 1.22, -0.86)))
-	await snap("till_c")
+	if not only:
+		await snap("till_c")
 	cam.global_position = r.to_global(Vector3(1.6, 1.6, -1.5))
 	cam.look_at(r.to_global(Vector3(0.0, 1.1, -0.5)))
-	await snap("till_d")
+	if not only:
+		await snap("till_d")
 	cam.fov = 70
 	cam.global_position = Vector3(0.6, 1.7, 5.0)
 	cam.look_at(Vector3(0.1, 1.2, -5))
 	await snap("start_a")
+	cam.global_position = Vector3(3.5, 1.7, 1.5)
+	cam.look_at(Vector3(-5.5, 1.5, -4.5))
+	await snap("start_b")
 	get_tree().quit()

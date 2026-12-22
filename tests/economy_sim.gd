@@ -4,6 +4,7 @@ extends Node
 ## from day 2, pays bills straight away and buys the cheapest useful thing it can afford.
 ## Run: godot --headless --fixed-fps 15 --path . res://tests/economy_sim.tscn   (DAYS=n, SEED=n,
 ## SNACKS=0: take the snack machine out,
+## ENDGAME=1: go on until every upgrade, license and expansion is owned and every spot is filled, plus three days; then save,
 ## STAGE=1..3: skip ahead to a furnished store with that many expansions and buy nothing more)
 var main
 var days := int(OS.get_environment("DAYS")) if OS.get_environment("DAYS") != "" else 14
@@ -11,6 +12,8 @@ var last_hour := -1
 var invested := 0.0
 var bought := []
 var stage := int(OS.get_environment("STAGE"))
+var endgame := OS.get_environment("ENDGAME") == "1"
+var complete_on := 0
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
@@ -90,6 +93,13 @@ func _process(d: float) -> void:
 		snack_cost = 0.0
 		invested = 0.0
 		bought = []
+		if endgame and complete_on > 0 and Game.day >= complete_on + 3:
+			for t2 in main.tanks:
+				t2.process_mode = Node.PROCESS_MODE_INHERIT
+			main.save_now()
+			print("DAY saved")
+			get_tree().quit()
+			return
 		if Game.day >= days:
 			get_tree().quit()
 			return
@@ -113,6 +123,10 @@ func _process(d: float) -> void:
 		Game.pay_bill(b)
 	if Game.day >= 2 and Game.staff_count("cashier") == 0 and Game.money > 150:
 		Game.hire("cashier")
+	if endgame:
+		for st in ["aquarist", "stocker"]:
+			if Game.money > 1500 and Game.staff_count(st) == 0:
+				Game.hire(st)
 	_tend(h == 16)
 	_restock()
 	if stage == 0:
@@ -236,15 +250,18 @@ func _invest() -> void:
 				type = "salt_40"
 			opts.append(["fixture", type, float(Data.FIXTURES[type].cost), sl.id])
 			break
-	for u in ["advertising", "store_music", "comfy_queue"]:
+	for u in (Data.UPGRADES.keys() if endgame else ["advertising", "store_music", "comfy_queue"]):
 		if Game.upgrade_level(u) < Data.UPGRADES[u].max and Game.level() >= Data.UPGRADES[u].level:
 			opts.append(["upgrade", u, Game.upgrade_cost(u), ""])
 	for l in Data.LICENSES:
-		if l != "lic_shark" and not Game.licenses.has(l) and Game.level() >= Data.LICENSES[l].level:
+		if (l != "lic_shark" or endgame) and not Game.licenses.has(l) and Game.level() >= Data.LICENSES[l].level:
 			opts.append(["license", l, float(Data.LICENSES[l].cost), ""])
 	if Game.expansion < 3 and Game.level() >= Data.EXPANSIONS[Game.expansion].level:
 		opts.append(["expansion", "expansion %d" % (Game.expansion + 1), float(Data.EXPANSIONS[Game.expansion].cost), ""])
 	opts.sort_custom(func(a, b): return a[2] < b[2])
+	if opts.is_empty() and endgame and complete_on == 0 and Game.expansion == 3:
+		complete_on = Game.day
+		print("DAY everything bought on day %d" % Game.day)
 	if opts.is_empty() or Game.money < opts[0][2] * 1.15 + _reserve():
 		return
 	var o: Array = opts[0]

@@ -1316,7 +1316,20 @@ func _start_habit(h: String) -> bool:
 				return false
 			timer = randf_range(12.0, 24.0)
 			if crawler:
-				timer += position.distance_to(target) / maxf(speed * 0.5, 0.004)      # snails take their time getting there
+				# along the gravel to the nearest pane, then up it (snails can't swim)
+				var to_side: float = tank.W * 0.5 - absf(position.x)
+				if to_side < tank.D * 0.5 - position.z:
+					var s2 := signf(position.x) if position.x != 0.0 else 1.0
+					target = Vector3(s2 * (tank.W * 0.5 - in_by), 0, clampf(position.z, -0.1 * tank.D, 0.35 * tank.D))
+					look_up = Vector3(-s2, 0, 0)
+				else:
+					target = Vector3(clampf(position.x, -0.42 * tank.W, 0.42 * tank.W), 0, tank.D * 0.5 - in_by)
+					look_up = Vector3.FORWARD
+				target.y = tank.floor_y() + L * 0.65
+				if tank.inside_decor(target, L * 0.4):
+					look_up = Vector3.UP
+					return false
+				timer = minf(timer + position.distance_to(target) / maxf(speed * 0.5, 0.004), 34.0)
 		"air":
 			target = tank.clamp_point(Vector3(position.x, tank.water_h, position.z), L * 0.5)
 			target.y = tank.water_h - L * 0.36
@@ -1451,6 +1464,9 @@ func _do_habit(delta: float, spd: float) -> Array:
 		"graze":
 			var d := position.distance_to(target)
 			if sift_step == 0:
+				if crawler:
+					d = Vector2(target.x - position.x, target.z - position.z).length()
+					target.y = tank.floor_y() + L * (0.65 if d < L else 0.05)
 				if d < 0.02 or timer <= 0.0:
 					if d < 0.03:
 						sift_step = 1

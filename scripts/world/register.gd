@@ -81,7 +81,7 @@ func setup(p_main) -> void:
 	items_root = Node3D.new()
 	add_child(items_root)
 	Mk.label(self, "CHECKOUT", 48, Vector3(0.03, 2.6, 0), Color(1, 0.95, 0.6)).rotation.y = PI * 0.5
-	Mk.box(self, Vector3(0.05, 0.25, 1.0), Color(0.1, 0.25, 0.4), Vector3(0, 2.6, 0))
+	Mk.box(self, Vector3(0.05, 0.25, 1.0), Color(0.06, 0.3, 0.32), Vector3(0, 2.6, 0))
 	# hang the sign from the ceiling on two thin rods
 	var top := 2.6 + 0.125
 	for z in [-0.4, 0.4]:
@@ -110,8 +110,8 @@ func setup(p_main) -> void:
 ## overhanging stone-look countertop with a rounded edge, an inset mat for the shopping, a flatbed scanner with a glass window and laser lines, a paper bag standing open and an
 ## impulse-buy rack on the customer side.
 func _build_counter() -> void:
-	var lam := Mk.mat(Color(0.2, 0.34, 0.46), 0.55)
-	var steel := Mk.mat(Color(0.72, 0.73, 0.75), 0.3, 0.9)
+	var lam := AquaBuild.wood_mat(Color(0.4, 0.23, 0.12), 1)
+	var steel := Mk.mat(Color(0.74, 0.71, 0.66), 0.35, 0.35)
 	var dark := Mk.mat(Color(0.1, 0.1, 0.11), 0.6)
 	Mk.box(self, Vector3(0.76, 0.84, 2.36), lam, Vector3(0, 0.52, 0))                    # cabinet
 	Mk.box(self, Vector3(0.7, 0.1, 2.3), dark, Vector3(0, 0.05, 0))                      # recessed toe kick
@@ -121,13 +121,15 @@ func _build_counter() -> void:
 			Mk.box(self, Vector3(0.03, 0.84, 0.03), steel, Vector3(x, 0.52, z))
 	# customer-side panel: two inset panels with a pinstripe
 	for z in [-0.6, 0.6]:
-		Mk.box(self, Vector3(0.008, 0.56, 1.0), Mk.mat(Color(0.17, 0.3, 0.41), 0.5), Vector3(0.384, 0.52, z))
+		Mk.box(self, Vector3(0.008, 0.6, 1.06), Mk.mat(Color(0.88, 0.8, 0.65), 0.5), Vector3(0.384, 0.51, z))
+		for k in range(4):
+			Mk.box(self, Vector3(0.004, 0.05, 1.06), Mk.mat([Color(0.93, 0.62, 0.16), Color(0.88, 0.36, 0.13), Color(0.7, 0.17, 0.16), Color(0.06, 0.34, 0.36)][k], 0.5), Vector3(0.389, 0.62 - k * 0.057, z))
 	Mk.box(self, Vector3(0.006, 0.02, 2.3), Mk.mat(Color(0.85, 0.7, 0.3), 0.4, 0.6), Vector3(0.385, 0.86, 0))
 	# countertop: stone-look slab with a rounded front edge and a slight overhang
-	var stone := Mk.mat(Color(0.8, 0.8, 0.78), 0.22, 0.05)
+	var stone := Mk.mat(Color(0.87, 0.81, 0.68), 0.22, 0.05)
 	Mk.box(self, Vector3(0.86, 0.04, 2.46), stone, Vector3(0, 0.955, 0))
 	for x in [-0.43, 0.43]:
-		var e := Mk.cyl(self, 0.02, 0.02, 2.46, Color(0.8, 0.8, 0.78), Vector3(x, 0.955, 0), 12)
+		var e := Mk.cyl(self, 0.02, 0.02, 2.46, Color(0.87, 0.81, 0.68), Vector3(x, 0.955, 0), 12)
 		e.rotation.x = PI * 0.5
 	# where customers set their shopping down: a thin inset rubber mat with a steel edge, flat on the counter
 	Mk.box(self, Vector3(0.4, 0.004, 0.98), steel, Vector3(ITEMS_X, 0.976, 0.68))
@@ -173,7 +175,7 @@ func _build_counter() -> void:
 			ItemArt.build(spot, pid, Data.PRODUCTS[pid], big, Vector3.ZERO)
 	# a pendant light over the till
 	Mk.cyl(self, 0.004, 0.004, 0.9, Color(0.2, 0.2, 0.2), Vector3(-0.35, 2.95, -0.75), 4)
-	Mk.cyl(self, 0.03, 0.16, 0.14, Mk.mat(Color(0.12, 0.25, 0.35), 0.4, 0.3), Vector3(-0.35, 2.45, -0.75), 16)
+	Mk.cyl(self, 0.03, 0.16, 0.14, Mk.mat(Color(0.85, 0.36, 0.12), 0.4, 0.1), Vector3(-0.35, 2.45, -0.75), 16)
 	Mk.sphere(self, 0.05, Mk.mat(Color(1, 0.95, 0.85), 0.5, 0.0, 3.0), Vector3(-0.35, 2.39, -0.75), Vector3.ONE, 10)
 
 const TILL_POS := Vector3(-0.13, 0.975, -0.82)

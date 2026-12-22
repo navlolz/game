@@ -28,7 +28,7 @@ func setup(p_main, p_fdata: Dictionary) -> void:
 		refresh_slot(i)
 
 func _build() -> void:
-	var metal := Mk.mat(Color(0.8, 0.82, 0.85), 0.35, 0.7)
+	var metal := Mk.mat(Color(0.8, 0.76, 0.68), 0.4, 0.3)
 	var top := 0.12 + levels * LEVEL_H
 	# gondola shelving: pegboard back, slotted steel uprights, shelves with a lip, kick plate
 	var pb := ShaderMaterial.new()
@@ -41,8 +41,8 @@ func _build() -> void:
 		for k in range(int(top / 0.05)):
 			Mk.box(self, Vector3(0.008, 0.022, 0.002), slot_mat, Vector3(x, 0.05 + k * 0.05, -DEPTH * 0.5 + 0.056)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# triangular end panel
-		Mk.box(self, Vector3(0.015, top, DEPTH), Mk.mat(Color(0.9, 0.91, 0.93), 0.5, 0.3), Vector3(sx * (W * 0.5 - 0.0075), top * 0.5, 0))
-	var shelf_mat := Mk.mat(Color(0.93, 0.94, 0.95), 0.4, 0.4)
+		Mk.box(self, Vector3(0.015, top, DEPTH), Mk.mat(Color(0.4, 0.24, 0.13), 0.5), Vector3(sx * (W * 0.5 - 0.0075), top * 0.5, 0))
+	var shelf_mat := Mk.mat(Color(0.92, 0.88, 0.79), 0.45, 0.1)
 	for l in range(levels + 1):
 		var y := 0.1 + l * LEVEL_H
 		Mk.box(self, Vector3(W - 0.03, 0.02, DEPTH - 0.02), shelf_mat, Vector3(0, y, 0))
@@ -52,7 +52,7 @@ func _build() -> void:
 		for sx in [-1, 1]:
 			Mk.box(self, Vector3(0.012, 0.035, DEPTH - 0.08), metal, Vector3(sx * (W * 0.5 - 0.05), y - 0.027, -0.02))
 	# store-blue kick plate with a ventilated toe recess
-	Mk.box(self, Vector3(W - 0.004, 0.1, 0.012), Mk.mat(Color(0.12, 0.35, 0.6), 0.35, 0.4), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
+	Mk.box(self, Vector3(W - 0.004, 0.1, 0.012), Mk.mat(Color(0.85, 0.36, 0.13), 0.4, 0.1), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
 	Mk.box(self, Vector3(W - 0.02, 0.012, 0.03), Mk.mat(Color(0.05, 0.05, 0.05), 0.9), Vector3(0, 0.006, DEPTH * 0.5 - 0.03))
 	StaticBatch.fuse(self)
 	for i in range(levels * cols):

@@ -12,6 +12,60 @@ float noise(vec2 p) {
 }
 float cover(float d, float aa) { return clamp(0.5 - d / aa, 0.0, 1.0); }
 
+// walnut boards up to a moulded chair rail, like a shop from 1985; returns how much is wood
+float panelling(float x, float y, float top, float aa, inout vec3 col) {
+	float b = x / 0.2;
+	float id = floor(b);
+	float fb = fract(b);
+	float g = noise(vec2(x * 60.0, y * 1.6 + id * 7.0)) * 0.6 + noise(vec2(x * 160.0, y * 4.0 + id)) * 0.4;
+	vec3 wood = mix(vec3(0.3, 0.16, 0.075), vec3(0.47, 0.28, 0.14), g) * (0.85 + 0.3 * hash(id));
+	wood *= mix(0.35, 1.0, smoothstep(0.0, 0.05, min(fb, 1.0 - fb)));
+	float in_rail = cover(abs(y - top) - 0.04, aa);
+	wood = mix(wood, vec3(0.34, 0.19, 0.09) * (0.8 + 0.6 * clamp((y - top + 0.04) / 0.08, 0.0, 1.0)), in_rail);
+	float m = cover(y - top - 0.04, aa);
+	col = mix(col, wood, m);
+	return m;
+}
+
+float swoop(float x) {        // where the bands run low (0) and high (1)
+	float t = fract(x / 11.0 + 0.27);
+	return smoothstep(0.0, 0.17, t) - smoothstep(0.5, 0.67, t);
+}
+
+// a school of flat, seventies-style fish with bubbles, in the clear part of the wall above or below the bands
+void fishes(float x, float y, float aa, vec3 teal, inout vec3 col) {
+	const float cell = 1.05;
+	for (int o = -1; o <= 1; o++) {
+		float id = floor(x / cell) + float(o);
+		float r = hash(id * 1.31 + 4.0);
+		float cx = (id + 0.5) * cell;
+		float s0 = swoop(cx);
+		if (s0 > 0.08 && s0 < 0.92) { continue; }              // not where the bands climb
+		float cy = (s0 < 0.5 ? 2.16 : 1.33) + (r - 0.5) * 0.34;
+		float size = 0.2 + 0.09 * hash(id + 9.0);
+		vec2 q = vec2(x - cx, y - cy) / size;
+		if (r < 0.2) {                                             // bubbles instead of a fish
+			for (int k = 0; k < 3; k++) {
+				float f = float(k);
+				float d = length(q - vec2(sin(f * 2.3 + id) * 0.35, (f - 1.0) * 0.62)) - (0.3 - f * 0.07);
+				col = mix(col, teal, cover(abs(d) * size - 0.009, aa));
+			}
+			continue;
+		}
+		float body = (length(vec2(q.x, q.y * (1.75 + 0.5 * q.x))) - 0.86) * size * 0.6;
+		float tail = max(abs(q.y) - (-q.x - 0.62) * 0.95, max(-q.x - 1.32 + 0.22 * (1.0 - abs(q.y) * 2.0), q.x + 0.6)) * size * 0.7;
+		float top = max(max(q.y - 0.72 + max(0.0, q.x) * 0.7, 0.2 - q.y), abs(q.x + 0.08) - 0.42) * size * 0.7;
+		vec3 c = r < 0.5 ? teal : (r < 0.76 ? vec3(0.86, 0.33, 0.1) : vec3(0.9, 0.56, 0.1));
+		vec3 c2 = r < 0.5 ? vec3(0.93, 0.62, 0.16) : vec3(0.95, 0.88, 0.74);
+		col = mix(col, c * 0.8, cover(min(tail, top), aa));
+		col = mix(col, c, cover(body, aa));
+		float band = min(abs(q.x - 0.18) - 0.075, abs(q.x + 0.3) - 0.075) * size;
+		col = mix(col, c2, cover(band, aa) * cover(body + 0.012, aa));
+		col = mix(col, vec3(0.97, 0.93, 0.82), cover((length(q - vec2(0.56, 0.1)) - 0.12) * size, aa));
+		col = mix(col, vec3(0.08), cover((length(q - vec2(0.58, 0.1)) - 0.06) * size, aa));
+	}
+}
+
 void fragment() {
 	float x = UV.x;
 	float y = UV.y;
@@ -27,8 +81,8 @@ void fragment() {
 		float e = 0.01;
 		float t2 = fract(k + e / per);
 		float b = smoothstep(0.0, 0.17, t2) - smoothstep(0.5, 0.67, t2);
-		float yc = 0.98 + a * 1.02;
-		float slope = clamp((b - a) * 1.02 / e, -3.0, 3.0);
+		float yc = 1.34 + a * 0.78;
+		float slope = clamp((b - a) * 0.78 / e, -3.0, 3.0);
 		float d = (y - yc) / sqrt(1.0 + slope * slope);
 		vec3 c1 = vec3(0.93, 0.62, 0.16);
 		vec3 c2 = vec3(0.88, 0.36, 0.13);
@@ -38,6 +92,8 @@ void fragment() {
 		col = mix(col, c2, cover(abs(d - w * 0.5) - w * 0.44, aa));
 		col = mix(col, c3, cover(abs(d + w * 0.5) - w * 0.44, aa));
 		col = mix(col, trim.rgb, cover(abs(d + w * 1.5) - w * 0.44, aa));
+		fishes(x, y, aa, trim.rgb, col);
+		rough = mix(rough, 0.45, panelling(x, y, 0.88, aa, col));
 	} else if (mode == 2) {
 		for (int i = 0; i < 4; i++) {
 			float f = float(i);
@@ -78,20 +134,7 @@ void fragment() {
 		float floor_y = 0.16 + noise(vec2(x * 0.8, 1.0)) * 0.22;
 		col = mix(col, trim.rgb * 0.13, cover(y - floor_y, aa));
 	} else {
-		// wood panelling up to the chair rail, like a shop from 1985
-		float top = 1.12;
-		float b = x / 0.2;
-		float id = floor(b);
-		float fb = fract(b);
-		float g = noise(vec2(x * 60.0, y * 1.6 + id * 7.0)) * 0.6 + noise(vec2(x * 160.0, y * 4.0 + id)) * 0.4;
-		vec3 wood = mix(vec3(0.3, 0.16, 0.075), vec3(0.47, 0.28, 0.14), g) * (0.85 + 0.3 * hash(id));
-		float seam = smoothstep(0.0, 0.05, min(fb, 1.0 - fb));
-		wood *= mix(0.35, 1.0, seam);
-		float in_rail = cover(abs(y - top) - 0.04, aa);
-		wood = mix(wood, vec3(0.34, 0.19, 0.09) * (0.8 + 0.6 * clamp((y - top + 0.04) / 0.08, 0.0, 1.0)), in_rail);
-		float m = cover(y - top - 0.04, aa);
-		col = mix(col, wood, m);
-		rough = mix(rough, 0.45, m);
+		rough = mix(rough, 0.45, panelling(x, y, 1.12, aa, col));
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

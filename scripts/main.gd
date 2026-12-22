@@ -686,13 +686,13 @@ func _build_shell() -> void:
 	var lx := -8.0
 	var width := rx - lx
 	var cx := (rx + lx) * 0.5
-	var wall_col: Color = Data.WALL_PAINTS.get(Game.decor.wall, Data.WALL_PAINTS.white).color
-	var accent: Color = Data.TRIMS.get(Game.decor.trim, Data.TRIMS.marine).color
+	var wall_col: Color = Data.WALL_PAINTS.get(Game.decor.wall, Data.WALL_PAINTS.cream).color
+	var accent: Color = Data.TRIMS.get(Game.decor.trim, Data.TRIMS.teal).color
 	var h := 3.4
 	# floor
 	var fm := ShaderMaterial.new()
 	fm.shader = FLOOR_SHADER
-	var fl: Dictionary = Data.FLOORS.get(Game.decor.floor, Data.FLOORS.gray)
+	var fl: Dictionary = Data.FLOORS.get(Game.decor.floor, Data.FLOORS.caramel)
 	fm.set_shader_parameter("a", fl.a)
 	fm.set_shader_parameter("b", fl.b)
 	fm.set_shader_parameter("tile", fl.tile)
@@ -700,7 +700,7 @@ func _build_shell() -> void:
 	Mk.box(shell, Vector3(width, 0.04, 12), fm, Vector3(cx, 0.0, 0))
 	Mk.box(shell, Vector3(16, 0.04, 5), Color(0.55, 0.55, 0.56), Vector3(0, 0.0, -8.5))
 	# ceiling + roof
-	Mk.box(shell, Vector3(width - 0.01, 0.1, 12.2), Color(0.8, 0.82, 0.84), Vector3(cx, h, 0))
+	Mk.box(shell, Vector3(width - 0.01, 0.1, 12.2), Color(0.86, 0.84, 0.79), Vector3(cx, h, 0))
 	Mk.box(shell, Vector3(width + 0.6, 0.3, 12.8), Color(0.3, 0.3, 0.33), Vector3(cx, h + 0.25, 0))
 	Mk.box(shell, Vector3(16.4, 0.3, 5.6), Color(0.3, 0.3, 0.33), Vector3(0, h + 0.25, -8.5))
 	Mk.box(shell, Vector3(16, 0.1, 4.9), Color(0.8, 0.8, 0.8), Vector3(0, h, -8.55))
@@ -719,6 +719,12 @@ func _build_shell() -> void:
 	Mk.box(shell, Vector3(rx - 1.012, 0.3, 0.05), accent, Vector3((rx + 1.012) * 0.5, 0.15, -5.98))
 	var stripe := Mk.box(shell, Vector3(width, 0.5, 0.03), accent, Vector3(cx, 3.0, -5.99))
 	stripe.name = "Stripe"
+	for q in [["Tropical Fish", -4.4], ["Plants & Supplies", 4.4]]:      # departments, lettered along the band
+		if Game.decor.get("mural", "none") == "retro":
+			var dl := Mk.label(shell, q[0], 110, Vector3(q[1], 3.0, -5.968), Color(0.97, 0.88, 0.68))
+			dl.font = StoreDecor.LOBSTER
+			dl.pixel_size = 0.0034
+			dl.outline_size = 0
 	Mk.label(shell, "EMPLOYEES ONLY", 40, Vector3(0, 2.62, -5.98), Color(1, 1, 1))
 	_build_staff_doors(shell)
 	# front wall: windows + door at x in [-1.2, 1.2]
@@ -924,7 +930,7 @@ var _staff_open := false
 func _build_staff_doors(shell: Node3D) -> void:
 	var steel := Mk.mat(Color(0.5, 0.52, 0.55), 0.4, 0.7)
 	var kick := Mk.mat(Color(0.66, 0.68, 0.7), 0.32, 0.85)
-	var paint := Mk.mat(Color(0.3, 0.38, 0.44), 0.55, 0.0)
+	var paint := Mk.mat(Color(0.09, 0.31, 0.32), 0.55, 0.0)
 	var seal := Mk.mat(Color(0.06, 0.06, 0.07), 0.9)
 	# frame
 	for sx in [-1.0, 1.0]:
