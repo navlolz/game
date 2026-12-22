@@ -12,10 +12,26 @@ uniform float heat = 0.0;
 uniform vec4 caustic_color : source_color = vec4(1.0);
 #include "res://shaders/caustics.gdshaderinc"
 
+uniform sampler2D hmap : filter_linear, repeat_disable, hint_default_black;   // hollows and mounds (metres)
+uniform vec2 half_size = vec2(0.5);
+uniform float bumpy = 0.0;
+uniform float loose = 0.0;           // 1 = real stones lie on it and stand against the glass
+
 varying vec3 wp;
 varying vec3 wn;
 
 void vertex() {
+	VERTEX.xz -= sign(VERTEX.xz) * step(half_size - 0.001, abs(VERTEX.xz)) * 0.0055 * loose * bumpy * (1.0 - sandy);     // room for the stones at the glass
+	if (bumpy > 0.5 && VERTEX.y > 0.0) {
+		vec2 uv = VERTEX.xz / half_size * 0.5 + 0.5;
+		VERTEX.y += textureLod(hmap, uv, 0.0).r - 0.001;
+		if (NORMAL.y > 0.5) {
+			vec2 e = vec2(0.01) / half_size * 0.5;
+			float dx = textureLod(hmap, uv + vec2(e.x, 0.0), 0.0).r - textureLod(hmap, uv - vec2(e.x, 0.0), 0.0).r;
+			float dz = textureLod(hmap, uv + vec2(0.0, e.y), 0.0).r - textureLod(hmap, uv - vec2(0.0, e.y), 0.0).r;
+			NORMAL = normalize(vec3(-dx / 0.02, 1.0, -dz / 0.02));
+		}
+	}
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
@@ -55,12 +71,17 @@ void fragment() {
 	vec3 gravel = col * dome * mix(0.3, 1.0, stone);
 	// sand: a fine speckle instead of stones
 	float sp = h1(floor(uv / 0.0012));
-	vec3 sand = color.rgb * (0.86 + 0.22 * sp) * (0.95 + 0.1 * r);
+	float sp2 = h1(floor(uv / 0.0021) + 9.0);
+	vec3 sand = color.rgb * vec3(1.03, 0.97, 0.87) * (0.8 + 0.26 * sp) * (0.95 + 0.1 * r);
+	sand *= mix(1.0, 0.72, step(0.93, sp2));                                 // a few darker grains
 	col = mix(gravel, sand, sandy);
 	col = mix(col, vec3(0.25, 0.3, 0.1), dirt * 0.5);
+	if (loose > 0.0) {
+		col = mix(col, mix(max(col, color.rgb * 0.3) * 0.62, col * 0.6, sandy), loose);     // the packed layer under the loose stones
+	}
 	ALBEDO = col;
 	ROUGHNESS = mix(0.55 + 0.4 * (1.0 - stone), 0.9, sandy);
-	SPECULAR = 0.35;
+	SPECULAR = mix(0.35, 0.08, loose);
 	if (heat > 0.0) {
 		float hd = length((wp - heat_pos) * vec3(1.0, 0.35, 1.0));
 		EMISSION += (col + 0.06) * vec3(1.0, 0.33, 0.09) * heat * pow(clamp(1.0 - hd / 0.42, 0.0, 1.0), 1.7);

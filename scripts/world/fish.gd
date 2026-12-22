@@ -43,6 +43,8 @@ func setup(p_tank, p_data: Dictionary) -> void:
 	L = clampf(sp.len * 1.7, 0.045, 0.5)
 	crawler = sp.shape in ["shrimp", "snail"]
 	speed = clampf(0.05 + L * 0.9, 0.06, 0.28)
+	habit = HABITS.get(data.sp, {})
+	pace = habit.get("pace", 1.0)
 	if crawler:
 		speed = 0.025 if sp.shape == "snail" else 0.05
 	phase = randf() * TAU
@@ -793,6 +795,475 @@ var leave_via_middle := false
 func state_was_inside_roomy() -> bool:
 	return hide_node != null and is_instance_valid(hide_node) and hide_node.has_meta("roam")
 
+# ------------------------------------------------------------------ what each species is like
+# pace = how briskly it swims about. do = [habit, chance each time it decides what to do next]:
+#  sift   take a mouthful of gravel, chew, spit it out (goldfish and most cichlids sort food from grit this way)
+#  root   snuffle along with the snout in the gravel      nibble  quick picks at the bottom, a grain at a time
+#  graze  cling to the glass and rasp algae               bury    wriggle down until half covered
+#  air    dash up for a gulp of air                       flare   spread the gills at whoever is watching
+#  court  male: S-shaped quiver in front of a female      chase   dart after a tank mate
+#  pair   stay close beside a partner                     hover   hang still in one spot
+#  rest   sit on the bottom                               patrol  long laps from end to end
+const HABITS := {
+	"fancy_goldfish": {"pace": 0.75, "do": [["sift", 0.55]], "sift": [9, 1.0, 2.2, 4]},
+	"comet": {"pace": 1.0, "do": [["sift", 0.45], ["patrol", 0.2]], "sift": [7, 0.8, 1.8, 3]},
+	"oscar": {"pace": 0.7, "do": [["sift", 0.35], ["hover", 0.15]], "sift": [12, 0.8, 1.6, 3]},
+	"jack_dempsey": {"pace": 0.8, "do": [["sift", 0.4], ["chase", 0.15]], "sift": [12, 0.5, 1.0, 4]},
+	"kribensis": {"pace": 0.9, "do": [["sift", 0.35], ["pair", 0.25]], "sift": [6, 0.5, 1.2, 3]},
+	"ram": {"pace": 0.75, "do": [["sift", 0.35], ["pair", 0.3]], "sift": [5, 0.8, 1.6, 3]},
+	"yellow_lab": {"pace": 1.1, "do": [["sift", 0.35], ["chase", 0.2]], "sift": [7, 0.5, 1.2, 3]},
+	"discus": {"pace": 0.5, "do": [["sift", 0.15], ["pair", 0.45], ["hover", 0.15]], "sift": [4, 0.6, 1.2, 2]},
+	"angelfish": {"pace": 0.55, "do": [["pair", 0.45], ["hover", 0.15], ["chase", 0.06]]},
+	"cory": {"pace": 1.0, "do": [["root", 0.6], ["air", 0.08], ["rest", 0.12]]},
+	"clown_loach": {"pace": 1.1, "do": [["root", 0.45], ["rest", 0.15], ["chase", 0.08]]},
+	"kuhli_loach": {"pace": 1.0, "do": [["bury", 0.35], ["root", 0.3]], "night": true},
+	"pleco": {"pace": 0.6, "do": [["graze", 0.55], ["rest", 0.2]], "night": true},
+	"otocinclus": {"pace": 0.9, "do": [["graze", 0.7]]},
+	"betta": {"pace": 0.6, "do": [["flare", 0.18], ["air", 0.14], ["rest", 0.14], ["hover", 0.15]]},
+	"dwarf_gourami": {"pace": 0.6, "do": [["air", 0.12], ["hover", 0.2], ["pair", 0.15]]},
+	"pearl_gourami": {"pace": 0.55, "do": [["air", 0.12], ["hover", 0.2], ["pair", 0.2]]},
+	"guppy": {"pace": 1.0, "do": [["court", 0.3]]},
+	"swordtail": {"pace": 1.1, "do": [["court", 0.2], ["chase", 0.1]]},
+	"platy": {"pace": 1.0, "do": [["court", 0.15], ["nibble", 0.15]], "sift": [1, 0.15, 0.4, 5]},
+	"molly": {"pace": 0.95, "do": [["court", 0.12], ["nibble", 0.25]], "sift": [1, 0.15, 0.4, 5]},
+	"zebra_danio": {"pace": 1.7, "do": [["chase", 0.3], ["patrol", 0.2]]},
+	"tiger_barb": {"pace": 1.35, "do": [["chase", 0.35]]},
+	"cherry_barb": {"pace": 0.95, "do": [["court", 0.15], ["nibble", 0.12]], "sift": [1, 0.2, 0.5, 3]},
+	"rainbow": {"pace": 1.3, "do": [["patrol", 0.25], ["court", 0.12]]},
+	"arowana": {"pace": 0.75, "do": [["patrol", 0.75]]},
+	"clownfish": {"pace": 0.9, "do": [["pair", 0.3], ["chase", 0.05]]},
+	"black_clown": {"pace": 0.9, "do": [["pair", 0.3], ["chase", 0.05]]},
+	"blue_tang": {"pace": 1.3, "do": [["patrol", 0.35], ["nibble", 0.2]], "sift": [1, 0.15, 0.35, 6]},
+	"yellow_tang": {"pace": 1.15, "do": [["nibble", 0.4], ["patrol", 0.2]], "sift": [1, 0.15, 0.35, 8]},
+	"powder_blue_tang": {"pace": 1.4, "do": [["patrol", 0.4], ["nibble", 0.25], ["chase", 0.08]], "sift": [1, 0.15, 0.35, 7]},
+	"foxface": {"pace": 0.8, "do": [["nibble", 0.4], ["hover", 0.1]], "sift": [1, 0.2, 0.5, 6]},
+	"royal_gramma": {"pace": 0.9, "do": [["hover", 0.4], ["chase", 0.05]]},
+	"firefish": {"pace": 0.8, "do": [["hover", 0.65], ["pair", 0.15]]},
+	"banggai": {"pace": 0.45, "do": [["hover", 0.55], ["pair", 0.25]]},
+	"sixline": {"pace": 1.45, "do": [["nibble", 0.4]], "sift": [1, 0.1, 0.25, 6]},
+	"green_chromis": {"pace": 1.25, "do": [["hover", 0.1]]},
+	"yellowtail_damsel": {"pace": 1.25, "do": [["chase", 0.25], ["hover", 0.15]]},
+	"coral_beauty": {"pace": 1.0, "do": [["nibble", 0.4]], "sift": [1, 0.15, 0.4, 5]},
+	"flame_angel": {"pace": 1.05, "do": [["nibble", 0.4]], "sift": [1, 0.15, 0.4, 5]},
+	"lawnmower_blenny": {"pace": 0.9, "do": [["graze", 0.35], ["rest", 0.35]]},
+	"watchman_goby": {"pace": 0.7, "do": [["sift", 0.35], ["rest", 0.45]], "sift": [8, 0.6, 1.2, 3]},
+	"lionfish": {"pace": 0.4, "do": [["hover", 0.5], ["rest", 0.2]], "night": true},
+	"mandarin": {"pace": 0.5, "do": [["nibble", 0.75]], "sift": [1, 0.15, 0.4, 8]},
+	"coral_catshark": {"pace": 0.7, "do": [["rest", 0.5], ["root", 0.2]], "night": true},
+	"bamboo_shark": {"pace": 0.7, "do": [["rest", 0.45], ["root", 0.3]], "night": true},
+	"epaulette_shark": {"pace": 0.6, "do": [["rest", 0.35], ["root", 0.4]], "night": true},
+	"blacktip_shark": {"pace": 1.2, "do": [["patrol", 0.9]]},
+}
+var habit: Dictionary = {}
+var pace := 1.0
+var mouthful: Array = []         # stones being carried
+var sift_step := 0
+var habit_n := 0                 # how many habits it has started (lets a test tell them apart)
+var sift_t := 0.0
+var sift_left := 0
+var sift_fwd := Vector3.FORWARD
+var look_up := Vector3.UP        # which way its back points (clinging to glass: away from the pane)
+var steep := 0.84                # steepest it may tip its nose
+var sink := 0.0                  # how far it has wriggled into the gravel
+var quiver := 0.0
+var step_t := 0.0
+var lap := 1.0
+var peel_t := 0.0
+var gills: Array = []
+
+func _night() -> bool:
+	return Game.minutes >= 19 * 60 and not tank.lamp_on()
+
+## Something this species would do now. False: just swim about.
+func _habit() -> bool:
+	if habit.is_empty() or Game.is_fry(data):
+		return false
+	var chance := 1.0
+	if _night() and not habit.get("night", false) and not tank.is_salt() and randf() < 0.55:
+		return _start_habit("hover")               # day fish doze through the dark
+	var r := randf()
+	for h in habit.do:
+		var c: float = h[1] * chance
+		if h[0] in ["rest", "bury"] and habit.get("night", false):
+			c *= 0.4 if _night() else 1.3
+		if r < c:
+			return _start_habit(h[0])
+		r -= c
+	return false
+
+func _tip_fits(spot: Vector3, fwd: Vector3) -> bool:
+	var want: Vector3 = spot - (fwd * cos(0.75) + Vector3.DOWN * sin(0.75)) * L * 0.46
+	var p: Vector3 = tank.clamp_point(want, L * 0.3)
+	return p.distance_to(want) < L * 0.12 and tank.push_out_of_decor(p, L * 0.3).distance_to(p) < 0.002
+
+func _clear_floor_spot() -> Vector3:
+	var fy: float = tank.floor_y()
+	for k in range(6):
+		var p: Vector3 = tank.clamp_point(Vector3(randf_range(-0.5, 0.5) * tank.W, fy, randf_range(-0.5, 0.5) * tank.D), L * 0.8)
+		p.y = fy
+		if tank.push_out_of_decor(p + Vector3(0, 0.02, 0), L * 0.4, null, true).distance_to(p + Vector3(0, 0.02, 0)) < 0.003:
+			return p
+	return Vector3.INF
+
+func _mate(any := false):
+	var out := []
+	for f in tank.fish_nodes:
+		if is_instance_valid(f) and f != self and not f.data.dead and not f.data.sick and not f.crawler \
+				and (f.data.sp == data.sp or (any and f.L < L * 1.8)) and not (f.state in ["go_hide", "hiding", "go_door", "leave_hide", "bury"]):
+			out.append(f)
+	return null if out.is_empty() else out.pick_random()
+
+func _start_habit(h: String) -> bool:
+	sift_step = 0
+	sift_t = 0.0
+	step_t = 0.0
+	match h:
+		"sift", "nibble":
+			var spot := _clear_floor_spot()
+			if spot == Vector3.INF:
+				return false
+			target = spot
+			sift_left = randi_range(2, int(habit.sift[3]))
+			sift_fwd = Vector3(spot.x - position.x, 0, spot.z - position.z)
+			sift_fwd = sift_fwd.normalized() if sift_fwd.length() > 0.01 else Vector3.RIGHT
+			var fits := false
+			for k in range(8):           # room for its whole body, nose down?
+				if _tip_fits(target, sift_fwd):
+					fits = true
+					break
+				sift_fwd = sift_fwd.rotated(Vector3.UP, TAU / 8.0)
+			if not fits:
+				return false
+			timer = 8.0
+		"root":
+			var spot := _clear_floor_spot()
+			if spot == Vector3.INF:
+				return false
+			target = tank.clamp_point(spot, L * 0.5)
+			timer = randf_range(5.0, 10.0)
+		"rest", "bury":
+			if h == "bury" and _bw <= 0.0 and sp.shape != "ray":
+				return false
+			var spot := _clear_floor_spot()
+			if spot == Vector3.INF:
+				return false
+			target = tank.clamp_point(spot, L * 0.5)
+			timer = randf_range(9.0, 18.0)
+		"graze":
+			var side := randi() % 4         # front pane twice as often: that's where you see the sucker mouth
+			var y: float = randf_range(tank.floor_y() + L, tank.water_h * 0.8)
+			var in_by := maxf(_bh * 0.5, L * 0.07) + 0.004
+			if side < 2:
+				target = Vector3(randf_range(-0.35, 0.35) * tank.W, y, tank.D * 0.5 - in_by)
+				look_up = Vector3.FORWARD
+			else:
+				var sx := 1.0 if side == 2 else -1.0
+				target = Vector3(sx * (tank.W * 0.5 - in_by), y, randf_range(-0.1, 0.35) * tank.D)
+				look_up = Vector3(-sx, 0, 0)
+			if tank.inside_decor(target, L * 0.4):
+				look_up = Vector3.UP
+				return false
+			timer = randf_range(8.0, 16.0)
+		"air":
+			target = Vector3(position.x, tank.water_h - 0.004, position.z)
+			timer = 5.0
+		"flare":
+			# at its own reflection, another long-finned fish, or you
+			target = tank.clamp_point(Vector3(randf_range(-0.3, 0.3) * tank.W, tank.water_h * randf_range(0.45, 0.7), tank.D * 0.5), L * 0.7)
+			timer = randf_range(4.0, 7.0)
+		"court":
+			if Game.fish_sex(data) != "m":
+				return false
+			focus = null
+			for f in tank.fish_nodes:
+				if is_instance_valid(f) and f.data.sp == data.sp and not f.data.dead and Game.fish_sex(f.data) == "f" and not Game.is_fry(f.data):
+					focus = f
+					if randf() < 0.5:
+						break
+			if focus == null:
+				return false
+			timer = randf_range(4.0, 7.0)
+		"chase":
+			focus = _mate(data.sp in ["tiger_barb", "yellowtail_damsel", "jack_dempsey", "powder_blue_tang"])
+			if focus == null:
+				return false
+			timer = randf_range(1.6, 3.2)
+		"pair":
+			focus = _mate()
+			if focus == null:
+				return false
+			timer = randf_range(5.0, 10.0)
+		"hover":
+			target = tank.random_point(sp.zone, L)
+			timer = randf_range(5.0, 11.0)
+		"patrol":
+			lap = 1.0 if position.x < 0.0 else -1.0
+			target = _lap_point()
+			timer = randf_range(12.0, 22.0)
+	state = h
+	habit_n += 1
+	return true
+
+func _lap_point() -> Vector3:
+	var p: Vector3 = tank.random_point(sp.zone, L)
+	return tank.clamp_point(Vector3(lap * tank.W * 0.5, p.y, p.z), L * 0.7)
+
+func _mouth() -> Vector3:
+	return transform * Vector3(0, 0, -L * 0.48)
+
+func _drop_mouthful() -> void:
+	if not mouthful.is_empty():
+		if tank.bed and is_instance_valid(tank.bed):
+			tank.bed.spit(mouthful, _mouth(), Vector3.ZERO)
+		mouthful = []
+
+## One step of the current habit. Returns [speed, exact movement].
+func _do_habit(delta: float, spd: float) -> Array:
+	var bed = tank.bed
+	sift_t += delta
+	step_t -= delta
+	match state:
+		"sift", "nibble":
+			return _do_sift(delta, spd)
+		"root":
+			# nose down, zig-zagging along, stones hopping aside
+			var there := position.distance_to(target) < L * 0.5
+			if timer <= 0.0:
+				_pick_action()
+			elif there:
+				var a := randf_range(-1.0, 1.0)
+				var ahead := (-transform.basis.z.normalized()).rotated(Vector3.UP, a) * L * randf_range(0.8, 2.0)
+				var nxt: Vector3 = position + Vector3(ahead.x, 0, ahead.z)
+				var cl: Vector3 = tank.clamp_point(nxt, L * 0.6)
+				if cl.distance_to(nxt) > L * 0.4:
+					cl = tank.clamp_point(position - Vector3(ahead.x, 0, ahead.z), L * 0.6)
+				cl.y = tank.clamp_point(Vector3(cl.x, tank.floor_y(), cl.z), L * 0.5).y
+				target = cl
+			var near_floor: bool = position.y < tank.floor_y() + L * 0.45
+			if near_floor:
+				look_dir = Vector3(vel.x, 0, vel.z).normalized() + Vector3(0, -0.55 + 0.12 * sin(t * 9.0), 0)
+				if step_t <= 0.0 and bed:
+					step_t = randf_range(0.18, 0.4)
+					var m := _mouth()
+					if bed.push(Vector3(m.x, tank.floor_y(), m.z), L * 0.14 + 0.004, 0.045, vel * 0.5, 0.6) > 2 and randf() < 0.25:
+						bed.cloud(Vector3(m.x, tank.floor_y() + 0.004, m.z), 0.6)
+			return [spd * (0.45 if near_floor else 1.0), false]
+		"rest":
+			if timer <= 0.0:
+				_pick_action()
+			var on := position.distance_to(target) < L * 0.35
+			return [spd * (0.12 if on else 0.7), false]
+		"bury":
+			var on := position.distance_to(target) < L * 0.4 or sink > 0.0
+			if not on:
+				if timer <= 0.0:
+					_pick_action()
+				return [spd * 0.8, false]
+			target = position
+			if timer > 1.2:
+				sink = minf(1.0, sink + delta * 0.45)
+			else:
+				sink = maxf(0.0, sink - delta * 1.6)
+			if (sink < 1.0 or timer < 1.2) and step_t <= 0.0 and bed:
+				step_t = 0.16
+				bed.push(Vector3(position.x, tank.floor_y(), position.z) + transform.basis.z * randf_range(-0.4, 0.4), L * 0.22, 0.05, Vector3.ZERO, 0.5)
+				bed.cloud(Vector3(position.x, tank.floor_y() + 0.004, position.z), 0.8)
+			quiver = 1.0 if sink < 1.0 else 0.0
+			if timer <= 0.0:
+				_pick_action()
+			return [spd * 0.1, false]
+		"graze":
+			var d := position.distance_to(target)
+			if sift_step == 0:
+				if d < 0.02 or timer <= 0.0:
+					if d < 0.03:
+						sift_step = 1
+						sift_fwd = Vector3.UP.rotated(look_up, randf_range(-0.9, 0.9))
+					else:
+						_pick_action()
+				return [spd, d < L]
+			# stuck on: a slow slide, stopping to rasp, now and then a turn
+			if step_t <= 0.0:
+				step_t = randf_range(0.6, 1.6)
+				if randf() < 0.3:
+					sift_fwd = sift_fwd.rotated(look_up, randf_range(-0.8, 0.8))
+				var nxt: Vector3 = position + sift_fwd * L * randf_range(0.15, 0.5)
+				if nxt.y > tank.water_h - L * 0.6 or nxt.y < tank.floor_y() + L * 0.6 or absf(nxt.x) > tank.W * 0.46 or absf(nxt.z) > tank.D * 0.5 \
+						or tank.inside_decor(nxt, L * 0.35):
+					sift_fwd = -sift_fwd
+				else:
+					target = nxt
+			if timer <= 0.0:
+				_pick_action()
+			return [0.012 + 0.02 * L, true]
+		"air":
+			if sift_step == 0:
+				if position.y > tank.water_h - L * 0.35 - 0.02 or timer < 2.0:
+					sift_step = 1
+					target = tank.random_point(sp.zone, L)
+					timer = 4.0
+					_air_bubble()
+			elif position.distance_to(target) < L or timer <= 0.0:
+				_pick_action()
+			return [spd * (2.4 if data.sp == "cory" else 1.1), false]
+		"flare":
+			var on := position.distance_to(target) < L * 0.6
+			if on:
+				look_dir = Vector3(sin(t * 0.8) * 0.5, 0, 1.0)
+				quiver = 0.6
+			if timer <= 0.0:
+				_pick_action()
+			return [spd * (0.35 if on else 1.2), false]
+		"court":
+			if not is_instance_valid(focus) or focus.data.dead or timer <= 0.0:
+				_pick_action()
+				return [spd, false]
+			var fwd: Vector3 = -focus.transform.basis.z.normalized()
+			target = tank.clamp_point(focus.position + fwd * (focus.L * 0.5 + L * 0.55), L * 0.5)
+			if position.distance_to(target) < L * 0.7:
+				look_dir = fwd.cross(Vector3.UP) + fwd * 0.25
+				quiver = 1.0
+			return [spd * 1.7, false]
+		"chase":
+			if not is_instance_valid(focus) or focus.data.dead or timer <= 0.0:
+				_pick_action()
+				return [spd, false]
+			target = tank.clamp_point(focus.position, L * 0.5)
+			if step_t <= 0.0 and position.distance_to(focus.position) < L * 2.0 + focus.L:
+				step_t = 0.5
+				focus.shy_away(position)
+			return [spd * 1.9, false]
+		"flee":
+			if timer <= 0.0 or position.distance_to(target) < L * 0.5:
+				_pick_action()
+			return [spd * 2.2, false]
+		"pair":
+			if not is_instance_valid(focus) or focus.data.dead or timer <= 0.0 or focus.state in ["go_door", "go_hide", "hiding"]:
+				_pick_action()
+				return [spd, false]
+			var side: Vector3 = focus.transform.basis.x.normalized() * (1.0 if phase > PI else -1.0)
+			target = tank.clamp_point(focus.position + side * (L + focus.L) * 0.55 + focus.transform.basis.z.normalized() * L * 0.4, L * 0.5)
+			var gap := position.distance_to(target)
+			if gap < L * 0.5:
+				look_dir = -focus.transform.basis.z.normalized()
+			return [spd * clampf(gap / L, 0.4, 1.5), false]
+		"hover":
+			var gap := position.distance_to(target)
+			if step_t <= 0.0 and gap < L:
+				step_t = randf_range(1.2, 3.5)
+				# a flick to a new spot a body's length away
+				target = tank.clamp_point(target + Vector3(randf_range(-1, 1), randf_range(-0.6, 0.6), randf_range(-1, 1)) * L * 0.6, L)
+			if gap < L and tank.flow_power > 0.0 and tank.flow_at(position).length() > 0.01:
+				look_dir = -tank.flow_dir          # nose into the current
+			if timer <= 0.0:
+				_pick_action()
+			return [spd * clampf(gap / L, 0.15, 1.0), false]
+		"patrol":
+			if position.distance_to(target) < L * 0.8:
+				lap = -lap
+				target = _lap_point()
+			if timer <= 0.0:
+				_pick_action()
+			return [spd * 1.1, false]
+	return [spd, false]
+
+## Mouthful after mouthful: tip down, scoop, back off a little and chew, blow the grit out, a bit further on.
+func _do_sift(delta: float, spd: float) -> Array:
+	var cfg: Array = habit.sift
+	var tilt := 0.75
+	var down := (sift_fwd * cos(tilt) + Vector3.DOWN * sin(tilt)).normalized()
+	var ground := Vector3(target.x, target.y, target.z)
+	match sift_step:
+		0:         # swim over, then tip down so the mouth meets the gravel
+			var spot := bite_pt if sift_t > 0.0 and bite_out == Vector3.ONE else target
+			if bite_out != Vector3.ONE:
+				bite_pt = target
+				bite_out = Vector3.ONE
+				spot = bite_pt
+			target = tank.clamp_point(spot - down * L * 0.46, L * 0.3)
+			var d := position.distance_to(target)
+			if d < L * 1.2:
+				look_dir = down
+			if d < 0.006 + L * 0.04 and (-transform.basis.z.normalized()).dot(down) > 0.93:
+				sift_step = 1
+				sift_t = 0.0
+				if tank.bed:
+					var n: int = clampi(int(cfg[0] * (3 if tank.bed.sandy else 1) * clampf(L / 0.12, 0.6, 1.8)), 1, 40)
+					if state == "nibble":
+						n = randi() % 2
+					if n > 0:
+						mouthful = tank.bed.pick(Vector3(bite_pt.x, tank.floor_y(), bite_pt.z), L * 0.12 + 0.006, n, self, Vector3(0, 0, -L * 0.46))
+					if state == "sift":
+						tank.bed.push(Vector3(bite_pt.x, tank.floor_y(), bite_pt.z), L * 0.15 + 0.004, 0.05, sift_fwd * 0.02, 0.5)
+			elif timer <= 0.0:
+				_pick_action()
+			return [spd * (0.9 if d > L else 0.5), d < L * 0.8]
+		1:         # scoop
+			look_dir = down + Vector3(0, sin(sift_t * 30.0) * 0.06, 0)
+			if sift_t > (0.3 if state == "sift" else 0.12):
+				sift_step = 2
+				sift_t = 0.0
+				peck_t = randf_range(cfg[1], cfg[2])
+				target = tank.clamp_point(position - sift_fwd * L * 0.18 + Vector3(0, L * (0.35 if state == "sift" else 0.12), 0), L * 0.4)
+			return [spd * 0.3, true]
+		2:         # chew: level out, jaws working, a few specks trickling out
+			look_dir = sift_fwd + Vector3(0, -0.15 + sin(sift_t * 15.0) * 0.05, 0)
+			if state == "sift" and step_t <= 0.0 and mouthful.size() > 3 and tank.bed:
+				step_t = 0.35
+				tank.bed.spit([mouthful.pop_back()], _mouth(), sift_fwd * 0.03)
+			if sift_t > peck_t:
+				sift_step = 3
+				sift_t = 0.0
+				if not mouthful.is_empty() and tank.bed:
+					tank.bed.spit(mouthful, _mouth(), (sift_fwd + Vector3(0, -0.1, 0)) * 0.16)
+					if mouthful.size() > 2:
+						tank.bed.cloud(_mouth(), 1.0)
+				mouthful = []
+			return [spd * 0.4, true]
+		_:         # drift back from the blast, then on to the next patch
+			look_dir = sift_fwd
+			target = tank.clamp_point(position - sift_fwd * L * 0.15, L * 0.4)
+			if sift_t > (0.45 if state == "sift" else 0.05):
+				sift_left -= 1
+				if sift_left <= 0:
+					_pick_action()
+				else:
+					var turn := sift_fwd.rotated(Vector3.UP, randf_range(-0.9, 0.9))
+					var spot: Vector3 = bite_pt + turn * L * randf_range(0.3, 0.9)
+					var cl: Vector3 = tank.clamp_point(spot, L * 0.8)
+					if Vector2(cl.x - spot.x, cl.z - spot.z).length() > L * 0.2:
+						turn = -turn
+						cl = tank.clamp_point(bite_pt + turn * L * 0.5, L * 0.8)
+					cl.y = tank.floor_y()
+					if not _tip_fits(cl, turn):
+						_pick_action()
+						return [spd, false]
+					sift_fwd = turn
+					bite_pt = cl
+					sift_step = 0
+					sift_t = 0.0
+					timer = 5.0
+			return [spd * 0.4, false]
+
+## Someone came at it: a quick dart away.
+func shy_away(from: Vector3) -> void:
+	if data.dead or data.sick or crawler or sp.shape == "jelly" or state in ["go_door", "go_hide", "hiding", "leave_hide", "eat", "graze", "bury", "flee"]:
+		return
+	_drop_mouthful()
+	look_up = Vector3.UP
+	state = "flee"
+	focus = null
+	timer = 0.9
+	target = tank.clamp_point(position + ((position - from) * Vector3(1, 0.4, 1)).normalized() * L * 3.0, L)
+
+func _air_bubble() -> void:
+	if tank.cam_d > 4.0:
+		return
+	var b := Mk.sphere(tank.water_root, 0.0025, Mk.clear_mat(Color(0.95, 1, 1, 0.5)), _mouth(), Vector3.ONE, 6)
+	var tw := b.create_tween()
+	tw.tween_property(b, "position:y", tank.water_h - 0.002, 0.5)
+	tw.tween_callback(b.queue_free)
+
 func _pick_action() -> void:
 	# a fish inside a decoration swims out through the doorway first
 	if state in ["go_hide", "hiding"] and hide_node != null and is_instance_valid(hide_node) and not data.dead:
@@ -803,6 +1274,10 @@ func _pick_action() -> void:
 		return
 	hide_node = null
 	focus = null
+	bite_out = Vector3.ZERO
+	look_up = Vector3.UP
+	quiver = 0.0
+	_drop_mouthful()
 	timer = randf_range(2.0, 5.0)
 	if data.dead:
 		state = "dead"
@@ -840,6 +1315,8 @@ func _pick_action() -> void:
 			target = an.position + Vector3(0, an.get_meta("h", 0.1) * 0.6, 0)
 			timer = randf_range(6.0, 12.0)
 			return
+	if _habit():
+		return
 	var r := randf()
 	var shy: float = sp.shy
 	var play: float = sp.playful
@@ -866,8 +1343,11 @@ func _pick_action() -> void:
 	if sp.school and not crawler:
 		var leader = tank.school_leader(data.sp, self)
 		if leader != null and leader != self:
-			target = tank.clamp_point(leader.target + Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4),
-				randf_range(-1, 1)) * L * 2.5, L)
+			# its own place in the shoal, checked again every moment so the group turns together
+			var a := phase * 2.4
+			target = tank.clamp_point(leader.position + leader.vel * 0.8 + (leader.target - leader.position).limit_length(L * 3.0)
+				+ Vector3(cos(a), sin(phase * 5.0) * 0.55, sin(a)) * L * (1.2 + 0.25 * phase), L)
+			timer = randf_range(0.5, 1.1)
 			return
 	target = tank.random_point(sp.zone if not crawler else "bottom", L)
 	if shy > 0.5 and tank.flow_at(target).length() > tank.flow_power * 0.35:
@@ -961,7 +1441,13 @@ func _process(frame_delta: float) -> void:
 	var riding := false
 	var direct := false
 	look_dir = Vector3.ZERO
+	spd *= pace
+	quiver = 0.0
 	match state:
+		"sift", "nibble", "root", "rest", "bury", "graze", "air", "flare", "court", "chase", "flee", "pair", "hover", "patrol":
+			var hr := _do_habit(delta, spd)
+			spd = hr[0]
+			direct = hr[1]
 		"current":
 			# hold just downstream of the outflow, nose into the current
 			var hold: Vector3 = tank.clamp_point(tank.flow_src + tank.flow_dir * (0.05 + L) +
@@ -1117,8 +1603,20 @@ func _process(frame_delta: float) -> void:
 		if riding:
 			drift *= 2.2
 		position += flow * drift * delta
-	if state != "hiding" and state != "go_hide":
-		position = tank.clamp_point(position, L * 0.5)
+	if state != "bury" and sink > 0.0:
+		sink = maxf(0.0, sink - delta * 2.0)
+	if state == "graze":
+		peel_t = 1.0
+	elif peel_t > 0.0:
+		peel_t -= delta                    # let go of the glass: ease away from it, no snapping
+		var open: Vector3 = tank.clamp_point(position, L * 0.5)
+		if open.distance_to(position) < 0.002:
+			peel_t = 0.0
+		else:
+			position = position.move_toward(open, delta * (0.12 + L))
+	var cling := state == "graze" or peel_t > 0.0          # on the glass: nearer the pane than a swimming fish gets
+	if state != "hiding" and state != "go_hide" and not cling:
+		position = tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble"] else L * 0.3)
 	# swim around decorations, not through them (except into the one we're hiding in, via its door)
 	var inside_ok = hide_node if state in ["go_hide", "hiding", "leave_hide"] else null
 	if state == "go_door" and state_was_inside_roomy() and position.distance_to(hide_door) < L * 1.5:
@@ -1129,13 +1627,17 @@ func _process(frame_delta: float) -> void:
 	# (same on the short way in and out: get_hide_point only offers openings that are clear)
 	if not (state in ["go_hide", "hiding", "leave_hide"] and state_was_inside_roomy()):
 		position = tank.push_out_of_decor(position, L * 0.3, inside_ok, crawler)
-	if inside_ok == null:
-		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5), L * 0.3, null, crawler)
+	if inside_ok == null and not cling:
+		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5 if not state in ["sift", "nibble"] else L * 0.3), L * 0.3, null, crawler)
 	update_look(delta)
 	_update_fold(delta)
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
 	if tail_pivot:
 		tail_pivot.rotation.y = sin(t * (6.0 + swim * 9.0) + phase) * (0.25 + 0.25 * swim) * (1.0 - 0.5 * fin_fold)
+		if quiver > 0.0:        # courting or digging in: bent into an S and trembling
+			tail_pivot.rotation.y = (0.5 if state == "court" else 0.0) + sin(t * 46.0) * 0.22 * quiver
+		elif state == "graze":
+			tail_pivot.rotation.y *= 0.4
 		if _bw > 0.0 and sp.shape != "ray":
 			# the back half of the body sways with the tail instead of staying rigid
 			var bend := tail_pivot.rotation.y * 0.22 * L
@@ -1147,11 +1649,33 @@ func _process(frame_delta: float) -> void:
 		wings[i].rotation.z = side * sin(t * (2.5 + swim * 2.0) + phase) * (0.12 + 0.12 * swim)
 	if sp.shape == "ray" and tail_pivot:
 		tail_pivot.rotation.y *= 0.3
-	body_root.position.y = sin(t * 2.0 + phase) * L * 0.03
+	body_root.position.y = sin(t * 2.0 + phase) * L * 0.03 * (1.0 - sink) * (0.0 if state == "graze" else 1.0)
+	if sink > 0.0:
+		body_root.position.y -= sink * maxf(0.0, position.y - tank.floor_y())
+	if sp.shape == "betta" and data.sp == "betta":
+		_flare_gills(delta)
 	var tilt := 0.0
 	if data.sick:
 		tilt = 0.5 + sin(t * 1.3) * 0.2
 	body_root.rotation.z = lerpf(body_root.rotation.z, tilt, delta * 2.0)
+
+## Betta's gill covers and dark beard swing out when it flares.
+func _flare_gills(delta: float) -> void:
+	var on := state == "flare" and quiver > 0.0
+	if gills.is_empty():
+		if not on:
+			return
+		for sx in [-1.0, 1.0]:
+			var piv := Node3D.new()
+			piv.position = Vector3(sx * _half_w(-0.3) * 0.8, 0, -L * 0.3)
+			body_root.add_child(piv)
+			var g := Mk.sphere(piv, L * 0.1, Mk.mat(Color(sp.c2.r, sp.c2.g, sp.c2.b).darkened(0.45), 0.5), Vector3(0, -L * 0.01, L * 0.06), Vector3(0.14, 0.95, 0.75), 10)
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gills.append(piv)
+	for i in range(2):
+		var sx := -1.0 if i == 0 else 1.0
+		gills[i].rotation.y = move_toward(gills[i].rotation.y, sx * (1.05 if on else 0.0), delta * 4.0)
+		gills[i].visible = absf(gills[i].rotation.y) > 0.05
 
 ## Fish tuck their fins in to squeeze through a decoration's doorway (the skull's mouth or eye) and
 ## keep them folded while inside, spreading them again once out in open water.
@@ -1278,16 +1802,21 @@ func update_look(delta := 1.0) -> void:
 		d = look_dir
 	elif state == "current" and tank.flow_power > 0.0:
 		d = -tank.flow_dir + vel * 2.0      # face upstream while playing in the current
+	if state == "graze" and sift_step == 1:
+		var gb := Basis.looking_at(sift_fwd, look_up)
+		transform.basis = Basis(Quaternion(transform.basis.orthonormalized()).slerp(Quaternion(gb), clampf(delta * 5.0, 0, 1))).scaled(Vector3.ONE * grow_scale)
+		return
 	if d.length() < 0.004:
 		return
-	d.y *= 0.5
+	if look_dir == Vector3.ZERO:
+		d.y *= 0.5
 	if crawler:
 		d.y = 0
 	# no swimming straight up or down: fish tip at most ~40 degrees, flat rays only ~15
 	var h := Vector2(d.x, d.z).length()
 	if h < 0.0005:
 		return
-	var slope := 0.27 if sp.shape == "ray" else 0.84
+	var slope := 0.27 if sp.shape == "ray" else (1.0 if state in ["sift", "nibble"] else 0.84)
 	d.y = clampf(d.y, -h * slope, h * slope)
 	if d.length() < 0.001:
 		return
@@ -1297,6 +1826,7 @@ func update_look(delta := 1.0) -> void:
 	transform.basis = Basis(q).scaled(Vector3.ONE * grow_scale)   # keep fry small while turning
 
 func _process_dead(delta: float) -> void:
+	_drop_mouthful()
 	if crawler:
 		body_root.rotation.z = lerpf(body_root.rotation.z, PI * 0.5, delta)
 		return

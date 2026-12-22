@@ -36,7 +36,12 @@ func _process(_d: float) -> void:
 	if f == 40 and OS.get_environment("SHOTS_DIR") != "":
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("siphon_stir.png"))
 	if f == 120:
-		assert(sg.rim_stones[0][0].visible, "no gravel stirred around the nozzle")
+		assert(sg.bed.moving.size() > 10, "no gravel stirred around the nozzle")
+		var top_y := 0.0
+		for i in sg.bed.moving:
+			top_y = maxf(top_y, sg.bed.pos[i].y)
+		print("stones moving %d, highest %.3f above the bed" % [sg.bed.moving.size(), top_y - sg.floor_top])
+		assert(top_y > sg.floor_top + 0.02, "no stones lifted inside the tube")
 		var mx := 0.0
 		for v in sg.hist:
 			mx = maxf(mx, v)

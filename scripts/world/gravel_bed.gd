@@ -1,0 +1,609 @@
+class_name GravelBed
+extends Node3D
+## The loose top of a tank's gravel or sand. Every stone is its own body: shoved, sucked up, carried in a
+## fish's mouth and spat out again, it falls through the water, rolls downhill and comes to rest. Where stones
+## leave, a hollow is left behind; where they land, a mound grows (the height map also bends the bed below).
+## Only stones that are moving cost anything. Lives in the tank's water_root, positions are in that space.
+
+const PEBBLE := preload("res://shaders/pebble.gdshader")
+const BIN := 0.025                # look-up cell for "which stones are near here"
+const MAX_DIP := 0.022
+const MAX_MOVING := 420
+var HC := 0.016                   # height-map cell
+const SHOW_FAR := 2.4             # metres past the tank's width where the stones have shrunk away
+
+var tank
+var W := 1.0
+var D := 0.5
+var top := 0.05
+var size := 0.008                 # stone diameter
+var sandy := false
+var ready_n := 0                  # stones laid out so far (built a few hundred per frame)
+var count := 0
+var mat: ShaderMaterial
+var mm: MultiMesh
+var mmi: MultiMeshInstance3D
+var pos := PackedVector3Array()
+var rad := PackedFloat32Array()
+var bas: Array[Basis] = []
+var bins: Array[PackedInt32Array] = []
+var bw := 1
+var bd := 1
+var gw := 1
+var gd := 1
+var heights := PackedFloat32Array()
+var hgrid: Array[PackedInt32Array] = []      # stones resting in each height cell
+var himg: Image
+var htex: ImageTexture
+var hdirty := false
+var cell_dirty := {}
+var moving := {}                  # stone -> [velocity, spin axis * speed, seconds]
+var carried := {}                 # stone -> [node, local offset, seconds]
+var stone_vol := 0.0              # how much one stone raises its height cell
+var suck_at := Vector3.ZERO       # the siphon's tube, while it runs
+var suck_r := 0.0
+var suck_h := 0.1
+var puff: CPUParticles3D
+var kind := "stone"
+var held := {}                    # fish -> how much sand it has in its mouth (m of height * cells)
+var landing := []                 # sand on its way down: [seconds left, spot, amount, radius]
+var spray: CPUParticles3D
+var _rng := RandomNumberGenerator.new()
+var _color: Color
+var _nx := 1
+var _step := 0.01
+
+# stones packed against the front and side glass, seen from the side
+var wall: MultiMesh
+var wall_i: MultiMeshInstance3D
+var wall_n := 0
+var wall_home := PackedVector3Array()
+var wall_bas: Array[Basis] = []
+var wall_cols := {}               # height cell -> wall stones standing in it
+
+func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: float) -> void:
+	tank = t
+	W = t.W - 0.018
+	D = t.D - 0.018
+	top = t.floor_y()
+	sandy = is_sand
+	_color = color
+	_rng.seed = hash(sub) + int(W * 1000.0)
+	var budget := Sfx.fx(9000 if sandy or sub == "aqua_soil" else 6500)
+	if sandy:
+		HC = 0.012
+	size = 0.0019 if sandy else grain
+	# big tanks get proportionally bigger stones, so the bed is always covered
+	_step = size * (3.0 if sandy else 0.9)
+	_step = maxf(_step, sqrt(W * D / float(budget)))
+	if not sandy:
+		size = _step / 0.9
+	_nx = maxi(1, int(W / _step))
+	count = _nx * maxi(1, int(D / (_step * 0.87)))
+	stone_vol = 0.0 if sandy else 0.52 * pow(size, 3.0) / (HC * HC * 0.6)      # sand moves by volume instead: see _dig
+	mat = ShaderMaterial.new()
+	mat.shader = PEBBLE
+	mat.set_shader_parameter("sandy", 1.0 if sandy else 0.0)
+	mat.set_shader_parameter("gloss", {"gravel_black": 0.6, "gravel_pink": 0.6, "gravel_blue": 0.6, "gravel_white": 0.4}.get(sub, 0.0))
+	kind = "coral" if sub == "crushed_coral" else ("soil" if sub == "aqua_soil" else ("sand" if sandy else "stone"))
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 4 if sandy else 7
+	sm.rings = 1 if sandy else 3
+	sm.material = mat
+	mm = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = sm
+	mm.instance_count = count
+	mm.visible_instance_count = 0
+	mmi = MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_plan_wall(sm)
+	mmi.custom_aabb = AABB(Vector3(-W * 0.5, 0, -D * 0.5), Vector3(W, 0.4, D))
+	add_child(mmi)
+	pos.resize(count)
+	rad.resize(count)
+	bas.resize(count)
+	bw = int(W / BIN) + 1
+	bd = int(D / BIN) + 1
+	bins.resize(bw * bd)
+	gw = int(ceil(W / HC)) + 1
+	gd = int(ceil(D / HC)) + 1
+	heights.resize(gw * gd)
+	hgrid.resize(gw * gd)
+	# never perfectly level: raked by hand when the tank was set up
+	var fn := FastNoiseLite.new()
+	fn.seed = _rng.randi()
+	fn.frequency = 5.0 if sandy else 7.0
+	for c in range(gw * gd):
+		@warning_ignore("integer_division")
+		var wp := Vector2((c % gw) * HC, (c / gw) * HC)
+		heights[c] = fn.get_noise_2dv(wp) * (0.007 if sandy else 0.004)
+	hdirty = true
+	himg = Image.create(gw, gd, false, Image.FORMAT_RH)
+	htex = ImageTexture.create_from_image(himg)
+	puff = CPUParticles3D.new()
+	puff.emitting = false
+	puff.one_shot = true
+	puff.explosiveness = 0.9
+	puff.amount = 14
+	puff.lifetime = 1.3
+	puff.local_coords = false
+	puff.spread = 60.0
+	puff.initial_velocity_min = 0.008
+	puff.initial_velocity_max = 0.03
+	puff.gravity = Vector3(0, -0.004, 0)
+	puff.damping_min = 0.01
+	puff.damping_max = 0.02
+	var qm := SphereMesh.new()
+	qm.radius = 0.004
+	qm.height = 0.008
+	qm.radial_segments = 6
+	qm.rings = 3
+	var pm := StandardMaterial3D.new()
+	pm.albedo_color = Color(color.r, color.g, color.b, 0.22).lerp(Color(0.5, 0.45, 0.35, 0.22), 0.4)
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.material = pm
+	puff.mesh = qm
+	var fade := Curve.new()
+	fade.add_point(Vector2(0, 0.4))
+	fade.add_point(Vector2(0.4, 1.0))
+	fade.add_point(Vector2(1, 0.0))
+	puff.scale_amount_curve = fade
+	add_child(puff)
+	if sandy:
+		spray = puff.duplicate()
+		spray.amount = 90
+		spray.lifetime = 0.8
+		spray.explosiveness = 0.75
+		spray.gravity = Vector3(0, -0.32, 0)
+		spray.damping_min = 0.12
+		spray.damping_max = 0.2
+		spray.scale_amount_curve = null
+		spray.spread = 24.0
+		spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		spray.emission_sphere_radius = 0.004
+		var gm := SphereMesh.new()
+		gm.radius = 0.0009
+		gm.height = 0.0018
+		gm.radial_segments = 4
+		gm.rings = 1
+		var gmat := StandardMaterial3D.new()
+		gmat.albedo_color = color * 0.7
+		gmat.roughness = 0.9
+		gm.material = gmat
+		spray.mesh = gm
+		add_child(spray)
+	set_process(true)
+
+## Lay out all the stones now (the siphon needs them straight away).
+func finish_building() -> void:
+	while ready_n < count:
+		_lay(count)
+
+func _lay(n: int) -> void:
+	if ready_n == 0:
+		_lay_wall()
+	var last := mini(count, ready_n + n)
+	var row := _step * 0.87
+	for i in range(ready_n, last):
+		@warning_ignore("integer_division")
+		var iz := i / _nx
+		var ix := i % _nx
+		var r := size * 0.5 * _rng.randf_range(0.7, 1.25)
+		var loose := _rng.randf() < 0.12
+		var p := Vector3((ix + 0.5 + 0.5 * (iz & 1)) * _step - W * 0.5 + _rng.randf_range(-0.35, 0.35) * _step, 0.0,
+			(iz + 0.5) * row - D * 0.5 + _rng.randf_range(-0.35, 0.35) * _step)
+		p.x = clampf(p.x, -W * 0.5 + r, W * 0.5 - r)
+		p.z = clampf(p.z, -D * 0.5 + r, D * 0.5 - r)
+		rad[i] = r
+		bas[i] = Basis.from_euler(Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf() * TAU, _rng.randf_range(-0.35, 0.35))) \
+			* Basis.from_scale(Vector3(r, r * _rng.randf_range(0.6, 0.85), r * _rng.randf_range(0.78, 1.0)))
+		if kind == "coral":
+			bas[i] = Basis.from_euler(Vector3(_rng.randf_range(-0.4, 0.4), _rng.randf() * TAU, _rng.randf_range(-0.4, 0.4))) \
+				* Basis.from_scale(Vector3(r * _rng.randf_range(1.0, 1.9), r * _rng.randf_range(0.5, 0.75), r * _rng.randf_range(0.5, 0.8)))
+		elif kind == "soil":
+			r = size * 0.5 * _rng.randf_range(0.95, 1.12)
+			rad[i] = r
+			bas[i] = Basis.from_euler(Vector3(_rng.randf() * TAU, _rng.randf() * TAU, 0)) * Basis.from_scale(Vector3(r, r * 0.88, r * 0.95))
+		p.y = ground(p.x, p.z) + r * (0.7 if loose else _rng.randf_range(-0.15, 0.3))
+		pos[i] = p
+		mm.set_instance_transform(i, Transform3D(bas[i], p))
+		mm.set_instance_color(i, _tone())
+		bins[_bin(p)].append(i)
+		hgrid[_hc(p)].append(i)
+	ready_n = last
+	mm.visible_instance_count = ready_n
+
+func _plan_wall(sm: Mesh) -> void:
+	var st := 0.0072 if sandy else size * 0.86
+	var hw: float = tank.W * 0.5 - 0.007
+	var hd: float = tank.D * 0.5 - 0.007
+	var rows := int(ceil(top / (st * 0.82)))
+	for face in range(3):
+		var len := (hw if face == 0 else hd) * 2.0
+		var cols := int(len / st)
+		for iy in range(rows):
+			for ix in range(cols):
+				var r := st * _rng.randf_range(0.5, 0.68) if not sandy else _rng.randf_range(0.0007, 0.0012)
+				var u := clampf((ix + 0.5 + 0.5 * (iy & 1)) * len / cols - len * 0.5 + _rng.randf_range(-0.25, 0.25) * st * (2.0 if sandy else 1.0), -len * 0.5 + r, len * 0.5 - r)
+				var y := clampf((iy + 0.45) * st * 0.82 + _rng.randf_range(-0.2, 0.2) * st * (2.0 if sandy else 1.0), r * 0.8, top - (0.002 if sandy else 0.0))
+				var into := r * _rng.randf_range(0.75, 1.3) if not sandy else r * 0.2
+				var p := Vector3(u, y, hd - into) if face == 0 else Vector3((hw - into) * (1.0 if face == 1 else -1.0), y, u)
+				wall_home.append(p)
+				# lying at all angles, the flat side towards the glass
+				var b := Basis.from_euler(Vector3(0, 0, _rng.randf_range(-0.9, 0.9))) * Basis.from_scale(Vector3(r * _rng.randf_range(0.95, 1.2), r * _rng.randf_range(0.72, 0.95), r * 0.72))
+				wall_bas.append(b if face == 0 else Basis(Vector3.UP, PI * 0.5) * b)
+	wall_n = wall_home.size()
+	wall = MultiMesh.new()
+	wall.transform_format = MultiMesh.TRANSFORM_3D
+	wall.use_colors = true
+	wall.mesh = sm
+	wall.instance_count = wall_n
+	wall_i = MultiMeshInstance3D.new()
+	wall_i.multimesh = wall
+	wall_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(wall_i)
+
+func _tone() -> Color:
+	var c: Color = _color * (_rng.randf_range(0.82, 1.15) if sandy else _rng.randf_range(0.62, 1.2))
+	if sandy:
+		c = c * Color(1.03, 0.97, 0.87)
+	if not sandy:
+		var warm := _rng.randf()
+		c = c * (Color(1.1, 0.95, 0.82) if warm < 0.25 else (Color(0.88, 0.95, 1.08) if warm > 0.85 else Color.WHITE))
+	c.a = 1.0
+	return c
+
+func _lay_wall() -> void:
+	for i in range(wall_n):
+		var p := wall_home[i]
+		wall.set_instance_transform(i, Transform3D(wall_bas[i], p))
+		wall.set_instance_color(i, _tone())
+		var c := _hc(p)
+		if not wall_cols.has(c):
+			wall_cols[c] = PackedInt32Array()
+		wall_cols[c].append(i)
+
+## The bed sank or rose beside the glass: the stones there settle with it.
+func _shift_wall(c: int) -> void:
+	for i in wall_cols[c]:
+		var p := wall_home[i]
+		var k := ground(p.x, p.z) / top
+		var turn := (1.0 - k) * (6.0 + float(i % 7)) * p.y / top
+		wall.set_instance_transform(i, Transform3D(Basis(Vector3(p.z, 0, -p.x).normalized(), turn) * wall_bas[i], Vector3(p.x, p.y * k, p.z)))
+
+func _bin(p: Vector3) -> int:
+	return clampi(int((p.z + D * 0.5) / BIN), 0, bd - 1) * bw + clampi(int((p.x + W * 0.5) / BIN), 0, bw - 1)
+
+func _hc(p: Vector3) -> int:
+	return clampi(int((p.z + D * 0.5) / HC), 0, gd - 1) * gw + clampi(int((p.x + W * 0.5) / HC), 0, gw - 1)
+
+## Height of the bed's surface at x, z (smooth between cells).
+func ground(x: float, z: float) -> float:
+	var fx := clampf((x + W * 0.5) / HC - 0.5, 0.0, gw - 1.001)
+	var fz := clampf((z + D * 0.5) / HC - 0.5, 0.0, gd - 1.001)
+	var ix := int(fx)
+	var iz := int(fz)
+	var i := iz * gw + ix
+	var j := mini(iz + 1, gd - 1) * gw + ix
+	var a := lerpf(heights[i], heights[mini(ix + 1, gw - 1) + iz * gw], fx - ix)
+	var b := lerpf(heights[j], heights[j + (1 if ix + 1 < gw else 0)], fx - ix)
+	return top + lerpf(a, b, fz - iz)
+
+func near(p: Vector3, r: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var x0 := clampi(int((p.x - r + W * 0.5) / BIN), 0, bw - 1)
+	var x1 := clampi(int((p.x + r + W * 0.5) / BIN), 0, bw - 1)
+	var z0 := clampi(int((p.z - r + D * 0.5) / BIN), 0, bd - 1)
+	var z1 := clampi(int((p.z + r + D * 0.5) / BIN), 0, bd - 1)
+	var r2 := r * r
+	for iz in range(z0, z1 + 1):
+		for ix in range(x0, x1 + 1):
+			for i in bins[iz * bw + ix]:
+				var q := pos[i]
+				if (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z) <= r2:
+					out.append(i)
+	return out
+
+func _raise(cell: int, dh: float) -> void:
+	heights[cell] = clampf(heights[cell] + dh, -MAX_DIP, MAX_DIP)
+	hdirty = true
+	cell_dirty[cell] = true
+
+## Sand: take away (depth > 0) a bowl of it and return how much that was.
+func _scoop(p: Vector3, r: float, depth: float) -> float:
+	var sum := 0.0
+	var n := int(ceil(r / HC))
+	var c := _hc(p)
+	@warning_ignore("integer_division")
+	var cz := c / gw
+	var cx := c % gw
+	for iz in range(maxi(0, cz - n), mini(gd - 1, cz + n) + 1):
+		for ix in range(maxi(0, cx - n), mini(gw - 1, cx + n) + 1):
+			var dx := (ix + 0.5) * HC - W * 0.5 - p.x
+			var dz := (iz + 0.5) * HC - D * 0.5 - p.z
+			var k := 1.0 - (dx * dx + dz * dz) / (r * r)
+			if k > 0.0:
+				var i := iz * gw + ix
+				var was := heights[i]
+				_raise(i, -depth * k)
+				sum += was - heights[i]
+	return sum
+
+## Sand: lay an amount down around a spot, in a soft heap (or a ring round a hole of radius `hole`).
+func _heap(p: Vector3, r: float, amount: float, hole := 0.0) -> void:
+	var cells := []
+	var tot := 0.0
+	var n := int(ceil(r / HC))
+	var c := _hc(p)
+	@warning_ignore("integer_division")
+	var cz := c / gw
+	var cx := c % gw
+	for iz in range(maxi(0, cz - n), mini(gd - 1, cz + n) + 1):
+		for ix in range(maxi(0, cx - n), mini(gw - 1, cx + n) + 1):
+			var l := Vector2((ix + 0.5) * HC - W * 0.5 - p.x, (iz + 0.5) * HC - D * 0.5 - p.z).length()
+			var k := 1.0 - l / r
+			if k > 0.0 and l >= hole:
+				cells.append([iz * gw + ix, k])
+				tot += k
+	if tot <= 0.0:
+		_raise(c, amount)
+		return
+	for e in cells:
+		_raise(e[0], amount * e[1] / tot)
+
+## Too steep to stand: sand slides downhill until it lies at its natural slope.
+func _slump(delta: float) -> void:
+	var limit := HC * 0.6
+	for c in cell_dirty.keys():
+		var x: int = c % gw
+		for nb in [c - 1 if x > 0 else -1, c + 1 if x < gw - 1 else -1, c - gw, c + gw]:
+			if nb < 0 or nb >= heights.size():
+				continue
+			var d := heights[c] - heights[nb]
+			if absf(d) > limit:
+				var m := (absf(d) - limit) * minf(0.24, delta * 9.0) * signf(d)
+				heights[c] -= m
+				heights[nb] += m
+				hdirty = true
+				if absf(m) > 0.00004:
+					_slid[c] = true
+					_slid[nb] = true
+var _slid := {}
+
+func _throw(p: Vector3, dir: Vector3, amount := 1.0) -> void:
+	if spray == null or (spray.emitting and amount < 1.0):
+		return
+	spray.position = p
+	spray.direction = dir.normalized() if dir.length() > 0.001 else Vector3.UP
+	spray.initial_velocity_min = maxf(0.05, dir.length() * 0.6)
+	spray.initial_velocity_max = maxf(0.09, dir.length() * 1.5)
+	spray.restart()
+	spray.emitting = true
+
+func _wake(i: int, v: Vector3) -> void:
+	if moving.has(i):
+		moving[i][0] += v
+		return
+	if moving.size() >= MAX_MOVING or carried.has(i):
+		return
+	var c := _hc(pos[i])
+	hgrid[c].remove_at(hgrid[c].find(i))
+	_raise(c, -stone_vol)
+	moving[i] = [v, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)), 0.0]
+
+func _move_to(i: int, p: Vector3) -> void:
+	var a := _bin(pos[i])
+	var b := _bin(p)
+	if a != b:
+		bins[a].remove_at(bins[a].find(i))
+		bins[b].append(i)
+	pos[i] = p
+
+## Shove the stones around a point: outwards, a little up, and along `along`. chance = share that moves.
+func push(p: Vector3, r: float, power: float, along := Vector3.ZERO, chance := 1.0) -> int:
+	if ready_n < count or p.y > top + r + 0.05:
+		return 0
+	var n := 0
+	if sandy:
+		var rr := maxf(r, HC * 1.6)
+		var got := _scoop(p, rr, minf(0.006, 0.0008 + power * 0.03) * chance)
+		_heap(p + along.limit_length(rr), rr * 1.9, got, rr * 0.9)
+		if power > 0.08:
+			_throw(Vector3(p.x, ground(p.x, p.z) + 0.003, p.z), Vector3(0, power * 0.6, 0) + along)
+	for i in near(p, r):
+		if chance < 1.0 and randf() > chance:
+			continue
+		var d := pos[i] - p
+		d.y = 0.0
+		var k := 1.0 - 0.6 * d.length() / r
+		_wake(i, (d.normalized() * 0.7 + Vector3(0, randf_range(0.5, 1.0), 0)) * power * k + along * k)
+		n += 1
+	return n
+
+## A fish takes up to n stones into its mouth: they fly in and vanish. Returns them for spit().
+func pick(p: Vector3, r: float, n: int, mouth: Node3D, off: Vector3) -> Array:
+	var out := []
+	if ready_n < count:
+		return out
+	if sandy and n > 2:
+		held[mouth] = _scoop(p, maxf(r * 1.1, HC * 1.8), 0.0065)
+	var got := near(p, r)
+	for k in range(got.size()):
+		if out.size() >= n:
+			break
+		var i := got[(k * 7 + 3) % got.size()]
+		if moving.has(i) or carried.has(i) or i in out:
+			continue
+		var c := _hc(pos[i])
+		hgrid[c].remove_at(hgrid[c].find(i))
+		_raise(c, -stone_vol)
+		carried[i] = [mouth, off, 0.0]
+		out.append(i)
+	return out
+
+## Blow carried stones out again.
+func spit(stones: Array, from: Vector3, dir: Vector3) -> void:
+	if sandy and not stones.is_empty() and carried.has(stones[0]):
+		var who = carried[stones[0]][0]
+		if held.has(who) and (stones.size() > 1 or dir == Vector3.ZERO):
+			landing.append([0.55, from + dir * 0.35, held[who], maxf(0.03, dir.length() * 0.3)])
+			held.erase(who)
+			_throw(from, dir if dir != Vector3.ZERO else Vector3.DOWN * 0.05)
+	for i in stones:
+		if not carried.has(i):
+			continue
+		carried.erase(i)
+		_move_to(i, _inside(from + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * size * 0.6, rad[i]))
+		moving[i] = [dir * randf_range(0.7, 1.2) + Vector3(randf_range(-1, 1), randf_range(-0.4, 1), randf_range(-1, 1)) * 0.035,
+			Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9)), 0.0]
+
+func cloud(p: Vector3, strength := 1.0) -> void:
+	if puff.emitting and strength < 1.0:
+		return
+	puff.position = p
+	puff.initial_velocity_max = 0.03 * strength
+	puff.restart()
+	puff.emitting = true
+
+func _inside(p: Vector3, r: float) -> Vector3:
+	return Vector3(clampf(p.x, -W * 0.5 + r, W * 0.5 - r), p.y, clampf(p.z, -D * 0.5 + r, D * 0.5 - r))
+
+var _shown := -1.0
+
+func set_far(d: float) -> void:
+	var k := clampf((W + SHOW_FAR - d) / 0.8, 0.0, 1.0)
+	if k == _shown:
+		return
+	_shown = k
+	mat.set_shader_parameter("grow", smoothstep(0.0, 1.0, k))
+	tank._sub_mat.set_shader_parameter("loose", smoothstep(0.0, 1.0, k))
+	mmi.visible = k > 0.0
+	wall_i.visible = k > 0.0
+
+func _process(delta: float) -> void:
+	if ready_n < count:
+		_lay(350)
+		return
+	if moving.is_empty() and carried.is_empty() and suck_r <= 0.0 and cell_dirty.is_empty() and landing.is_empty() and not hdirty:
+		return
+	delta = minf(delta, 0.05)
+	if suck_r > 0.0:
+		_suck(delta)
+	for l in landing.duplicate():
+		l[0] -= delta
+		if l[0] <= 0.0:
+			landing.erase(l)
+			_heap(l[1], l[3], l[2])
+	for i in carried:
+		var c: Array = carried[i]
+		c[2] += delta
+		if c[2] > 0.16:
+			if c[2] < 9.0:
+				c[2] = 10.0
+				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), pos[i]))
+			continue
+		if is_instance_valid(c[0]):
+			mm.set_instance_transform(i, Transform3D(bas[i], pos[i].lerp(c[0].transform * c[1], c[2] / 0.16)))
+	var rested := []
+	for i in moving:
+		var m: Array = moving[i]
+		var v: Vector3 = m[0]
+		var p := pos[i]
+		var r := rad[i]
+		m[2] += delta
+		var in_tube := false
+		if suck_r > 0.0:
+			var dx := p.x - suck_at.x
+			var dz := p.z - suck_at.z
+			var dd := sqrt(dx * dx + dz * dz)
+			if dd < suck_r and p.y < suck_at.y + suck_h * 1.6:
+				# tumbling in the rising water: heavy stones only climb so far, then drop back
+				in_tube = true
+				var lift := 0.34 * (1.0 - (p.y - suck_at.y) / suck_h) + 0.1 * sin(m[2] * 9.0 + i)
+				v.y += (lift - v.y) * minf(1.0, delta * 9.0)
+				v.x += (-dz * 5.0 + sin(m[2] * 13.0 + i * 1.7) * 0.07 - v.x) * delta * 8.0
+				v.z += (dx * 5.0 + cos(m[2] * 11.0 + i * 2.3) * 0.07 - v.z) * delta * 8.0
+		if not in_tube:
+			v.y -= 5.8 * delta
+			v *= exp(-(9.0 if sandy else 5.5) * delta)
+		p += v * delta
+		if in_tube:
+			var off := Vector2(p.x - suck_at.x, p.z - suck_at.z).limit_length(suck_r - r)
+			p.x = suck_at.x + off.x
+			p.z = suck_at.z + off.y
+		var q := _inside(p, r)
+		if q != p:
+			v.x *= -0.3
+			v.z *= -0.3
+			p = q
+		var gy := ground(p.x, p.z) + r * 0.35
+		var spin: Vector3 = m[1]
+		if p.y <= gy:
+			p.y = gy
+			if not in_tube:
+				var e := 0.012
+				var slope := Vector3(ground(p.x - e, p.z) - ground(p.x + e, p.z), 0, ground(p.x, p.z - e) - ground(p.x, p.z + e)) / (2.0 * e)
+				var steep := slope.length() > 0.55
+				if absf(v.y) < 0.09 and Vector2(v.x, v.z).length() < 0.02 and not steep or m[2] > 6.0:
+					_move_to(i, p)
+					rested.append(i)
+					continue
+				v.y = absf(v.y) * 0.22 if absf(v.y) > 0.07 else 0.0
+				v.x *= 1.0 - minf(1.0, delta * 9.0)
+				v.z *= 1.0 - minf(1.0, delta * 9.0)
+				if steep:
+					v += slope * delta * 2.2
+				spin = Vector3(v.z, 0, -v.x) / maxf(r, 0.001)
+		m[0] = v
+		m[1] = spin
+		var sl := spin.length()
+		if sl > 0.05:
+			bas[i] = Basis(spin / sl, sl * delta) * bas[i]
+		_move_to(i, p)
+		mm.set_instance_transform(i, Transform3D(bas[i], p))
+	for i in rested:
+		moving.erase(i)
+		var c := _hc(pos[i])
+		hgrid[c].append(i)
+		_raise(c, stone_vol)
+	if sandy:
+		_slump(delta)
+	# stones lying where the bed rose or sank follow it
+	for c in cell_dirty:
+		if wall_cols.has(c):
+			_shift_wall(c)
+		for i in hgrid[c]:
+			var p := pos[i]
+			var y := ground(p.x, p.z) + rad[i] * 0.25
+			if absf(y - p.y) > 0.0008:
+				p.y = y
+				pos[i] = p
+				mm.set_instance_transform(i, Transform3D(bas[i], p))
+	cell_dirty = _slid
+	_slid = {}
+	if hdirty:
+		hdirty = false
+		for c in range(heights.size()):
+			@warning_ignore("integer_division")
+			himg.set_pixel(c % gw, c / gw, Color(heights[c], 0, 0))
+		htex.update(himg)
+
+## The siphon tube: stones inside it lift off, stones in its way are ploughed aside.
+func _suck(delta: float) -> void:
+	if sandy and suck_at.y < ground(suck_at.x, suck_at.z) + 0.02:
+		_heap(suck_at, suck_r * 2.4, _scoop(suck_at, suck_r * 1.3, delta * 0.02), suck_r * 1.2)
+	for i in near(suck_at, suck_r + 0.012):
+		var d := pos[i] - suck_at
+		var y := d.y
+		d.y = 0.0
+		var l := d.length()
+		if l < suck_r - rad[i]:
+			if not moving.has(i) and randf() < delta * 7.0:
+				_wake(i, Vector3(0, 0.12, 0))
+		elif y < 0.03 and l < suck_r + rad[i] + 0.004:
+			_wake(i, d.normalized() * 0.035 + Vector3(0, 0.02, 0) if not moving.has(i) else d.normalized() * 0.01)

@@ -48,8 +48,12 @@ void fragment() {
 		if (d < 0.07) col = c2.rgb;
 		if (d >= 0.07 && d < 0.09) col = c3.rgb;
 	} else if (pattern == 8) {
-		float n = sin(lp.x * 17.0 + seed) * sin(z * 13.0 + seed * 2.0) * sin(y * 11.0);
-		col = mix(c1.rgb, c2.rgb, smoothstep(-0.2, 0.3, n));
+		// irregular patches, different on every fish (bent waves, so no checkerboard)
+		vec2 q = vec2(z * 7.0 + seed * 3.1, y * 6.0 + lp.x * 5.0 + seed * 1.7);
+		q += 1.1 * vec2(sin(q.y * 1.3 + seed), sin(q.x * 1.1 + seed * 2.0));
+		q += 0.45 * vec2(sin(q.y * 2.9), sin(q.x * 2.6 + 1.0));
+		float n = sin(q.x) * 0.6 + sin(q.y * 0.9 + 0.7) * 0.5;
+		col = mix(c1.rgb, c2.rgb, smoothstep(0.12, 0.3, n) * 0.92);
 	}
 	// countershading: darker back, paler belly, like real fish
 	col *= mix(1.12, 0.72, smoothstep(-0.35, 0.45, y));
@@ -71,7 +75,7 @@ void fragment() {
 	if (dead > 0.0) {
 		col = mix(col, vec3(0.55, 0.55, 0.5), 0.7 * dead);
 	}
-	ALBEDO = col;
+	ALBEDO = col * mix(1.0, 0.8, smoothstep(0.6, 1.0, max(col.r, max(col.g, col.b))));      // pale fish keep their shading under the lamp
 	ROUGHNESS = 0.3;
 	METALLIC = 0.15;
 	SPECULAR = 0.7;

@@ -80,7 +80,11 @@ func _build() -> void:
 	water_mat.metallic_specular = 0.9
 	var water := Mk.box(water_root, Vector3(W - 0.012, water_h, D - 0.012), water_mat, Vector3(0, water_h * 0.5, 0))
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	substrate = Mk.box(water_root, Vector3(W - 0.014, 0.05, D - 0.014), Color.WHITE, Vector3(0, 0.025, 0))
+	var bm := BoxMesh.new()        # finely divided on top, so it can sink and pile up
+	bm.size = Vector3(W - 0.014, 0.05, D - 0.014)
+	bm.subdivide_width = int(W / 0.013)
+	bm.subdivide_depth = int(D / 0.013)
+	substrate = Mk._mi(bm, Mk.mat(Color.WHITE), Vector3(0, 0.025, 0), water_root)
 	_build_mirrors()
 	# hood + light
 	var before := get_child_count()
@@ -736,12 +740,19 @@ func add_plant(id: String) -> bool:
 	td.plants.append(p)
 	_spawn_plant(p)
 	refresh_visuals()
+	_thump(p.x, p.z, 0.03)
 	Game.track("plants_planted")
 	if Data.PLANTS[id].kind == "coral" and not (int(td.light) in Data.REEF_LIGHTS):
 		Game.emit_signal("notify", "Corals need a reef light (Reef LED, Actinic or Pro Reef) or they'll bleach!",
 			Color(1, 0.75, 0.4))
 	_sfx("splash", -14.0)
 	return true
+
+## Something was just set down in the gravel: stones hop aside and a little silt drifts up.
+func _thump(x: float, z: float, r: float) -> void:
+	if bed:
+		bed.push(Vector3(x, floor_y(), z), r + 0.02, 0.13)
+		bed.cloud(Vector3(x, floor_y() + 0.01, z))
 
 func add_decor(id: String) -> bool:
 	if td.decor.size() >= max_decor():
@@ -757,6 +768,7 @@ func add_decor(id: String) -> bool:
 	_spawn_decor(d)
 	_settle_plants()
 	refresh_visuals()
+	_thump(d.x, d.z, sz * 0.55)
 	Game.track("decor_placed")
 	_sfx("splash", -14.0, 0.9)
 	return true
@@ -1203,8 +1215,8 @@ func refresh_visuals() -> void:
 	# pale reef sand already reflects most of the light: keep its ripples from blowing out to white
 	var sub_c: Color = Data.SUBSTRATE_COLORS.get(td.substrate, Color(0.6, 0.55, 0.45))
 	var pale := clampf((sub_c.get_luminance() - 0.55) / 0.4, 0.0, 1.0)
-	_sub_mat.set_shader_parameter("caustic", (lt.energy * 0.85 * clarity * (1.0 - 0.6 * pale)) if on else 0.0)
-	_sub_mat.set_shader_parameter("caustic_color", lt.color)
+	_sub_set("caustic", (lt.energy * 0.85 * clarity * (1.0 - 0.6 * pale)) if on else 0.0)
+	_sub_set("caustic_color", lt.color)
 	# frosted diffuser panel under the hood: milky when off, glowing in the light's colour when on
 	light_strip.material_override = Mk.mat(lt.color if on else Color(0.8, 0.82, 0.85), 0.5, 0.0, 2.0 if on else 0.0)
 	_update_labels()
@@ -1214,7 +1226,6 @@ const GLASS_SHADER := preload("res://shaders/glass_algae.gdshader")
 const HEAT_SHADER := preload("res://shaders/heat_glow.gdshader")
 const SUBSTRATE_SHADER := preload("res://shaders/substrate.gdshader")
 var _sub_mat: ShaderMaterial
-var _pebbles: MultiMeshInstance3D
 var _pebble_sub := "?"
 
 ## Gravel / sand look: textured stones on the floor plus a scatter of loose 3D pebbles on top.
@@ -1225,7 +1236,7 @@ func _update_substrate(dirt: float) -> void:
 		_sub_mat = ShaderMaterial.new()
 		_sub_mat.shader = SUBSTRATE_SHADER
 		substrate.material_override = _sub_mat
-	_sub_mat.set_shader_parameter("dirt", dirt)
+	_sub_set("dirt", dirt)
 	if sub == _pebble_sub:
 		return
 	_pebble_sub = sub
@@ -1245,43 +1256,35 @@ func _update_substrate(dirt: float) -> void:
 	_sub_mat.set_shader_parameter("grain", grain)
 	_sub_mat.set_shader_parameter("sandy", sandy)
 	_sub_mat.set_shader_parameter("mixed", mixed)
-	if _pebbles:
-		_pebbles.queue_free()
-		_pebbles = null
-	if sandy > 0.5 or sub == "aqua_soil":
-		return
-	var n := Sfx.fx(int(clampf(W * D * 500.0, 40.0, 220.0)))
-	var sm := SphereMesh.new()
-	sm.radius = 1.0
-	sm.height = 2.0
-	sm.radial_segments = 7
-	sm.rings = 4
-	var pm := StandardMaterial3D.new()
-	pm.vertex_color_use_as_albedo = true
-	pm.roughness = 0.5
-	sm.material = pm
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = sm
-	mm.instance_count = n
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(sub) + int(W * 1000.0)
-	var top := substrate.position.y + 0.025
-	for i in range(n):
-		var r := grain * rng.randf_range(0.5, 1.1)
-		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(r, r * rng.randf_range(0.5, 0.75), r * rng.randf_range(0.7, 1.0)))
-		var pos := Vector3(rng.randf_range(-W * 0.47, W * 0.47), top + r * 0.15, rng.randf_range(-D * 0.45, D * 0.45))
-		mm.set_instance_transform(i, Transform3D(b, pos))
-		var c := col * rng.randf_range(0.6, 1.25)
-		if rng.randf() < 0.25:
-			c = c * Color(1.1, 0.95, 0.82)
-		c.a = 1.0
-		mm.set_instance_color(i, c)
-	_pebbles = MultiMeshInstance3D.new()
-	_pebbles.multimesh = mm
-	_pebbles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water_root.add_child(_pebbles)
+	if bed:
+		bed.queue_free()
+		bed = null
+		_sub_mat.set_shader_parameter("bumpy", 0.0)
+		_sub_mat.set_shader_parameter("loose", 0.0)
+
+var bed: GravelBed              # the loose stones on top (made the first time you come near)
+
+## A look shared by the bed and the loose stones on it.
+func _sub_set(key: String, v) -> void:
+	_sub_mat.set_shader_parameter(key, v)
+	if bed:
+		bed.mat.set_shader_parameter(key, v)
+
+func get_bed() -> GravelBed:
+	if bed == null and _sub_mat != null:
+		bed = GravelBed.new()
+		water_root.add_child(bed)
+		bed.setup(self, _pebble_sub, _sub_mat.get_shader_parameter("color"), _sub_mat.get_shader_parameter("grain"),
+			float(_sub_mat.get_shader_parameter("sandy")) > 0.5, _sub_mat.get_shader_parameter("mixed"))
+		_sub_mat.set_shader_parameter("hmap", bed.htex)
+		_sub_mat.set_shader_parameter("half_size", Vector2(W - 0.014, D - 0.014) * 0.5)
+		_sub_mat.set_shader_parameter("bumpy", 1.0)
+		bed.set_far(cam_d + W)
+		for k in ["dirt", "caustic", "caustic_color", "heat", "heat_pos"]:
+			var v = _sub_mat.get_shader_parameter(k)
+			if v != null:
+				bed.mat.set_shader_parameter(k, v)
+	return bed
 
 const FLOW_SHADER := preload("res://shaders/water_flow.gdshader")
 const SURFACE_SHADER := preload("res://shaders/water_surface.gdshader")
@@ -1973,13 +1976,14 @@ func _update_heat() -> void:
 	if _sub_mat == null:
 		return
 	var on: bool = td.get("heater", false) and _powered and heater_heating and _heater_glow != null and is_instance_valid(_heater_glow)
-	_sub_mat.set_shader_parameter("heat", 2.4 if on else 0.0)
+	_sub_set("heat", 2.4 if on else 0.0)
 	if on and is_inside_tree():
-		_sub_mat.set_shader_parameter("heat_pos", _heater_glow.global_position)
+		_sub_set("heat_pos", _heater_glow.global_position)
 
 var fish_step := 0.0        # how often the fish here need updating (see fish.gd)
 var _step_timer := randf() * 0.1
 var _want_shadow := false
+var cam_d := 0.0            # how far the viewer is from the tank's ends
 var _near := true          # close enough to notice the shadows the fish throw on the gravel
 
 func _update_fish_step(delta: float) -> void:
@@ -2005,6 +2009,12 @@ func _update_fish_step(delta: float) -> void:
 	if _near != (d < W + (3.5 if _near else 3.0)):
 		_near = not _near
 		light.shadow_enabled = _want_shadow and _near
+	cam_d = d - W
+	if bed == null:
+		if d < W + GravelBed.SHOW_FAR:
+			get_bed()
+	else:
+		bed.set_far(d)
 	if d < W + 1.5:
 		return
 	var r := (W + H) * 0.6

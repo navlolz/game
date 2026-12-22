@@ -39,9 +39,7 @@ var bucket_water: MeshInstance3D
 var bucket_mat: StandardMaterial3D
 var bucket_fill := 0.0
 var bucket_dirt := 0.0
-var pebbles := []
-var rim_stones := []          # [mesh, angle, ring offset 0..1, speed]
-var _stir := 0.0              # how hard the gravel around the nozzle is being churned
+var bed: GravelBed           # the tank's real stones: the siphon lifts and ploughs them
 var cloud: CPUParticles3D
 var target := Vector3.ZERO
 var depth := 0.0             # 0 = hovering above the gravel, 1 = pushed in
@@ -80,6 +78,9 @@ func setup(t, m) -> void:
 	tank = t
 	main = m
 	floor_top = tank.floor_y()
+	bed = tank.get_bed()
+	bed.set_far(0.0)
+	bed.finish_building()
 	_make_cells()
 	_build_scene()
 	_build_overlay()
@@ -226,22 +227,6 @@ func _build_scene() -> void:
 	tube_water.position = Vector3(0, TUBE_LEN * 0.5, 0)
 	tube_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	siphon.add_child(tube_water)
-	# gravel that gets lifted and tumbles inside the tube while you vacuum
-	var gc: Color = Data.SUBSTRATE_COLORS.get(tank.td.substrate, Color(0.6, 0.5, 0.4))
-	for i in range(16):
-		var pb := Mk.sphere(siphon, randf_range(0.0035, 0.0055), Mk.mat(gc * randf_range(0.7, 1.2), 0.6), Vector3.ZERO,
-			Vector3(1, randf_range(0.6, 0.8), randf_range(0.8, 1.0)), 6)
-		pb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		pb.visible = false
-		pebbles.append(pb)
-	# loose stones around the nozzle: shoved aside as the tube goes in, then churned while it sucks
-	for i in range(22):
-		var rs := Mk.sphere(self, randf_range(0.004, 0.007), Mk.mat(gc * randf_range(0.65, 1.25), 0.7), Vector3.ZERO,
-			Vector3(1, randf_range(0.55, 0.8), randf_range(0.75, 1.0)), 6)
-		rs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rs.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
-		rs.visible = false
-		rim_stones.append([rs, randf() * TAU, randf_range(0.0, 1.0), randf_range(0.6, 1.4)])
 	# hose (clear) and the water inside it, rebuilt as the siphon moves
 	hose = MeshInstance3D.new()
 	hose.material_override = glass
@@ -657,24 +642,7 @@ func _aim(mp: Vector2) -> void:
 	lp.y = floor_top
 	target = tank.push_out_of_decor(lp, TUBE_R)
 
-## Stones around the tube: pushed outward and up into a little mound as the tube sinks in, swirling and
-## hopping towards the mouth while it sucks, and sliding back to rest when you lift it out.
-func _update_rim(p: Vector3, delta: float, sucking: bool) -> void:
-	_stir = move_toward(_stir, (1.0 if sucking else 0.0) * (0.5 + intake), delta * 3.0)
-	var t := Time.get_ticks_msec() * 0.001
-	var show := depth > 0.05
-	for e in rim_stones:
-		var rs: MeshInstance3D = e[0]
-		rs.visible = show
-		if not show:
-			continue
-		var a: float = e[1] + t * 1.6 * float(e[3]) * _stir
-		var push := TUBE_R + 0.004 + float(e[2]) * 0.03 * (0.4 + 0.6 * depth)
-		var r := push - 0.012 * _stir * (0.5 + 0.5 * sin(t * 7.0 * float(e[3]) + a * 3.0))   # tugged towards the mouth
-		var hop := 0.006 * _stir * maxf(0.0, sin(t * 11.0 * float(e[3]) + a * 5.0))
-		var mound := 0.006 * depth * (1.0 - float(e[2]))                                    # heaped up beside the tube
-		rs.position = Vector3(p.x + cos(a) * r, floor_top + 0.002 + mound + hop, p.z + sin(a) * r)
-		rs.rotation += Vector3(3.0, 2.0, 2.5) * delta * _stir * float(e[3])
+var _last_p := Vector3.ZERO
 
 func _process(delta: float) -> void:
 	if finished:
@@ -730,14 +698,11 @@ func _process(delta: float) -> void:
 	# the brown cloud and tumbling gravel only while the tube is in the gravel
 	cloud.position = p + Vector3(0, 0.01, 0)
 	cloud.emitting = sucking and intake > 0.08
-	_update_rim(p, delta, sucking)
-	for i in range(pebbles.size()):
-		var pb: MeshInstance3D = pebbles[i]
-		pb.visible = sucking and i < 6 + int(10.0 * clampf(_stir, 0.0, 1.0))
-		if pb.visible:
-			var a := Time.get_ticks_msec() * 0.008 + i * 1.7
-			pb.position = Vector3(cos(a * (1.0 + i * 0.13)) * TUBE_R * 0.55, 0.03 + 0.05 * absf(sin(a * 0.7 + i)),
-				sin(a * (1.1 + i * 0.1)) * TUBE_R * 0.55)
+	bed.suck_at = p
+	bed.suck_r = TUBE_R * 0.95 if sucking else 0.0
+	if not sucking and depth > 0.3 and p.distance_to(_last_p) > 0.002:
+		bed.push(p, TUBE_R + 0.006, 0.03)       # dragged through the gravel without sucking
+	_last_p = p
 	# water moving through the hose: shift the history along at the flow speed
 	if sucking:
 		hist_acc += delta * FLOW_SPEED / maxf(hose_len + TUBE_LEN, 0.1) * HIST
@@ -792,6 +757,8 @@ func finish() -> void:
 	if finished:
 		return
 	finished = true
+	if is_instance_valid(bed):
+		bed.suck_r = 0.0
 	if sound.playing:
 		sound.stop()
 	if bucket_fill > 0.04:

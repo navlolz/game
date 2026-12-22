@@ -1,0 +1,71 @@
+extends Node3D
+## Goldfish taking a mouthful of gravel and spitting it out; the siphon in the gravel.
+func snap(n: String) -> void:
+	for k in range(2):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join(n + ".png"))
+	print("saved ", n)
+func _ready() -> void:
+	var main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	main.hud._start(false)
+	while not main.world_ready:
+		await get_tree().process_frame
+	Game.minutes = 12 * 60
+	main.hud.visible = false
+	var t = main.tanks[0]
+	t.td.fish = [Game.new_fish("fancy_goldfish"), Game.new_fish("comet")]
+	t.td.decor = []
+	if OS.get_environment("SUB") != "":
+		t.td.substrate = OS.get_environment("SUB")
+		t.refresh_visuals()
+	t.rebuild_contents()
+	await get_tree().process_frame
+	var b = t.get_bed()
+	b.finish_building()
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 38
+	cam.near = 0.02
+	cam.make_current()
+	cam.global_position = t.to_global(Vector3(0.05, t.STAND_H + 0.17, t.D * 0.5 + 0.4))
+	cam.look_at(t.to_global(Vector3(0.0, t.STAND_H + 0.09, 0)))
+	var g = t.fish_nodes[0]
+	g.position = Vector3(-0.1, 0.16, 0.08)
+	for q in range(50):
+		if g._start_habit("sift"):
+			break
+	g.target = Vector3(0.0, 0.05, 0.1)
+	g.sift_fwd = Vector3(1, 0, 0.15).normalized()
+	g.sift_left = 4
+	Engine.time_scale = 0.5
+	var seen := {}
+	if OS.get_environment("SIPHON") != "":
+		seen = {1: true, 3: true}
+	for q in range(0 if seen.size() == 2 else 500):
+		await get_tree().process_frame
+		var key := -1
+		if g.sift_step == 1:
+			key = 1
+		elif g.sift_step == 3 and g.sift_t > 0.12:
+			key = 3
+		if key > 0 and not seen.has(key) and g.state == "sift":
+			seen[key] = true
+			await snap("sift_%d%s" % [key, OS.get_environment("SUB")])
+		if seen.size() == 2:
+			break
+	Engine.time_scale = 1.0
+	if OS.get_environment("SUB") != "":
+		get_tree().quit()
+		return
+	t.td.dirt = 70.0
+	main.start_siphon(t)
+	var sg = main.siphon_game
+	for q in range(26):
+		sg.target = Vector3(-0.1 + q * 0.004, sg.floor_top, 0.05)
+		sg.pressing = true
+		await get_tree().process_frame
+	await snap("sift_siphon")
+	get_tree().quit()
