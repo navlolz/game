@@ -251,7 +251,7 @@ func _build_outdoors() -> void:
 	# ground: grass everywhere except the road, which sits a little lower between two curbs
 	Mk.box(g, Vector3(220, 0.2, 113), grass, Vector3(0, -0.1, 7.0 - 56.5))
 	Mk.box(g, Vector3(220, 0.2, 100), grass, Vector3(0, -0.1, 22.0 + 50.0))
-	var ground := Mk.collider(g, Vector3(200, 0.2, 200), Vector3(0, -0.1, 0))
+	var ground := Mk.collider(g, Vector3(200, 4, 200), Vector3(0, -2, 0))      # thick, so nothing can be squeezed through
 	ground.name = "Ground"
 	Mk.box(g, Vector3(220, 0.04, 3.96), concrete, Vector3(0, 0.0, 8.98))                 # sidewalk (store side)
 	Mk.box(g, Vector3(220, 0.04, 1.96), concrete, Vector3(0, 0.0, 21.02))                # far sidewalk
