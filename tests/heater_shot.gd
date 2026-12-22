@@ -19,7 +19,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	var hp: Vector3 = t._heater_glow.global_position
-	cam.global_position = hp + t.global_basis * Vector3(0.12, 0.12, 0.75)
+	cam.global_position = hp + t.global_basis * Vector3(0.05, 0.05, 0.42)
 	cam.look_at(hp + t.global_basis * Vector3(0.08, -0.03, 0))
 	var imgs := []
 	for on in [true, false]:

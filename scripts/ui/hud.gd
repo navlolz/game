@@ -638,7 +638,7 @@ func _open_graphics() -> void:
 		var l := _lbl(label)
 		l.custom_minimum_size.x = 170
 		v.add_child(_hbox([l, ctl]))
-	for item in [["Shadows", "shadows"], ["Glow / bloom", "glow"], ["All ceiling lights", "lights"]]:
+	for item in [["Shadows", "shadows"], ["Glow / bloom", "glow"], ["All ceiling lights", "lights"], ["Ray-traced tanks", "raytrace"]]:
 		var cb := CheckButton.new()
 		cb.button_pressed = bool(Sfx.gfx[item[1]])
 		var key: String = item[1]

@@ -209,9 +209,11 @@ func _build_fins(at: Node3D, h: float, w: float, fin_col: Color) -> void:
 		d0 = 0.05
 	elif sp.shape == "fancy":
 		dh = h * 0.45
-	_fin(at, [Vector3(0, _top_y(d0) * h - h * 0.03, L * d0), Vector3(0, _top_y(d0 + 0.08) * h + dh * 0.85, L * (d0 + 0.1)),
-		Vector3(0, _top_y(d1) * h + dh, L * (d1 + 0.02)), Vector3(0, _top_y(d1) * h + dh * 0.35, L * (d1 + 0.12)),
-		Vector3(0, _top_y(d1) * h - h * 0.03, L * d1)], fin_col)
+	var sails: bool = sp.shape in SAIL_FINS
+	if not sails:
+		_fin(at, [Vector3(0, _top_y(d0) * h - h * 0.03, L * d0), Vector3(0, _top_y(d0 + 0.08) * h + dh * 0.85, L * (d0 + 0.1)),
+			Vector3(0, _top_y(d1) * h + dh, L * (d1 + 0.02)), Vector3(0, _top_y(d1) * h + dh * 0.35, L * (d1 + 0.12)),
+			Vector3(0, _top_y(d1) * h - h * 0.03, L * d1)], fin_col)
 	# anal fin under the rear of the belly (big on tall fish)
 	var ah := h * 0.16
 	if sp.shape in ["angel", "betta"]:
@@ -219,8 +221,20 @@ func _build_fins(at: Node3D, h: float, w: float, fin_col: Color) -> void:
 	elif sp.shape in ["disc", "tang", "gourami"]:
 		ah = h * 0.18
 	var a0 := 0.05 if sp.shape not in ["disc", "tang"] else -0.05
-	_fin(at, [Vector3(0, _bot_y(a0) * h + h * 0.03, L * a0), Vector3(0, _bot_y(a0 + 0.1) * h - ah, L * (a0 + 0.14)),
-		Vector3(0, _bot_y(0.36) * h - ah * 0.5, L * 0.4), Vector3(0, _bot_y(0.36) * h + h * 0.03, L * 0.36)], fin_col)
+	if not sails:
+		_fin(at, [Vector3(0, _bot_y(a0) * h + h * 0.03, L * a0), Vector3(0, _bot_y(a0 + 0.1) * h - ah, L * (a0 + 0.14)),
+			Vector3(0, _bot_y(0.36) * h - ah * 0.5, L * 0.4), Vector3(0, _bot_y(0.36) * h + h * 0.03, L * 0.36)], fin_col)
+	else:
+		_sail_fins(at, h, dh, d0, d1, ah, a0, fin_col)
+	if sp.shape == "angel":       # long trailing feelers under the chest
+		for sd in [-1, 1]:
+			var fp := Pen.new()
+			var pts := []
+			for k in range(8):
+				var q := k / 7.0
+				pts.append(Vector3(sd * w * (0.14 + 0.2 * q), _bot_y(-0.18) * h - h * 0.62 * q * (1.0 - 0.25 * q), L * (-0.16 + 0.5 * q * q)))
+			fp.tube(pts, range(8).map(func(k): return L * (0.012 - 0.0013 * k)), Color(fin_col.r, fin_col.g, fin_col.b), 5)
+			fp.commit(at, Pen.mat(0.5))
 	if sp.shape == "gourami":  # feeler fins
 		for sd in [-1, 1]:
 			Mk.fan(at, [Vector3(sd * w * 0.2, _bot_y(-0.2) * h, -L * 0.2), Vector3(sd * w * 0.35, -h * 1.0, L * 0.1),
@@ -236,6 +250,49 @@ func _build_fins(at: Node3D, h: float, w: float, fin_col: Color) -> void:
 		var vy := _bot_y(-0.05) * h
 		_fin(at, [Vector3(sd * w * 0.12, vy + h * 0.03, -L * 0.08), Vector3(sd * w * 0.3, vy - h * 0.15, L * 0.02),
 			Vector3(sd * w * 0.2, vy - h * 0.1, L * 0.06), Vector3(sd * w * 0.1, vy + h * 0.02, L * 0.02)], fin_col)
+
+const SAIL_FINS := ["angel", "betta", "fancy", "gourami"]
+
+## Tall back and belly fins as one swept, rippling membrane with fin rays, instead of flat panels.
+func _sail_fins(at: Node3D, h: float, dh: float, d0: float, d1: float, ah: float, a0: float, col: Color) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nu := 16
+	var nv := 6
+	var sweep := 0.42 if sp.shape == "angel" else 0.2
+	var peak := 0.42 if sp.shape == "angel" else 0.62
+	for f in [[1.0, dh * 1.1, d0, d1 + 0.04], [-1.0, ah * 1.1, a0, 0.4]]:
+		var grid := []
+		for i in range(nu + 1):
+			var u := float(i) / nu
+			var z := lerpf(f[2], f[3], u)
+			var root_y: float = (_top_y(z) if f[0] > 0.0 else _bot_y(z)) * h - f[0] * h * 0.04
+			# rises along the front edge to a tip, then falls away in a hollow curve
+			var tall: float = pow(u / peak, 0.8) if u < peak else lerpf(1.0, 0.16, pow((u - peak) / (1.0 - peak), 0.55 if sp.shape == "angel" else 1.4))
+			var row := []
+			for j in range(nv + 1):
+				var v := float(j) / nv
+				row.append(Vector3(0, root_y + f[0] * f[1] * tall * v, L * (z + sweep * tall * v * v)))
+			grid.append(row)
+		for i in range(nu):
+			for j in range(nv):
+				for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
+					st.set_uv(Vector2(float(q[0]) / nu, float(q[1]) / nv))
+					st.add_vertex(grid[q[0]][q[1]])
+	st.generate_normals()
+	var m := ShaderMaterial.new()
+	m.shader = FIN_SHADER
+	var c := Color(col.r, col.g, col.b, 1.0)
+	m.set_shader_parameter("c0", c.darkened(0.08))
+	m.set_shader_parameter("c1", c)
+	m.set_shader_parameter("c2", c.darkened(0.25) if sp.shape == "angel" else c.lightened(0.25))
+	m.set_shader_parameter("ripple", L * 0.05)
+	m.set_shader_parameter("spots", 0.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	at.add_child(mi)
 
 # ---------------------------------------------------------------- body shape
 ## Side profile per body shape: m = where the body is deepest (0 nose .. 1 tail), ped = tail-stalk

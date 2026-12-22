@@ -1176,7 +1176,7 @@ func _rebuild_markers() -> void:
 		m.add_child(area)
 		area.set_meta("interact", m)
 		var sid: String = s.id
-		m.prompt_fn = func(p, _h): return "[E] Build %s here" % p.held.title()
+		m.prompt_fn = func(p, _h): return "[E] Build %s here" % p.held.title() if p.held != null and is_instance_valid(p.held) else ""
 		m.interact_fn = func(p, action, _h):
 			if action == "interact":
 				place_fixture(sid, p.held)
@@ -1951,6 +1951,7 @@ func save_now(quiet := false) -> void:
 			if not hs.is_empty():
 				carried.append(hs)
 				Game.backstock[hs[0]] = int(Game.backstock.get(hs[0], 0)) + hs[1]
+	var bagged := []
 	# so is anything still in an unpaid shopping basket (shoppers aren't saved)
 	for c in customers:
 		if is_instance_valid(c) and c.hands_mode != "paid":
@@ -1958,12 +1959,23 @@ func save_now(quiet := false) -> void:
 				if it.kind == "product":
 					carried.append([it.id, int(it.qty)])
 					Game.backstock[it.id] = int(Game.backstock.get(it.id, 0)) + int(it.qty)
+				elif it.kind == "fish":
+					# bagged fish: saved as still swimming in the tank they came from
+					var tk = it.get("tank")
+					if not is_instance_valid(tk):
+						tk = tank_for_fish(it.id, null)
+					if tk != null and is_instance_valid(tk):
+						for k in range(int(it.qty)):
+							tk.td.fish.append(Game.new_fish(it.id))
+							bagged.append(tk)
 	var in_transit := not truck_order.is_empty() and not Game.pending_orders.has(truck_order)
 	if in_transit:
 		Game.pending_orders.insert(0, truck_order)
 	Game.save_game(bs)
 	if in_transit:
 		Game.pending_orders.erase(truck_order)
+	for tk in bagged:
+		tk.td.fish.pop_back()
 	for hs in carried:
 		Game.backstock[hs[0]] = int(Game.backstock[hs[0]]) - hs[1]
 		if Game.backstock[hs[0]] <= 0:

@@ -81,6 +81,7 @@ func _build() -> void:
 	var water := Mk.box(water_root, Vector3(W - 0.012, water_h, D - 0.012), water_mat, Vector3(0, water_h * 0.5, 0))
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	substrate = Mk.box(water_root, Vector3(W - 0.014, 0.05, D - 0.014), Color.WHITE, Vector3(0, 0.025, 0))
+	_build_mirrors()
 	# hood + light
 	var before := get_child_count()
 	_build_hood()
@@ -1207,6 +1208,7 @@ func refresh_visuals() -> void:
 	# frosted diffuser panel under the hood: milky when off, glowing in the light's colour when on
 	light_strip.material_override = Mk.mat(lt.color if on else Color(0.8, 0.82, 0.85), 0.5, 0.0, 2.0 if on else 0.0)
 	_update_labels()
+	_update_mirrors(true)
 
 const GLASS_SHADER := preload("res://shaders/glass_algae.gdshader")
 const HEAT_SHADER := preload("res://shaders/heat_glow.gdshader")
@@ -1306,18 +1308,35 @@ func refresh_equipment() -> void:
 		var hp: Vector3 = water_root.position + Vector3(-W * 0.5 + 0.03, H * 0.45, -D * 0.5 + 0.03)
 		var hl := H * 0.6
 		# the thermostat clicks the heater on and off; while on, the LED, element, glass and a warm glow light up
-		_heater_glass = Mk.cyl(equip_root, 0.011, 0.011, hl, Color(0.85, 0.92, 0.95, 0.35), hp, 10)
-		_heater_elem = Mk.cyl(equip_root, 0.006, 0.006, hl * 0.8, Color(0.35, 0.2, 0.15), hp - Vector3(0, hl * 0.05, 0), 8)
-		Mk.cyl(equip_root, 0.013, 0.013, 0.035, Color(0.08, 0.08, 0.09), hp + Vector3(0, hl * 0.5, 0), 10)
-		_heater_led = Mk.sphere(equip_root, 0.006, Color(0.25, 0.05, 0.05), hp + Vector3(0, hl * 0.5, 0.013), Vector3.ONE, 8)
+		# a clear tube you can look into: a ceramic core with the heating wire wound round it
+		_heater_glass = Mk.cyl(equip_root, 0.0125, 0.0125, hl, Color(0.85, 0.92, 0.95, 0.22), hp, 16)
+		Mk.sphere(equip_root, 0.0125, Color(0.85, 0.92, 0.95, 0.3), hp - Vector3(0, hl * 0.5, 0), Vector3(1, 0.8, 1), 14)
+		Mk.cyl(equip_root, 0.0052, 0.0052, hl * 0.66, Color(0.86, 0.84, 0.78), hp - Vector3(0, hl * 0.12, 0), 10)
+		var wire := Pen.new()
+		var turns := int(hl * 0.62 / 0.0085)
+		var wind := []
+		for k in range(turns * 8 + 1):
+			var an := TAU * k / 8.0
+			wind.append(Vector3(cos(an) * 0.0072, (float(k) / (turns * 8) - 0.5) * hl * 0.62, sin(an) * 0.0072))
+		wire.tube(wind, 0.0013, Color.WHITE, 4)
+		_heater_elem = wire.commit(equip_root, null)
+		_heater_elem.position = hp - Vector3(0, hl * 0.12, 0)
+		Mk.box(equip_root, Vector3(0.012, 0.03, 0.001), Color(0.9, 0.9, 0.88), hp + Vector3(0, hl * 0.33, 0.0125))     # printed scale
+		for k in range(4):
+			Mk.box(equip_root, Vector3(0.007, 0.0012, 0.0006), Color(0.15, 0.15, 0.15), hp + Vector3(0, hl * 0.33 - 0.01 + k * 0.0065, 0.0133))
+		for sy in [-0.3, 0.42]:                # suction-cup clips holding it to the back glass
+			Mk.cyl(equip_root, 0.0148, 0.0148, 0.007, Color(0.1, 0.1, 0.11), hp + Vector3(0, hl * sy, 0), 14)
+			var cup := Mk.cyl(equip_root, 0.013, 0.007, 0.008, Color(0.13, 0.14, 0.15), hp + Vector3(0, hl * sy, -0.018), 14)
+			cup.rotation.x = -PI * 0.5
+		_heater_led = Mk.sphere(equip_root, 0.0035, Color(0.25, 0.05, 0.05), hp + Vector3(0, hl * 0.5, 0.0142), Vector3.ONE, 8)
 		_heater_glow = Node3D.new()
 		_heater_glow.position = hp
 		equip_root.add_child(_heater_glow)
 		var reach := 0.24
 		var tall := hl + reach * 1.6
 		# [quad size, position, turned to the side glass, strength]
-		for g in [[Vector2(reach * 2.0, tall), Vector3(0, 0, -0.022), false, 0.55], [Vector2(reach * 2.0, tall), Vector3(-0.021, 0, 0), true, 0.4],
-				[Vector2(0.13, hl + 0.1), Vector3(0, 0, 0.013), false, 0.5]]:
+		for g in [[Vector2(reach * 2.0, tall), Vector3(0, 0, -0.022), false, 0.34], [Vector2(reach * 2.0, tall), Vector3(-0.021, 0, 0), true, 0.26],
+				[Vector2(0.075, hl + 0.05), Vector3(0, -hl * 0.06, 0.0), false, 0.2]]:
 			var gm := ShaderMaterial.new()
 			gm.shader = HEAT_SHADER
 			gm.set_shader_parameter("tube", hl * 0.8 / g[0].y)
@@ -1930,10 +1949,10 @@ func _apply_heater_lit() -> void:
 	if _heater_elem == null or not is_instance_valid(_heater_elem):
 		return
 	var on := _powered and heater_heating
-	_heater_glass.material_override = Mk.mat(Color(1.0, 0.55, 0.3, 0.45), 0.2, 0.0, 0.9) if on \
-		else Mk.mat(Color(0.85, 0.92, 0.95, 0.35), 0.8)
-	_heater_elem.material_override = Mk.mat(Color(1.0, 0.42, 0.12), 0.5, 0.0, 5.0) if on \
-		else Mk.mat(Color(0.35, 0.2, 0.15), 0.7)
+	_heater_glass.material_override = Mk.mat(Color(1.0, 0.72, 0.5, 0.16), 0.08, 0.0, 0.25) if on \
+		else Mk.mat(Color(0.85, 0.92, 0.95, 0.22), 0.08)
+	_heater_elem.material_override = Mk.mat(Color(1.0, 0.26, 0.05), 0.5, 0.0, 1.7) if on \
+		else Mk.mat(Color(0.42, 0.3, 0.25), 0.4, 0.7)
 	_heater_led.material_override = Mk.mat(Color(1.0, 0.08, 0.05), 0.3, 0.0, 8.0) if on \
 		else Mk.mat(Color(0.25, 0.05, 0.05), 0.5)
 	_heater_glow.visible = on
@@ -1964,6 +1983,14 @@ func _update_fish_step(delta: float) -> void:
 		return
 	var mid := global_transform * Vector3(0, STAND_H + H * 0.5, 0)
 	var d := cam.global_position.distance_to(mid)
+	var k := clampf((W + MIRROR_FAR - d) / 1.5, 0.0, 1.0) if bool(Sfx.gfx.get("raytrace", true)) else 0.0
+	if k != _mirror_k:
+		var was := _mirror_k
+		_mirror_k = k
+		_mirror.visible = k > 0.0
+		_mirror_mat.set_shader_parameter("strength", k)
+		if was <= 0.0:
+			_update_mirrors(true)
 	# a lamp's shadows redraw everything in the tank: only the tanks right in front of you get them
 	if _near != (d < W + (3.5 if _near else 3.0)):
 		_near = not _near
@@ -1977,9 +2004,114 @@ func _update_fish_step(delta: float) -> void:
 	elif d > 7.0:
 		fish_step = 0.033
 
+# ------------------------------------------------------------------ ray-traced reflections
+const TANK_RAYS := preload("res://shaders/tank_rays.gdshader")
+const MIRROR_FAR := 5.0          # metres past the tank's width where the reflections have faded out
+var _mirror: MeshInstance3D      # inside faces of the water: glass and surface seen from within
+var _mirror_mat: ShaderMaterial
+var _mirror_k := 0.0             # how strong they are at this distance (0 = not drawn)
+
+func _build_mirrors() -> void:
+	_mirror_mat = ShaderMaterial.new()
+	_mirror_mat.shader = TANK_RAYS
+	_mirror_mat.render_priority = -1          # behind the water, bubbles and fins
+	var size := Vector3(W - 0.013, water_h - 0.002, D - 0.013)
+	_mirror = Mk.box(water_root, size, _mirror_mat, Vector3(0, water_h * 0.5, 0))
+	_mirror.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mirror.visible = false
+	_mirror_mat.set_shader_parameter("half_size", size * 0.5)
+	_mirror_mat.set_shader_parameter("floor_h", floor_y() - water_h * 0.5)
+
+## The shapes the reflected rays are tested against: fish every frame, the rest when something changes.
+func _update_mirrors(everything: bool) -> void:
+	if _mirror_k <= 0.0:
+		return
+	var up := Vector3(0, -water_h * 0.5, 0)
+	var pos := PackedVector4Array()
+	var dir := PackedVector4Array()
+	var ca := PackedVector3Array()
+	var cb := PackedVector3Array()
+	for f in fish_nodes:
+		if pos.size() >= 14:
+			break
+		if not is_instance_valid(f) or f.is_queued_for_deletion():
+			continue
+		var p: Vector3 = f.position + up
+		var h: Vector3 = (f.basis * Vector3.FORWARD).normalized()
+		pos.append(Vector4(p.x, p.y, p.z, f.L * 0.5 * f.scale.x))
+		dir.append(Vector4(h.x, h.y, h.z, 0.42))
+		var c1: Color = Color(f.sp.c1).srgb_to_linear()
+		var c2: Color = Color(f.sp.c2).srgb_to_linear()
+		ca.append(Vector3(c1.r, c1.g, c1.b))
+		cb.append(Vector3(c2.r, c2.g, c2.b))
+	_mirror_mat.set_shader_parameter("fish_n", pos.size())
+	if not pos.is_empty():
+		_mirror_mat.set_shader_parameter("fish_p", pos)
+		_mirror_mat.set_shader_parameter("fish_d", dir)
+		if everything:
+			_mirror_mat.set_shader_parameter("fish_a", ca)
+			_mirror_mat.set_shader_parameter("fish_b", cb)
+	if not everything:
+		return
+	var sp := PackedVector4Array()
+	var sq := PackedVector4Array()
+	var sc := PackedVector3Array()
+	for i in range(decor_nodes.size()):
+		var d = decor_nodes[i]
+		if not is_instance_valid(d) or not d.visible or i >= td.decor.size():
+			continue
+		var c: Color = DECOR_TONES.get(td.decor[i].id, Data.DECOR[td.decor[i].id].get("color", Color(0.4, 0.38, 0.35)))
+		c = c.srgb_to_linear()
+		for cap in d.get_meta("solids", []):
+			if sp.size() >= 14:
+				break
+			var a: Vector3 = d.transform * cap[0] + up
+			var b: Vector3 = d.transform * cap[1] + up
+			sp.append(Vector4(a.x, a.y, a.z, cap[2] * 0.92))
+			sq.append(Vector4(b.x, b.y, b.z, 0))
+			sc.append(Vector3(c.r, c.g, c.b))
+	_mirror_mat.set_shader_parameter("solid_n", sp.size())
+	if not sp.is_empty():
+		_mirror_mat.set_shader_parameter("solid_p", sp)
+		_mirror_mat.set_shader_parameter("solid_q", sq)
+		_mirror_mat.set_shader_parameter("solid_c", sc)
+	var pp := PackedVector4Array()
+	var pc := PackedVector4Array()
+	for i in range(mini(plant_nodes.size(), td.plants.size())):
+		if pp.size() >= 8:
+			break
+		var n = plant_nodes[i]
+		if not is_instance_valid(n) or n.is_queued_for_deletion():
+			continue
+		var pl: Dictionary = Data.PLANTS[td.plants[i].id]
+		var g := lerpf(0.35, 1.0, float(td.plants[i].growth))
+		var h: float = minf(float(pl.height) * g, water_h * 0.9)
+		pp.append(Vector4(n.position.x, floor_y() + up.y, n.position.z, clampf(h * 0.4, 0.03, 0.12)))
+		var c: Color = Color(pl.get("color", Color(0.25, 0.5, 0.2))).srgb_to_linear()
+		pc.append(Vector4(c.r, c.g, c.b, h))
+	_mirror_mat.set_shader_parameter("plant_n", pp.size())
+	if not pp.is_empty():
+		_mirror_mat.set_shader_parameter("plant_p", pp)
+		_mirror_mat.set_shader_parameter("plant_c", pc)
+	var on := lamp_on()
+	var lt: Dictionary = Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)]
+	var lc: Color = lt.color
+	var gc: Color = Data.SUBSTRATE_COLORS.get(String(td.substrate), Color(0.6, 0.5, 0.4))
+	var bc := Color(0.02, 0.045, 0.075) if not is_salt() else Color(0.015, 0.04, 0.15)
+	var murk := clampf(float(td.dirt) * 0.009 + float(td.algae) * 0.003, 0.0, 1.0)
+	var wc := (Color(0.2, 0.36, 0.45) if not is_salt() else Color(0.12, 0.3, 0.55)).lerp(Color(0.42, 0.46, 0.28), murk)
+	_mirror_mat.set_shader_parameter("lamp", 1.0 if on else 0.0)
+	for pair in [["lamp_color", lc], ["gravel", gc], ["back", bc], ["water_col", wc]]:
+		_mirror_mat.set_shader_parameter(pair[0], Vector3(pair[1].srgb_to_linear().r, pair[1].srgb_to_linear().g, pair[1].srgb_to_linear().b))
+	_mirror_mat.set_shader_parameter("murk", murk)
+
+const DECOR_TONES := {"skull": Color(0.72, 0.66, 0.52), "driftwood": Color(0.3, 0.19, 0.11)}
+
 func _process(delta: float) -> void:
 	_sim_temp(delta)
 	_update_fish_step(delta)
+	if _mirror_k > 0.0:
+		_update_mirrors(false)
 	_vis_timer -= delta
 	if _vis_timer <= 0.0:
 		_vis_timer = 0.5
