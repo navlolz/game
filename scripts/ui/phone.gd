@@ -627,7 +627,7 @@ func _stock_counts() -> Dictionary:
 	var out := {}
 	for k in Game.backstock:
 		out[k] = int(Game.backstock[k])
-	for s in main.shelves:
+	for s in main.shelves + main.vendors:
 		for sl in s.sd.slots:
 			if sl.pid != "":
 				out[sl.pid] = int(out.get(sl.pid, 0)) + int(sl.count)

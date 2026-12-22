@@ -1,8 +1,9 @@
 // Draws the printed artwork for every packaged product into one picture (assets/labels.webp).
 // Run: node tools/label_art/make_labels.js   (tile order must match TILES in scripts/world/item_art.gd)
 const { chromium } = require('playwright');
-const path = require('path');
-const T = 256, COLS = 10, ROWS = 7;
+const path = require('path'), fs = require('fs');
+const font = (f, n) => `@font-face{font-family:${n};src:url(data:font/woff2;base64,${fs.readFileSync(path.join(__dirname, '../town_art/fonts', f + '.woff2')).toString('base64')})}`;
+const T = 256, COLS = 10, ROWS = 8;
 
 // ---------- little drawings (all fit a 200 x 120 box) ----------
 let uid = 0;
@@ -132,9 +133,42 @@ const tiles = [
   ...[['betta_bowl', 'BETTA BOWL', '1 GAL', '#c22b80'], ['kit_10', '10 GAL KIT', 'LIGHT + FILTER INCLUDED', '#0f6fb8'], ['kit_29', '29 GAL KIT', 'LIGHT + FILTER INCLUDED', '#0f6fb8'], ['kit_75', '75 GALLON', '48 x 18 x 21 IN', '#1b3a5a'], ['kit_nano_reef', 'NANO REEF', 'ALL-IN-ONE KIT', '#2a3fd0'], ['kit_reef_40', 'REEF-READY 40', 'DRILLED + OVERFLOW', '#2a3fd0']]
     .map(([id, n, s, c]) => [id, 2, `<div class="tk" style="border-color:${c}"><div class="tb" style="background:${c}">CORAL COVE</div><div class="tn" style="color:${c}">${n}</div><div class="ts">${s}</div></div>`]),
   ['barcode', 1, `<div class="bk"><b>DIRECTIONS</b><i></i><i></i><i style="width:80%"></i><b>INGREDIENTS / SPECS</b><i></i><i style="width:90%"></i><i></i><i style="width:60%"></i><div class="bc">${[...Array(34)].map((_, i) => `<u style="width:${1.5 + (i * 7 % 5) * 1.1}px"></u>`).join('')}</div></div>`],
+  // snacks for the vending machine
+  ...(() => {
+    const rays = (a, b) => `repeating-conic-gradient(from 0deg at 50% 58%,${a} 0 9deg,${b} 9deg 18deg)`;
+    const sn = (id, a, o) => [id, a, `<div class="p" style="background:${o.bg};padding:0"><div style="position:absolute;inset:0;background:linear-gradient(90deg,#0004,#fff3 18%,#fff0 34%,#fff0 66%,#fff3 84%,#0005)"></div>
+      <div style="position:relative;margin-top:${o.top || 7}%;font:${o.bz || 17}px Bungee;letter-spacing:2px;color:${o.bc || '#fff'}">${o.brand || 'TIDE POOL'}</div>
+      <div style="position:relative;font:${o.fs || 46}px/.86 ${o.f || 'Shrik'};color:${o.k || '#fff'};-webkit-text-stroke:${o.sw || 1.5}px ${o.s || '#7a1a08'};text-shadow:3px 4px 0 ${o.s || '#7a1a08'};transform:rotate(${o.rot === undefined ? -5 : o.rot}deg);margin-top:8px;white-space:nowrap">${o.name}</div>
+      <div class="art" style="flex:1">${pic(o.art)}</div>
+      <div style="position:relative;font:12px Righteous;color:${o.fk || '#fff'};background:${o.fb || '#0005'};align-self:stretch;padding:5px 0 6px">${o.foot}</div></div>`];
+    const chip = (x, y, r, q, c = '#f7cf5a') => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${q})"><ellipse rx="34" ry="24" fill="${c}" stroke="#c98a1c" stroke-width="2.5"/><path d="M-28 -6 Q-14 -14 0 -6 T28 -6M-30 4 Q-14 -4 0 4 T30 4M-24 13 Q-12 6 0 13 T24 13" stroke="#d9a02c" stroke-width="2.6" fill="none"/></g>`;
+    const nacho = (x, y, r, q) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${q})"><path d="M0 -32 L32 24 Q0 34 -32 24Z" fill="#f29a1c" stroke="#b3560a" stroke-width="3" stroke-linejoin="round"/>${[[-6, 4], [8, 12], [2, -12], [-14, 18], [14, 0]].map(a => `<circle cx="${a[0]}" cy="${a[1]}" r="2.6" fill="#c0281c"/>`).join('')}</g>`;
+    const pret = (x, y, q) => `<g transform="translate(${x} ${y}) scale(${q})" fill="none" stroke-linecap="round"><path d="M-10 26 Q-44 -2 -26 -20 Q-10 -32 0 -6 Q10 -32 26 -20 Q44 -2 10 26M-22 24 Q4 14 12 -8M22 24 Q-4 14 -12 -8" stroke="#7a3c10" stroke-width="13"/><path d="M-10 25 Q-44 -3 -26 -21 Q-10 -33 0 -7 Q10 -33 26 -21 Q44 -3 10 25M-22 23 Q4 13 12 -9M22 23 Q-4 13 -12 -9" stroke="#c0702c" stroke-width="8"/>${[[-30, -6], [-20, -20], [20, -20], [30, -6], [-14, 14], [14, 14]].map(a => `<circle cx="${a[0]}" cy="${a[1]}" r="1.8" fill="#fff" stroke="none"/>`).join('')}</g>`;
+    const fishy = (x, y, q, c, r = 0) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${q})"><path d="M-30 0 Q-6 -24 18 -4 L34 -16 V16 L18 4 Q-6 24 -30 0Z" fill="${c}" stroke="#0003" stroke-width="2"/><circle cx="-16" cy="-4" r="2.6" fill="#0009"/><path d="M-12 -10 Q0 -14 8 -8" stroke="#fff8" stroke-width="3" fill="none"/></g>`;
+    const cookie = (x, y, q) => `<g transform="translate(${x} ${y}) scale(${q})"><circle r="32" fill="#a86428"/><circle r="29" fill="#d8964a"/>${[[-12, -10], [8, -16], [16, 6], [-4, 8], [-18, 12], [4, 20]].map((a, i) => `<circle cx="${a[0]}" cy="${a[1]}" r="${5 - i % 2}" fill="#4a2410"/>`).join('')}</g>`;
+    const wave = (c) => `<path d="M0 120 V80 Q30 50 60 80 T120 80 Q150 40 178 62 Q160 62 164 82 Q176 96 200 88 V120Z" fill="${c}"/>`;
+    const drops = c => [...Array(26)].map((_, i) => `<circle cx="${i * 47 % 200}" cy="${i * 29 % 120}" r="${1.5 + i % 3}" fill="${c}"/>`).join('');
+    const cit = (x, y, r, a, b) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${a}"/><circle cx="${x}" cy="${y}" r="${r * .88}" fill="#fff8"/>${[...Array(8)].map((_, i) => `<path d="M${x} ${y} L${x + r * .8 * Math.cos(i * .785 + .08)} ${y + r * .8 * Math.sin(i * .785 + .08)} A${r * .8} ${r * .8} 0 0 1 ${x + r * .8 * Math.cos(i * .785 + .7)} ${y + r * .8 * Math.sin(i * .785 + .7)}Z" fill="${b}"/>`).join('')}`;
+    return [
+      sn('snack_chips', .75, { bg: rays('#ffd23a', '#f7b81c'), name: 'Wave<br>Riders', k: '#e8281c', s: '#fff', sw: 2, brand: 'TIDE POOL', bc: '#a81c10', art: wave('#1c7ad8') + chip(62, 48, -20, .9) + chip(130, 40, 14, 1) + chip(98, 78, 4, 1), foot: 'SEA SALT POTATO CHIPS', fb: '#c81e14' }),
+      sn('snack_nacho', .75, { bg: rays('#e8281c', '#b3140c'), name: 'Volcano<br>Nachos', fs: 42, k: '#ffd21a', s: '#3a0604', art: nacho(60, 56, -16, .95) + nacho(134, 48, 18, 1) + nacho(100, 82, 4, .95), foot: 'EXTRA HOT CHEESE', fb: '#1a0503' }),
+      sn('snack_pretzel', .75, { bg: 'linear-gradient(#2a5fc0,#12306e)', name: 'Anchor<br>Twists', k: '#fff', s: '#0a1c44', art: pret(60, 58, 1) + pret(138, 62, 1.05), foot: 'SALTED PRETZELS', fb: '#c8942c' }),
+      sn('snack_crackers', .75, { bg: 'linear-gradient(#ff9a2a,#f26a0c)', name: 'Reef<br>Crackers', fs: 40, k: '#fffbe0', s: '#8a2c04', art: [[44, 34, 10], [104, 26, -14], [160, 40, 20], [70, 72, -8], [134, 78, 12], [36, 100, 24], [92, 106, -18], [168, 104, -6]].map(a => fishy(a[0], a[1], .85, '#ffc24a', a[2])).join(''), foot: 'BAKED CHEDDAR', fb: '#a83a04' }),
+      sn('snack_gummies', .75, { bg: 'linear-gradient(#5affd0,#1cb8a0 60%,#0a7a8a)', name: 'Gummy<br>Guppies', fs: 41, k: '#ff3f9a', s: '#fff', sw: 2, bc: '#045a5a', art: [[48, 34, 10, '#ff3a3a'], [112, 30, -14, '#ffe21a'], [160, 58, 20, '#7a3af0'], [74, 76, -8, '#3adf4a'], [130, 98, 12, '#ff8a1c'], [40, 104, 24, '#ff5ab0']].map(a => fishy(a[0], a[1], .95, a[3], a[2])).join(''), foot: 'SOUR FRUIT CHEWS', fb: '#e8207a' }),
+      sn('snack_cookies', .75, { bg: 'linear-gradient(#7a4ac8,#3a1a78)', name: 'Cookie<br>Cove', k: '#fff4d0', s: '#1c0a40', art: cookie(58, 52, 1) + cookie(142, 50, 1) + cookie(100, 86, 1.05), foot: 'CHOCOLATE CHUNK', fb: '#1c0a40' }),
+      sn('snack_choco', .42, { bg: 'linear-gradient(#5a2a14,#2c1208)', name: 'Choco<br>Reef', fs: 50, k: '#ffd98a', s: '#1a0804', bz: 15, top: 10, art: `<g transform="translate(40 -20) scale(1.2 1.3)">${[0, 1, 2, 3, 4, 5].map(i => box(8 + i % 2 * 44, 4 + Math.floor(i / 2) * 38, 40, 34, '#8a4a22', '#4a2410', 4) + `<rect x="${14 + i % 2 * 44}" y="${10 + Math.floor(i / 2) * 38}" width="28" height="22" rx="3" fill="#6b3618" stroke="#a8683a" stroke-width="2"/>`).join('')}</g>`, foot: 'MILK CHOCOLATE', fb: '#c8942c' }),
+      sn('snack_peanut', .42, { bg: 'linear-gradient(#ffe45a,#f7a81c)', name: 'Sand<br>Dollar', fs: 48, k: '#1c4ab0', s: '#fff', sw: 2, bc: '#7a3a08', bz: 15, top: 10, art: `<g transform="translate(20 -26) scale(1.6)"><circle cx="50" cy="54" r="38" fill="#e8c890" stroke="#a87a3a" stroke-width="3"/>${[0, 1, 2, 3, 4].map(i => `<ellipse cx="50" cy="34" rx="5" ry="13" fill="#a87a3a" transform="rotate(${i * 72} 50 54)"/>`).join('')}</g>`, foot: 'PEANUT &amp; CARAMEL', fb: '#1c4ab0' }),
+      sn('snack_cola', 1.05, { bg: 'linear-gradient(100deg,#c81420,#8a0a14)', name: 'Coral Cola', fs: 47, f: 'Lobster', k: '#fff', s: '#5a040a', brand: 'ICE COLD', art: `<path d="M0 60 Q50 10 100 60 T200 60 V78 Q150 128 100 78 T0 78Z" fill="#fff"/>` + drops('#fff8'), foot: '12 FL OZ (355 mL)', fb: '#5a040a' }),
+      sn('snack_orange', 1.05, { bg: 'linear-gradient(100deg,#ff8a1c,#e8540a)', name: 'Clown Pop', fs: 46, f: 'Lobster', k: '#fff', s: '#8a2a04', brand: 'ORANGE', art: cit(64, 58, 42, '#ff9a1c', '#ffb03a') + cit(142, 66, 36, '#ff9a1c', '#ffb03a') + drops('#fff9'), foot: '12 FL OZ (355 mL)', fb: '#8a2a04' }),
+      sn('snack_lemon', 1.05, { bg: 'linear-gradient(100deg,#7adf3a,#1c9a3a)', name: 'Lagoon Lime', fs: 41, f: 'Lobster', k: '#fff', s: '#0a4a1c', brand: 'LEMON-LIME', art: cit(64, 58, 42, '#5ab81c', '#b8f05a') + cit(142, 66, 36, '#f2d21c', '#ffee7a') + drops('#fff9'), foot: '12 FL OZ (355 mL)', fb: '#0a4a1c' }),
+      sn('snack_water', 1.3, { bg: 'linear-gradient(#e8f8ff,#5ab8f0 55%,#1c6ac0)', name: 'Deep Blue', fs: 50, f: 'Righteous', k: '#fff', s: '#0a3a7a', brand: 'SPRING WATER', bc: '#0a3a7a', rot: 0, top: 5, art: `<path d="M0 120 L46 40 L74 78 L112 18 L156 84 L176 62 L200 120Z" fill="#fff"/><path d="M0 120 L46 66 L74 98 L112 52 L156 104 L200 120Z" fill="#8ad0f8"/>`, foot: '16.9 FL OZ (500 mL)', fb: '#0a3a7a' }),
+      ['vend_top', 3.2, `<div style="width:100%;height:100%;background:linear-gradient(#ff4a2a,#e8203a 50%,#b30f4a);display:flex;align-items:center;justify-content:center;font:74px Shrik;white-space:nowrap;color:#fff4c8;text-shadow:5px 6px 0 #5a0a2a,0 0 24px #ffb03a">Snack Attack</div>`],
+      ['vend_side', .6, `<div style="width:100%;height:100%;position:relative;background:linear-gradient(#b30f4a,#e8203a 40%,#ff8a1c 75%,#ffd21a);overflow:hidden"><svg viewBox="0 0 230 385" style="position:absolute;inset:0;width:100%;height:100%"><path d="M0 250 Q60 200 115 250 T230 250 V385 H0Z" fill="#1cb8d8"/><path d="M0 285 Q60 235 115 285 T230 285 V385 H0Z" fill="#0a7ab0"/><g transform="translate(66 52) scale(1.05) rotate(10)">${[chip(30, 60, -20, 1.3), nacho(80, 130, 20, 1.2)].join('')}</g></svg><div style="position:absolute;left:0;right:0;bottom:5%;text-align:center;font:54px/.9 Shrik;color:#fff;text-shadow:3px 4px 0 #0a3a5a">Dive<br>In!</div></div>`],
+    ];
+  })(),
 ];
 
-const css = `*{box-sizing:border-box;margin:0}body{font-family:'Inter Display','Inter',sans-serif}
+const css = [['bungee', 'Bungee'], ['lobster', 'Lobster'], ['shrikhand', 'Shrik'], ['righteous', 'Righteous']].map(a => font(...a)).join('') + `*{box-sizing:border-box;margin:0}body{font-family:'Inter Display','Inter',sans-serif}
 .t{position:absolute;overflow:hidden;width:${T}px;height:${T}px}.i{transform-origin:0 0;position:relative;overflow:hidden}
 .p{width:100%;height:100%;position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 5%}
 .wave{position:absolute;left:-20%;right:-20%;top:46%;bottom:-20%;border-radius:50% 50% 0 0/22% 22% 0 0}

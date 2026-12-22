@@ -22,7 +22,7 @@ var LICENSES := {
 # id: name, category, wholesale cost per unit, market price, units per box, size (s/m/l/xl), shape, color, extra
 var PRODUCTS := {}
 var CATEGORIES := ["Food", "Filters", "Heaters", "Lighting", "Substrate", "Care", "Accessories",
-	"Aquariums", "Decor", "Plants", "Reef"]
+	"Aquariums", "Decor", "Plants", "Reef", "Snacks"]
 
 # ---------------------------------------------------------------- fish
 var FISH := {}
@@ -56,6 +56,7 @@ var FIXTURES := {
 	"reef_150": {"name": "150 Gallon Reef Display", "kind": "tank", "cost": 2600, "w": 2.1, "d": 0.62, "h": 0.66,
 		"cap": 52, "water": "salt", "lic": "lic_reef"},
 	"shelf_small": {"name": "Small Shelf (6 slots)", "kind": "shelf", "cost": 150, "w": 1.3, "levels": 3, "cols": 2, "lic": ""},
+	"vending": {"name": "Snack Vending Machine (12 rows)", "kind": "vending", "cost": 420, "w": 1.0, "levels": 4, "cols": 3, "lic": ""},
 	"shelf_large": {"name": "Large Shelf (12 slots)", "kind": "shelf", "cost": 340, "w": 2.1, "levels": 4, "cols": 3, "lic": ""},
 }
 
@@ -205,6 +206,12 @@ func _build_products() -> void:
 	_p("algae_scraper", "Algae Scraper", "Accessories", 3.0, 7.99, 12, "s", "box", "48c9b0")
 	_p("gravel_vac", "Gravel Vacuum", "Accessories", 7.0, 16.99, 8, "m", "box", "85c1e9")
 	_p("co2_kit", "CO2 Kit", "Accessories", 35.0, 79.99, 4, "m", "box", "566573", {"install": "co2", "lic": "lic_planted"})
+	# Snacks: only for the vending machine
+	for sn in [["chips", "Wave Riders Chips", 0.7, 1.75, "f7b81c"], ["nacho", "Volcano Nachos", 0.7, 1.75, "e8281c"], ["pretzel", "Anchor Twists Pretzels", 0.6, 1.5, "1c469a"],
+			["crackers", "Reef Crackers", 0.65, 1.5, "f26a0c"], ["gummies", "Gummy Guppies", 0.6, 1.75, "1cb8a0"], ["cookies", "Cookie Cove Cookies", 0.75, 2.0, "5a2aa0"],
+			["choco", "Choco Reef Bar", 0.55, 1.5, "5a2a14"], ["peanut", "Sand Dollar Bar", 0.55, 1.5, "f7b82c"], ["cola", "Coral Cola", 0.45, 1.5, "c81420"],
+			["orange", "Clown Pop Orange Soda", 0.45, 1.5, "ff8a1c"], ["lemon", "Lagoon Lime Soda", 0.45, 1.5, "3ab03a"], ["water", "Deep Blue Water", 0.35, 1.25, "5ab8f0"]]:
+		_p("snack_" + sn[0], sn[1], "Snacks", sn[2], sn[3], 12, "v", "snack", sn[4])
 	# Aquariums for sale
 	_p("betta_bowl", "Betta Bowl", "Aquariums", 5.0, 14.99, 6, "m", "tank", "d6f1ff")
 	_p("kit_10", "10 Gallon Aquarium Kit", "Aquariums", 25.0, 59.99, 3, "l", "tank", "c7ecff")
@@ -505,6 +512,7 @@ func slot_capacity(pid: String) -> int:
 		return 0
 	match PRODUCTS[pid].size:
 		"s": return 12
+		"v": return 8
 		"m": return 6
 		"l": return 3
 		_: return 1

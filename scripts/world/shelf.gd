@@ -68,11 +68,18 @@ func _build() -> void:
 	var body := Mk.collider(self, Vector3(W, top, DEPTH), Vector3(0, top * 0.5, 0))
 	body.set_meta("interact", self)
 
+func is_vending() -> bool:
+	return false
+
 func slot_pos(i: int) -> Vector3:
 	@warning_ignore("integer_division")
 	var l := i / cols
 	var c := i % cols
 	return Vector3(-W * 0.5 + (c + 0.5) * W / cols, 0.1 + 0.0125 + l * LEVEL_H, 0)
+
+## Shelves take everything except snacks (those need the vending machine).
+func accepts(pid: String) -> bool:
+	return Data.PRODUCTS[pid].cat != "Snacks"
 
 func slot_at(hit: Vector3) -> int:
 	var lp := to_local(hit)
@@ -214,12 +221,14 @@ func get_prompt(player, hit := Vector3.ZERO) -> String:
 	var box = player.held
 	if box == null:
 		if s.pid != "" and int(s.count) > 0:
-			return desc + "   [E] Take 1 out   [F] Take all out   [R] Pack up shelf"
+			return desc + "   [E] Take 1 out   [F] Take all out   [R] Pack up " + ("machine" if is_vending() else "shelf")
 		if s.pid != "":
-			return desc + "   [F] Clear label   [R] Pack up shelf"
-		return desc + "   [R] Pack up shelf"
+			return desc + "   [F] Clear label   [R] Pack up " + ("machine" if is_vending() else "shelf")
+		return desc + "   [R] Pack up " + ("machine" if is_vending() else "shelf")
 	if box.content.type != "product":
 		return desc
+	if not accepts(box.content.id):
+		return desc + ("   (snacks go in the vending machine)" if not is_vending() else "   (snacks only)")
 	if s.pid == "" or s.pid == box.content.id or int(s.count) == 0:
 		return desc + "   [E] Stock 1   [F] Take 1 back"
 	return desc + "   (different product)"
@@ -248,6 +257,11 @@ func interact(player, action: String, hit := Vector3.ZERO) -> void:
 	if box.content.type != "product":
 		return
 	var pid: String = box.content.id
+	if not accepts(pid):
+		if action == "interact":
+			Game.emit_signal("notify", "The vending machine only takes snacks." if is_vending()
+				else "Snacks are sold from a Snack Vending Machine (computer > Furniture).", Color(1, 0.7, 0.4))
+		return
 	if action == "interact":
 		if s.pid != "" and s.pid != pid and int(s.count) > 0:
 			Game.emit_signal("notify", "This slot holds a different product. Take it out first (E / F with empty hands).", Color(1, 0.7, 0.4))

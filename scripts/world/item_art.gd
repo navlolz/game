@@ -5,7 +5,7 @@ class_name ItemArt
 
 const LABELS := preload("res://assets/labels.webp")
 const COLS := 10.0
-const ROWS := 7.0
+const ROWS := 8.0
 const TILES := ["white", "flakes", "pellets", "bloodworms", "shark_food", "algae_wafers", "goldfish_food", "betta_food",
 	"cichlid_pellets", "marine_food", "frozen_brine", "filter_sponge", "filter_hob", "filter_canister", "filter_media",
 	"heater_50", "heater_150", "thermometer", "thermometer_glass", "led_basic", "led_full", "led_rgb", "led_reef",
@@ -13,7 +13,9 @@ const TILES := ["white", "flakes", "pellets", "bloodworms", "shark_food", "algae
 	"aqua_soil", "aragonite", "live_sand", "crushed_coral", "conditioner", "medicine", "bacteria", "test_kit",
 	"plant_fert", "salt_mix", "skimmer", "wavemaker", "coral_food", "reef_supplement", "refractometer",
 	"reef_test_kit", "ro_water", "coral_glue", "frag_rack", "net", "air_pump", "air_stone", "algae_scraper",
-	"gravel_vac", "co2_kit", "betta_bowl", "kit_10", "kit_29", "kit_75", "kit_nano_reef", "kit_reef_40", "barcode"]
+	"gravel_vac", "co2_kit", "betta_bowl", "kit_10", "kit_29", "kit_75", "kit_nano_reef", "kit_reef_40", "barcode",
+	"snack_chips", "snack_nacho", "snack_pretzel", "snack_crackers", "snack_gummies", "snack_cookies", "snack_choco",
+	"snack_peanut", "snack_cola", "snack_orange", "snack_lemon", "snack_water", "vend_top", "vend_side"]
 const WHITE := Color(1, 1, 1)
 const BLACK := Color(0.06, 0.06, 0.07)
 const STEEL := Color(0.75, 0.78, 0.8)
@@ -40,6 +42,11 @@ const LOOK := {
 	"skimmer": ["box", "1a2a3a"], "wavemaker": ["box", "0e2c40"], "refractometer": ["box", "344854"],
 	"reef_test_kit": ["box", "066a5e"], "air_pump": ["box", "8397a6"], "gravel_vac": ["box", "185888"],
 	"co2_kit": ["box", "1c252c"],
+	"snack_chips": ["crisps", "f7b81c"], "snack_nacho": ["crisps", "b3140c"], "snack_pretzel": ["crisps", "1c469a"],
+	"snack_crackers": ["crisps", "f26a0c"], "snack_gummies": ["crisps", "1cb8a0"], "snack_cookies": ["crisps", "3a1a78"],
+	"snack_choco": ["bar", "3a1a0c"], "snack_peanut": ["bar", "f7b82c"],
+	"snack_cola": ["can", "a81018"], "snack_orange": ["can", "f0700f"], "snack_lemon": ["can", "3ab03a"],
+	"snack_water": ["pet", "b8e2f8", "1c6ac0"],
 }
 
 static var _mat: StandardMaterial3D
@@ -102,6 +109,9 @@ static func build(parent: Node3D, pid: String, p: Dictionary, size: Vector3, pos
 		"pouch": _pouch(g, pid, size, c, c2)
 		"sack": _sack(g, pid, size, c)
 		"jug": _jug(g, pid, size, c, c2)
+		"crisps", "bar": _sack(g, pid, snack_size(pid), c)
+		"can": _can(g, pid, snack_size(pid), c)
+		"pet": _pet(g, pid, snack_size(pid), c, c2)
 		"card": _card(root, g, pid, size, c)
 		_:
 			if p.shape == "bag":
@@ -109,6 +119,33 @@ static func build(parent: Node3D, pid: String, p: Dictionary, size: Vector3, pos
 			else:
 				_carton(g, pid, size, c)
 	g.commit(root, material())
+
+## Real sizes: snacks are the same size in a hand, in a box or in the machine.
+static func snack_size(pid: String) -> Vector3:
+	return {"crisps": Vector3(0.15, 0.2, 0.05), "bar": Vector3(0.075, 0.17, 0.028), "can": Vector3(0.066, 0.122, 0.066),
+		"pet": Vector3(0.066, 0.212, 0.066)}[LOOK[pid][0]]
+
+## Drinks can: printed body, necked-in top with a rim and a ring pull.
+static func _can(g: Pen, id: String, s: Vector3, c: Color) -> void:
+	var r := s.x * 0.5
+	var h := s.y
+	g.lathe([[0, 0.003], [r * 0.7, 0.0], [r * 0.8, 0.003], [r, 0.011]], STEEL, 20)
+	_wrap(g, id, r, 0.011, h - 0.014)
+	g.lathe([[r, h - 0.014], [r * 0.84, h - 0.003], [r * 0.84, h], [r * 0.79, h], [r * 0.77, h - 0.004], [0, h - 0.004]], STEEL, 20, 1.0, 0, 0.0, [c])
+	g.box(Vector3(0.011, 0.0015, 0.02), Vector3(0, h - 0.0028, 0.002), Color(0.6, 0.62, 0.65), 0.0005)
+
+## Half-litre water bottle: ribbed grip, printed sleeve, screw cap.
+static func _pet(g: Pen, id: String, s: Vector3, c: Color, cap: Color) -> void:
+	var r := s.x * 0.5
+	var h := s.y
+	var prof := [[0, 0.004], [r * 0.8, 0.0], [r, 0.01]]
+	for k in range(5):
+		prof.append([r * (0.93 if k % 2 == 0 else 1.0), 0.018 + k * 0.01])
+	prof.append([r, h * 0.33])
+	g.lathe(prof, c, 18)
+	_wrap(g, id, r * 1.005, h * 0.33, h * 0.63)
+	g.lathe([[r, h * 0.63], [r * 0.98, h * 0.7], [r * 0.75, h * 0.81], [r * 0.4, h * 0.88], [r * 0.4, h * 0.91]], c, 18)
+	g.lathe([[r * 0.45, h * 0.905], [r * 0.45, h * 0.985], [r * 0.4, h], [0, h]], cap, 24, 1.0, 14, r * 0.03)
 
 ## Label wrapped right round a turned body: the artwork on the front and again on the back.
 static func _wrap(g: Pen, id: String, r: float, y0: float, y1: float, squash := 1.0, r1 := -1.0) -> void:

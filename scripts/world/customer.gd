@@ -39,6 +39,8 @@ func setup(p_main, p_wants: Array) -> void:
 	pays_cash = randf() < 0.5
 	patience = 100.0 * (1.5 if Game.upgrade_level("store_music") > 0 else 1.0) * \
 		(2.0 if Game.upgrade_level("comfy_queue") > 0 else 1.0)
+	if main.find_snacks() != null and randf() < 0.38:       # peckish: something from the machine on the way round
+		wants.insert(randi() % (wants.size() + 1), {"kind": "snack", "id": "", "qty": 1})
 	_next_item()
 
 func _next_item() -> void:
@@ -55,7 +57,12 @@ func _next_item() -> void:
 	current = wants.pop_front()
 	state = "to_item"
 	target_node = null
-	if current.kind == "product":
+	if current.kind == "snack":
+		target_node = main.find_snacks()
+		if target_node == null:
+			_next_item()
+			return
+	elif current.kind == "product":
 		var r = main.find_shelf_with(current.id)
 		if r.is_empty():
 			var pt = main.find_tank_with_plant(current.id)
@@ -98,6 +105,10 @@ func _at_item() -> void:
 		_next_item()
 		return
 	face(target_node.global_position)
+	if current.kind == "snack":
+		_buy_snack()
+		_delay_next()
+		return
 	var price := Game.get_price(current.id)
 	var market := Data.market_price(current.id)
 	if price > market * _tolerance():
@@ -138,6 +149,22 @@ func _at_item() -> void:
 				_complain("All the %s look sick..." % Data.item_name(current.id), "Sick fish", 0.8)
 	_delay_next()
 
+var snack := ""
+
+func _buy_snack() -> void:
+	var rows: Array = target_node.on_sale()
+	rows.shuffle()
+	for i in rows:
+		var pid: String = target_node.sd.slots[i].pid
+		if Game.get_price(pid) <= Data.market_price(pid) * _tolerance():
+			snack = target_node.vend(i)
+			say("Mmm, %s!" % Data.item_name(snack), 2.0, Color(0.7, 1, 0.8))
+			Game.change_rep(0.1)
+			refresh_hands()
+			return
+	if not rows.is_empty():
+		say("That much for a snack?", 2.5, Color(1, 0.7, 0.5))
+
 func total() -> float:
 	var t := 0.0
 	for c in cart:
@@ -167,6 +194,11 @@ func refresh_hands() -> void:
 			ch.queue_free()
 	arm_swing = [0.4, 0.4]
 	arm_out = [0.0, 0.0]
+	if snack != "" and hands_mode != "counter" and not (hands_mode == "carry" and _has_bags()):
+		var sn := ItemVis.product(snack)          # the snack they bought, in the free hand
+		sn.scale = Vector3.ONE * 0.8
+		sn.position = Vector3(0.0, -0.1, 0.0)
+		holds[1].add_child(sn)
 	if hands_mode == "counter" or cart.is_empty():
 		return
 	if hands_mode == "paid":
@@ -229,6 +261,9 @@ func _carry_paper_bag() -> void:
 	holds[0].add_child(bag)
 	arm_swing[0] = 0.12
 	arm_out[0] = 0.2       # wide side along the leg, clear of it
+
+func _has_bags() -> bool:
+	return cart.any(func(it): return it.kind == "fish" or Data.PRODUCTS[it.id].has("plant"))
 
 func set_hands(mode: String) -> void:
 	hands_mode = mode

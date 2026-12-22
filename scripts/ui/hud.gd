@@ -304,7 +304,7 @@ func _build_help() -> Control:
 [b]Controls:[/b] WASD move, Shift sprint, [b]{crouch}[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]{interact}[/b]/Left click interact, [b]{secondary}[/b]/Right click secondary, [b]{drop}[/b] drop box, [b]{pack}[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]{phone}[/b] phone (FinFeed, camera, texts, weather, tank monitor, bank, mobile orders), [b]{help}[/b] help, [b]Esc[/b] menu.
 
 [b]1. Order stock[/b] at the [color=#9fe]computer in the back room[/color]. A delivery truck drops boxes in the back room soon after.
-[b]2. Stock shelves:[/b] pick up a product box and press {interact} on a shelf slot to put items out. Customers buy what's on the shelves. {secondary} takes one back.
+[b]2. Stock shelves:[/b] pick up a product box and press {interact} on a shelf slot to put items out. Customers buy what's on the shelves. {secondary} takes one back. A [b]Snack Vending Machine[/b] (Furniture tab) sells snacks (Snacks tab) by itself: fill its rows the same way.
 [b]3. Live fish:[/b] carry a fish box to a tank and press {interact} to release one fish ({secondary} releases all). Saltwater fish need a saltwater tank, sharks need the 300 gal Shark Tank. Corals need a reef light or they bleach.
 [b]4. Decorate:[/b] carry plants or decorations to a tank and press {interact}. Fish hide inside skulls, castles, caves and logs, and peck and play with live plants.
 [b]5. Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank ({interact} while carrying the box). {secondary} on a tank switches its light; the wall switch by the back-room doors does the store lights and all the tanks. Plants and corals need their light on to stay healthy.

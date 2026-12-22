@@ -7,8 +7,8 @@ func _ready() -> void:
 	var shelf = load("res://scripts/world/shelf.gd")
 	for pid in Data.PRODUCTS:
 		var p: Dictionary = Data.PRODUCTS[pid]
-		var size: Vector3 = {"s": Vector3(0.07, 0.13, 0.07), "m": Vector3(0.15, 0.17, 0.12), "l": Vector3(0.26, 0.24, 0.13), "xl": Vector3(0.48, 0.32, 0.36)}[p.size]
-		var room: Vector3 = {"s": Vector3(0.19, 0.4, 0.105), "m": Vector3(0.29, 0.4, 0.14), "l": Vector3(0.59, 0.4, 0.14), "xl": Vector3(0.59, 0.4, 0.42)}[p.size]
+		var size: Vector3 = {"v": Vector3.ONE, "s": Vector3(0.07, 0.13, 0.07), "m": Vector3(0.15, 0.17, 0.12), "l": Vector3(0.26, 0.24, 0.13), "xl": Vector3(0.48, 0.32, 0.36)}[p.size]
+		var room: Vector3 = {"v": Vector3(0.21, 0.24, 0.0675), "s": Vector3(0.19, 0.4, 0.105), "m": Vector3(0.29, 0.4, 0.14), "l": Vector3(0.59, 0.4, 0.14), "xl": Vector3(0.59, 0.4, 0.42)}[p.size]
 		var n := Node3D.new()
 		add_child(n)
 		var t0 := Time.get_ticks_usec()

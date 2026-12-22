@@ -4,6 +4,7 @@ extends Node3D
 const PlayerScript := preload("res://scripts/player.gd")
 const TankScript := preload("res://scripts/world/tank.gd")
 const ShelfScript := preload("res://scripts/world/shelf.gd")
+const VendingScript := preload("res://scripts/world/vending.gd")
 const BoxScript := preload("res://scripts/world/box.gd")
 const CustomerScript := preload("res://scripts/world/customer.gd")
 const EmployeeScript := preload("res://scripts/world/employee.gd")
@@ -35,6 +36,7 @@ var social
 var interior_lights := []
 var tanks := []
 var shelves := []
+var vendors := []             # snack machines
 var customers := []
 var staff_nodes := []
 var stock_claims := {}
@@ -1067,7 +1069,8 @@ func _spawn_fixture(f: Dictionary) -> Node3D:
 	n.position = slot.pos
 	n.rotation.y = slot.rot
 	# attach the script before entering the tree, or Godot never turns on its _process
-	n.set_script(TankScript if f.has("tank") else ShelfScript)
+	var vending: bool = Data.FIXTURES[f.type].kind == "vending"
+	n.set_script(TankScript if f.has("tank") else (VendingScript if vending else ShelfScript))
 	fixture_root.add_child(n)
 	if f.has("tank"):
 		n.setup(self, f)
@@ -1075,7 +1078,7 @@ func _spawn_fixture(f: Dictionary) -> Node3D:
 		Game.track_max("tanks_owned", tanks.size())
 	else:
 		n.setup(self, f)
-		shelves.append(n)
+		(vendors if vending else shelves).append(n)
 	n.set_meta("slot", f.slot)
 	return n
 
@@ -1147,6 +1150,7 @@ func pack_fixture(node) -> void:
 	else:
 		_box_up_shelf(node)
 		shelves.erase(node)
+		vendors.erase(node)
 	Game.fixtures.erase(f)
 	var pos: Vector3 = node.global_position + Vector3(0, 0.6, 0)
 	node.queue_free()
@@ -1404,7 +1408,7 @@ func do_tank_task(task: Dictionary) -> void:
 
 func find_stock_task(_emp) -> Dictionary:
 	# 1) top up labelled slots that are running low from the storage rack
-	for s in shelves:
+	for s in shelves + vendors:
 		for i in range(s.sd.slots.size()):
 			var sl: Dictionary = s.sd.slots[i]
 			if sl.pid == "":
@@ -1429,7 +1433,7 @@ func find_stock_task(_emp) -> Dictionary:
 		return {"kind": "haul", "box": b}
 	# 3) products in storage that aren't on any shelf yet: put them in an empty slot
 	var on_shelf := {}
-	for s in shelves:
+	for s in shelves + vendors:
 		for sl in s.sd.slots:
 			if sl.pid != "" and int(sl.count) > 0:
 				on_shelf[sl.pid] = true
@@ -1441,10 +1445,10 @@ func find_stock_task(_emp) -> Dictionary:
 			return spot
 		if not _no_space_warned.has(pid) and stock_claims.is_empty():
 			_no_space_warned[pid] = true
-			Game.emit_signal("notify", "Stocker: no free shelf space for %s. Buy another shelf or clear a slot."
-				% Data.item_name(pid), Color(1, 0.8, 0.45))
+			Game.emit_signal("notify", ("Stocker: no free shelf space for %s. Buy another shelf or clear a slot." if Data.PRODUCTS[pid].cat != "Snacks"
+				else "Stocker: no free row for %s in a Snack Vending Machine.") % Data.item_name(pid), Color(1, 0.8, 0.45))
 	# 4) nothing urgent: fill up the gaps on shelves that are only partly sold
-	for s in shelves:
+	for s in shelves + vendors:
 		for i in range(s.sd.slots.size()):
 			var sl: Dictionary = s.sd.slots[i]
 			var key := "%d_%d" % [s.fdata.uid, i]
@@ -1472,7 +1476,9 @@ var _no_space_warned := {}
 ## old product has nothing left in storage (its label gets swapped).
 func _free_slot_for(pid: String) -> Dictionary:
 	for pass_i in 2:
-		for s in shelves:
+		for s in shelves + vendors:
+			if not s.accepts(pid):
+				continue
 			for i in range(s.sd.slots.size()):
 				var key := "%d_%d" % [s.fdata.uid, i]
 				if stock_claims.has(key):
@@ -1495,6 +1501,11 @@ func find_shelf_with(pid: String) -> Array:
 	if opts.is_empty():
 		return []
 	return opts.pick_random()
+
+## A snack machine with something in it, or null.
+func find_snacks():
+	var opts := vendors.filter(func(v): return not v.on_sale().is_empty())
+	return null if opts.is_empty() else opts.pick_random()
 
 func find_tank_with(sp: String):
 	var opts := []
@@ -1544,7 +1555,7 @@ func _random_demand() -> Dictionary:
 		return {"kind": "fish", "id": fl.pick_random()}
 	var pl := []
 	for k in Data.PRODUCTS:
-		if Game.is_unlocked(Data.PRODUCTS[k].lic):
+		if Game.is_unlocked(Data.PRODUCTS[k].lic) and Data.PRODUCTS[k].cat != "Snacks":
 			pl.append(k)
 	return {"kind": "product", "id": pl.pick_random()}
 
@@ -1833,7 +1844,7 @@ func _on_state_changed() -> void:
 		refresh_staff()
 	if Game.upgrade_level("comfy_queue") > 0:
 		register.add_lounge()
-	for s in shelves:
+	for s in shelves + vendors:
 		s.refresh_all()
 	refresh_storage_vis()
 

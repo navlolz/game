@@ -628,6 +628,8 @@ func end_day_finances() -> Dictionary:
 			equip += float(t.light) * 1.2 + float(t.filter) * 0.8 + (1.5 if t.heater else 0.0) + \
 				(0.5 if t.air else 0.0) + (0.8 if t.co2 else 0.0)
 			water_tanks += Data.FIXTURES[f.type].cap / 20.0
+		elif Data.FIXTURES[f.type].kind == "vending":
+			equip += 2.5
 	var e_mult := 0.7 if upgrade_level("efficient_leds") > 0 else 1.0
 	var w_mult := 0.7 if upgrade_level("water_recycling") > 0 else 1.0
 	res.electric = (10.0 + 4.0 * tanks + equip + 6.0 * expansion) * (1.0 + 0.25 * expansion) * e_mult
