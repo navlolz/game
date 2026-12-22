@@ -1720,6 +1720,11 @@ func _closing_watchdog(delta: float) -> void:
 		customers = customers.filter(func(c): return is_instance_valid(c))
 		basket_rack.refresh()
 
+## How many shoppers come and go at the same time. This, not customer_rate, is what fills a good store,
+## so a good name and advertising have to count here too (they used to bring in nobody).
+func crowd_limit() -> int:
+	return 5 + 3 * Game.expansion + Game.upgrade_level("advertising") + (1 if Game.reputation >= 75.0 else 0)
+
 func customer_rate() -> float:
 	var kinds := available_items().size()
 	var r := 2.0 + Game.reputation / 25.0 + 1.6 * Game.upgrade_level("advertising") + 1.2 * Game.expansion
@@ -1779,7 +1784,7 @@ func _process(delta: float) -> void:
 		if spawn_t <= 0.0:
 			var rate := customer_rate()
 			spawn_t = 60.0 * Game.sec_per_game_min / rate * randf_range(0.6, 1.4)
-			if customers.size() < 5 + 3 * Game.expansion:
+			if customers.size() < crowd_limit():
 				_spawn_customer()
 	# closing
 	_closing_watchdog(delta)

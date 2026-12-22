@@ -321,7 +321,7 @@ func _audit() -> void:
 			continue
 		if not c.global_position.is_finite():
 			_problem("shopper position broken")
-	if main.customers.size() > 5 + 3 * Game.expansion:
+	if main.customers.size() > main.crowd_limit() + 1:
 		_problem("too many shoppers")
 	if main.hud.current_panel == null and not main.register.player_busy and not main.player.enabled and not main.hud.report_open:
 		_problem("player frozen with nothing open")
