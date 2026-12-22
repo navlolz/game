@@ -1,6 +1,6 @@
 extends Node
 ## Every species that breeds goes through its own courtship, spawning and egg care without leaving the tank,
-## jumping, or hanging; angelfish really touch lips. PART=0..2 splits the species.
+## jumping, or hanging; angelfish really touch lips. PART=0..2 splits the species. Run with --fixed-fps 60.
 var bad := 0
 func ok(c: bool, what: String) -> void:
 	if not c:
