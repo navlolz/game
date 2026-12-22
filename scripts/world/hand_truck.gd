@@ -271,6 +271,8 @@ func place() -> void:
 
 func _physics_process(_d: float) -> void:
 	_settle()
+	if pusher != null:
+		_shove()
 	if pusher == null:
 		_speed = 0.0
 	if _speed > 0.15:
@@ -282,6 +284,22 @@ func _physics_process(_d: float) -> void:
 		rattle.pitch_scale = 0.75 + _speed * 0.09
 	elif rattle != null and rattle.playing:
 		rattle.stop()
+
+## Loose boxes in the way slide off to the side the truck pushes them to.
+func _shove() -> void:
+	for b in main.box_root.get_children():
+		if b.freeze or b.collision_layer != 4 or b.global_position.y - global_position.y > 0.7:
+			continue
+		var p := to_local(b.global_position)
+		var over := Vector2(SIZE.x * 0.5 + 0.2 - absf(p.x), SIZE.z * 0.5 + 0.2 - absf(p.z))
+		if over.x <= 0.0 or over.y <= 0.0:
+			continue
+		var out := Vector3(signf(p.x), 0, 0) if over.x < over.y else Vector3(0, 0, signf(p.z))
+		if out == Vector3.ZERO:
+			out = Vector3.RIGHT
+		b.sleeping = false
+		var v := global_transform.basis * out * (1.2 + 8.0 * minf(over.x, over.y))
+		b.linear_velocity = Vector3(v.x, b.linear_velocity.y, v.z)
 
 ## Rubber wheels rolling over tile: a low rumble with a soft tick now and then.
 func _make_rattle() -> void:

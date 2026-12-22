@@ -50,7 +50,7 @@ func _process(delta: float) -> void:
 	t += delta
 	var mid: Vector3 = tank.water_root.position + Vector3(0, tank.water_h * 0.5, 0)
 	# the menu covers the left, so the tank sits a little to the right of the middle
-	cam.position = mid + Vector3(-0.17 + sin(t * 0.07) * 0.3, 0.03 + sin(t * 0.11) * 0.04, 1.02 + cos(t * 0.09) * 0.06)
+	cam.position = mid + Vector3(-0.17 + sin(t * 0.07) * 0.3, 0.03 + sin(t * 0.11) * 0.04, 0.9 + cos(t * 0.09) * 0.04)
 	cam.look_at(global_position + mid + Vector3(-0.2 + sin(t * 0.07) * 0.2, 0.0, -0.1))
 
 func leave() -> void:

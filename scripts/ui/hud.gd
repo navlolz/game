@@ -384,27 +384,15 @@ func show_main_menu() -> void:
 	main_menu.add_child(v)
 	_logo(v)
 	v.add_child(Control.new())
+	var items := [["New Game", func(): _pick_difficulty(v)], ["Load Save File...", import_save_file],
+		["Graphics Settings", _open_graphics], ["Controls / Keybinds", _open_keybinds]]
 	if Game.has_save():
-		var cb := _btn("Continue", func(): _start(true))
-		cb.custom_minimum_size.y = 50
-		v.add_child(cb)
-	var nb := _btn("New Game", func(): _pick_difficulty(v))
-	nb.custom_minimum_size.y = 50
-	v.add_child(nb)
-	var ib := _btn("Load Save File...", import_save_file)
-	ib.custom_minimum_size.y = 40
-	v.add_child(ib)
-	var gb := _btn("Graphics Settings", _open_graphics)
-	gb.custom_minimum_size.y = 40
-	v.add_child(gb)
-	var kb := _btn("Controls / Keybinds", _open_keybinds)
-	kb.custom_minimum_size.y = 40
-	v.add_child(kb)
+		items.push_front(["Continue", func(): _start(true)])
 	if not OS.has_feature("web"):
-		var qb := _btn("Quit", func(): get_tree().quit())
-		qb.custom_minimum_size.y = 50
-		v.add_child(qb)
-	var c := _lbl("WASD + mouse to move, E to interact, H for help in game", 15, Color(0.6, 0.7, 0.8))
+		items.append(["Quit", func(): get_tree().quit()])
+	for i in range(items.size()):
+		v.add_child(_plate(items[i][0], items[i][1], Color(0.95, 0.68, 0.2) if i == 0 else PLATE_TABS[i % 4], i == 0))
+	var c := _lbl("WASD + mouse to move, E to interact, H for help in game", 15, Color(0.85, 0.85, 0.78))
 	v.add_child(c)
 	root.add_child(main_menu)
 
@@ -449,6 +437,34 @@ func _logo(v: VBoxContainer) -> void:
 	b.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
 	v.add_child(b)
 
+## A title screen button: a cream plate with a stripe in the logo's colours, that slides out when pointed at.
+func _plate(text: String, cb: Callable, tab: Color, main_one := false) -> Button:
+	var b := _btn(text, cb)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size.y = 54 if main_one else 44
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
+	b.add_theme_font_size_override("font_size", 25 if main_one else 20)
+	var paper := Color(0.88, 0.4, 0.14) if main_one else Color(0.97, 0.9, 0.75)
+	var ink := Color(1.0, 0.95, 0.83) if main_one else Color(0.2, 0.11, 0.07)
+	for q in [["normal", paper, 14.0], ["hover", paper.lightened(0.16) if main_one else Color(1.0, 0.8, 0.42), 26.0], ["pressed", paper.darkened(0.16), 20.0]]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = q[1]
+		sb.set_corner_radius_all(9)
+		sb.border_color = tab
+		sb.border_width_left = int(q[2])
+		sb.content_margin_left = q[2] + 16.0
+		sb.content_margin_right = 16.0
+		sb.shadow_color = Color(0.02, 0.05, 0.06, 0.55)
+		sb.shadow_size = 1
+		sb.shadow_offset = Vector2(3, 4)
+		b.add_theme_stylebox_override(q[0], sb)
+	for n in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(n, ink)
+	return b
+
+const PLATE_TABS := [Color(0.95, 0.68, 0.2), Color(0.88, 0.4, 0.14), Color(0.68, 0.17, 0.12), Color(0.1, 0.42, 0.44)]
+
 ## New Game: how tough should it be? The menu buttons make way for three choices.
 func _pick_difficulty(menu: VBoxContainer) -> void:
 	if main_menu == null or main_menu.has_meta("loading"):
@@ -464,22 +480,22 @@ func _pick_difficulty(menu: VBoxContainer) -> void:
 	v.offset_top = -210
 	v.add_theme_constant_override("separation", 12)
 	main_menu.add_child(v)
-	var t := _lbl("How tough should business be?", 32, Color(0.5, 0.95, 1.0))
+	var t := _lbl("How tough should business be?", 32, Color(1.0, 0.9, 0.7))
+	t.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
 	v.add_child(t)
 	if Game.has_save():
 		var w := _lbl("This replaces your saved store as soon as the new one is saved.", 16, Color(1, 0.8, 0.5))
 		v.add_child(w)
 	for i in range(Data.DIFFICULTY.size()):
 		var d: Dictionary = Data.DIFFICULTY[i]
-		var b := _btn("%s  -  start with %s" % [d.name, Mk.money(d.money)], func(): _start(false, i))
+		var b := _plate("%s  -  start with %s" % [d.name, Mk.money(d.money)], func(): _start(false, i), [PLATE_TABS[3], PLATE_TABS[0], PLATE_TABS[2]][i], i == 1)
 		b.name = "Diff%d" % i
-		b.custom_minimum_size.y = 50
 		v.add_child(b)
-		var l := _lbl(d.desc, 16, Color(0.75, 0.85, 0.95))
+		var l := _lbl(d.desc, 16, Color(0.92, 0.9, 0.82))
 		v.add_child(l)
-	v.add_child(_btn("Back", func():
+	v.add_child(_plate("Back", func():
 		v.queue_free()
-		menu.visible = true))
+		menu.visible = true, PLATE_TABS[1]))
 
 func _start(load_save: bool, how_hard := 1) -> void:
 	if main_menu == null or main_menu.has_meta("loading"):
@@ -487,9 +503,10 @@ func _start(load_save: bool, how_hard := 1) -> void:
 	main_menu.set_meta("loading", true)
 	# cover the menu with a loading screen and let it show before the store gets built
 	var load_scr := ColorRect.new()
-	load_scr.color = Color(0.02, 0.12, 0.2)
+	load_scr.color = Color(0.03, 0.15, 0.17)
 	load_scr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var l := _lbl("Loading your store..." if load_save else "Setting up your new store...", 34, Color(0.6, 0.9, 1))
+	var l := _lbl("Loading your store..." if load_save else "Setting up your new store...", 34, Color(1.0, 0.9, 0.7))
+	l.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
 	l.set_anchors_preset(Control.PRESET_CENTER)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.grow_horizontal = Control.GROW_DIRECTION_BOTH

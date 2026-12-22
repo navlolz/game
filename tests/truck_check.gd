@@ -107,6 +107,15 @@ func _ready() -> void:
 	var prod: int = t.products()
 	var before: int = main._backstock_total()
 	ok(t.store_all() == prod and main._backstock_total() > before and t.products() == 0, "store all")
+	# a loose box: offered without aiming at it, and never left inside the truck
+	var bx = main.spawn_box({"type": "product", "id": "flakes", "count": 6}, t.to_global(Vector3(0.1, 0.4, 0.1)))
+	for i in range(90):
+		await get_tree().physics_frame
+	var lp: Vector3 = t.to_local(bx.global_position)
+	ok(absf(lp.x) > 0.4 or absf(lp.z) > 0.4, "a box stays inside the truck at %s" % lp)
+	ok(p.look_target == bx and "Load" in p.prompt_text(), "the box next to the truck isn't offered: " + p.prompt_text())
+	p._use("interact")
+	ok(t.boxes().has(bx) or t.products() > 0, "couldn't load it")
 	# drive around like a maniac: never through a wall, never stuck for good
 	var far := 0.0
 	var last: Vector3 = p.position

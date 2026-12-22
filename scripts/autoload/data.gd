@@ -83,9 +83,9 @@ var UPGRADES := {
 }
 
 var EXPANSIONS := [
-	{"name": "Expansion 1: East Wing", "cost": 3000, "level": 2},
-	{"name": "Expansion 2: Grand Hall", "cost": 7000, "level": 4},
-	{"name": "Expansion 3: Aquatic Superstore", "cost": 15000, "level": 6},
+	{"name": "Expansion 1: East Wing", "cost": 1800, "level": 2},
+	{"name": "Expansion 2: Grand Hall", "cost": 5000, "level": 4},
+	{"name": "Expansion 3: Aquatic Superstore", "cost": 10000, "level": 6},
 ]
 
 ## Rent per day by number of expansions.

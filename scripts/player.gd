@@ -124,8 +124,13 @@ func _hold_load(delta: float) -> void:
 	_load_t -= delta
 	if _load_t > 0.0:
 		return
+	var best = _box_near_truck(2.6)
+	if best != null and pushing.load_box(best):
+		_load_t = 0.16
+
+## The closest loose box that still fits on the truck in our hands.
+func _box_near_truck(near: float):
 	var best = null
-	var near := 2.6
 	for b in main.box_root.get_children():
 		if b.is_queued_for_deletion() or b.collision_layer != 4 or b.has_meta("claimed") or not pushing.has_room(b):
 			continue
@@ -133,8 +138,7 @@ func _hold_load(delta: float) -> void:
 		if d < near:
 			near = d
 			best = b
-	if best != null and pushing.load_box(best):
-		_load_t = 0.16
+	return best
 
 func _use(action: String) -> void:
 	_hold_shelf = null
@@ -199,6 +203,11 @@ func _physics_process(delta: float) -> void:
 		hand.position.y = HAND.y + sin(step_t * 0.5) * 0.01
 
 func _update_look() -> void:
+	_look_at_what()
+	if pushing != null and (look_target == null or look_target == pushing):
+		look_target = _box_near_truck(1.7)      # no need to aim over the truck: the box next to it will do
+
+func _look_at_what() -> void:
 	look_target = null
 	if not ray.is_colliding():
 		return
