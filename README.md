@@ -75,7 +75,7 @@ external art assets.
   Running costs grow with the store: rent is $45, $170, $360 and $650 a day with 0-3 expansions (Normal), wages rise
   40% and electricity 25% per expansion.
 - **Difficulty:** pick Relaxed, Normal or Hard at New Game. It sets your starting cash ($400 / $300 / $220), how big
-  the bills and wages are, how fast suppliers raise their prices as your store levels up (not at all / 3% / 5% per
+  the bills and wages are, how fast suppliers raise their prices as your store levels up (not at all / 2% / 3.5% per
   level), how much over the usual price customers accept, and how hard bad service hits your reputation.
 - **Levels and reputation:** level 2 needs $900 in sales, level 3 $3,600, level 4 $8,100, and so on. Reputation takes a
   good store about two weeks to fill, gets harder to earn the higher it is, and bad service costs it quickly.
@@ -122,8 +122,12 @@ external art assets.
   See the computer's Achievements tab.
 - **Sound:** all sounds and the background music are generated in code: door chime, register, coins and
   bills, splashes, bubbling filters, the delivery truck horn and more. Volume sliders and a mouse sensitivity slider are in the pause menu (Esc).
-- **Shoppers carry their stuff:** a basket for supplies, plastic bags of water with their fish (still
-  swimming around inside), bagged plants, and a store bag once they've paid.
+- **Shoppers carry their stuff:** most take a basket from the rack by the door, fill it with supplies, plants and
+  bags of live fish, empty it at the till, and drop it back on the stack on their way out with a paper bag.
+- **Snack machine:** stock the retro vending machine with chips, candy and drinks ordered from the computer. Shoppers
+  key in a code, the coil turns, the snack drops and they take it out through the flap. The stocker refills it.
+- **Feeding time crowd:** hold the food over the water and hungry fish race up, take turns gulping at the surface and
+  follow the tub around.
 - **People:** customers and staff come in different heights and builds, with faces, hairstyles, beards,
   glasses, jackets and everyday clothes. Staff wear a store polo, apron and cap.
 - **Saltwater & reef** (Saltwater Reef License, level 3): 20 gal nano reef, 40 gal saltwater, 90 gal reef and

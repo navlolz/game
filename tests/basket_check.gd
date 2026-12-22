@@ -40,7 +40,7 @@ func _ready() -> void:
 	main.refresh_staff()
 	main.spawn_t = 1e9
 	seed(4)
-	await snap("bk_rack", cam, rack.to_global(Vector3(0, 0.6, 0)), rack.to_global(Vector3(1.5, 1.3, -1.0)))
+	await snap("bk_rack", cam, rack.to_global(Vector3(0, 0.6, 0)), rack.to_global(Vector3(1.6, 1.4, 1.1)))
 	ok(rack.left() == 12, "starts with %d" % rack.left())
 	var full := 0
 	var seen := {}
@@ -76,7 +76,7 @@ func _ready() -> void:
 				await snap("bk_back", cam, h2 + Vector3(0, 0.8, 0), h2 - c.global_basis.z * 2.2 + Vector3(0.3, 1.4, 0))
 			if c.state == "take_basket" and not shots.has("take"):
 				shots["take"] = true
-				await snap("bk_take", cam, rack.to_global(Vector3(0.2, 0.7, 0)), rack.to_global(Vector3(1.0, 1.5, -2.2)))
+				await snap("bk_take", cam, rack.to_global(Vector3(0.2, 0.7, 0)), rack.to_global(Vector3(1.9, 1.5, 1.6)))
 		ok(held + rack.left() == 12, "baskets don't add up: %d held, %d on the rack" % [held, rack.left()])
 		if bad > 3 or main.customers.is_empty():
 			break

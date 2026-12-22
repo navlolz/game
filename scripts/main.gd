@@ -177,7 +177,8 @@ func _build_world() -> void:
 	register.setup(self)
 	basket_rack = Node3D.new()
 	basket_rack.set_script(BasketRackScript)
-	basket_rack.position = Vector3(-1.85, 0, 5.4)
+	basket_rack.position = Vector3(-1.85, 0, 5.67)      # its back to the front wall
+	basket_rack.rotation.y = PI * 0.5
 	add_child(basket_rack)
 	basket_rack.setup(self)
 	for f in Game.fixtures:
