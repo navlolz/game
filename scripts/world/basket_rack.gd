@@ -37,7 +37,7 @@ func setup(m) -> void:
 		t.rotation.y = PI * 0.5
 	StaticBatch.fuse(self)
 	for i in range(BASKETS):
-		var b := ItemVis.basket()
+		var b := ItemVis.basket(true)
 		b.rotation.y = PI * 0.5 + (0.03 if i % 2 == 0 else -0.025)
 		b.position = Vector3(0.0, BASE + i * NEST, 0.0)
 		add_child(b)

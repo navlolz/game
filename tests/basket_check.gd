@@ -41,6 +41,7 @@ func _ready() -> void:
 	main.spawn_t = 1e9
 	seed(4)
 	await snap("bk_rack", cam, rack.to_global(Vector3(0, 0.6, 0)), rack.to_global(Vector3(1.6, 1.4, 1.1)))
+	await snap("bk_top", cam, rack.to_global(Vector3(0, 0.62, 0)), rack.to_global(Vector3(0.65, 1.05, 0.45)))
 	ok(rack.left() == 12, "starts with %d" % rack.left())
 	var full := 0
 	var seen := {}

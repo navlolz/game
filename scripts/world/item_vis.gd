@@ -281,7 +281,8 @@ static func cart_item(it: Dictionary) -> Node3D:
 		return holder
 	return product(it.id)
 
-static func basket() -> Node3D:
+## `folded`: both wire handles laid down flat round the outside of the rim, so baskets can stack.
+static func basket(folded := false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Basket"
 	if _basket_mesh == null:
@@ -311,16 +312,34 @@ static func basket() -> Node3D:
 			rim.append(Vector3(e.x * 0.182, 0.133, e.y * 0.127))
 		g.tube(rim, 0.0075, c.darkened(0.06), 6)
 		for sz in [-1.0, 1.0]:
-			g.tube([Vector3(0, 0.133, sz * 0.127), Vector3(0, 0.165, sz * 0.118), Vector3(0, 0.19, sz * 0.1), Vector3(0, 0.2, sz * 0.07)], 0.0032, Color(0.7, 0.72, 0.74), 6)
 			g.box(Vector3(0.022, 0.026, 0.01), Vector3(0, 0.128, sz * 0.13), grip, 0.003)
-		g.tube([Vector3(0, 0.2, -0.078), Vector3(0, 0.201, 0), Vector3(0, 0.2, 0.078)], 0.0085, grip, 8)
 		var tmp := Node3D.new()
 		_basket_mesh = g.commit(tmp, null).mesh
+		g = Pen.new()
+		var wire := Color(0.7, 0.72, 0.74)
+		for sx in [-1.0, 1.0]:
+			var bail := []
+			for k in range(13):
+				var a := -PI * 0.5 + PI * k / 12.0
+				var e := Vector2(cos(a), sin(a))
+				e = e.lerp(e / maxf(absf(e.x), absf(e.y)), 0.72)
+				bail.append(Vector3(sx * e.x * 0.194, 0.139 if k > 0 and k < 12 else 0.131, e.y * 0.139))
+			g.tube(bail, 0.0032, wire, 6)
+			g.tube([Vector3(sx * 0.194, 0.139, -0.05), Vector3(sx * 0.194, 0.139, 0.05)], 0.0075, grip, 8)
+		_bails_down = g.commit(tmp, null).mesh
+		g = Pen.new()
+		for sz in [-1.0, 1.0]:
+			g.tube([Vector3(0, 0.133, sz * 0.127), Vector3(0, 0.165, sz * 0.118), Vector3(0, 0.19, sz * 0.1), Vector3(0, 0.2, sz * 0.07)], 0.0032, Color(0.7, 0.72, 0.74), 6)
+		g.tube([Vector3(0, 0.2, -0.078), Vector3(0, 0.201, 0), Vector3(0, 0.2, 0.078)], 0.0085, grip, 8)
+		_bails_up = g.commit(tmp, null).mesh
 		tmp.free()
 	Mk._mi(_basket_mesh, Pen.mat(0.42), Vector3.ZERO, root)
+	Mk._mi(_bails_down if folded else _bails_up, Pen.mat(0.42), Vector3.ZERO, root)
 	return root
 
 static var _basket_mesh: Mesh
+static var _bails_up: Mesh
+static var _bails_down: Mesh
 
 static func shopping_bag() -> Node3D:
 	var root := Node3D.new()
