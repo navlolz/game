@@ -72,8 +72,10 @@ func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: flo
 	var budget := Sfx.fx(9000 if sandy or sub == "aqua_soil" else 6500)
 	if sandy:
 		HC = 0.012
+	else:
+		budget = int(budget * clampf(W * D / 0.52, 1.0, 1.9))      # a big display keeps gravel-sized gravel
 	size = 0.0019 if sandy else grain
-	# big tanks get proportionally bigger stones, so the bed is always covered
+	# only the very biggest tanks get somewhat bigger stones, so the bed is always covered
 	_step = size * (3.0 if sandy else 0.9)
 	_step = maxf(_step, sqrt(W * D / float(budget)))
 	if not sandy:

@@ -19,6 +19,8 @@ func _ready() -> void:
 	for i in range(5):
 		await get_tree().process_frame
 	tank = main.tanks[0]
+	while tank.td.fish.size() > 6:      # a small group, so that some food gets as far as the bottom
+		tank._remove_fish_index(0)
 	for sp in ["guppy", "guppy", "guppy", "cory", "cory"]:
 		tank.add_fish(sp)
 	for i in range(30):

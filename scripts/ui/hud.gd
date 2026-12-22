@@ -248,10 +248,10 @@ func _first_steps() -> Array:
 			if f.sp == "guppy":
 				guppies = true
 	return [
-		["Release the guppies into a tank", guppies or st.get("fish_sold", 0) > 0],
+		["Release the guppies into a tank (box in the back room)", guppies or st.get("fish_sold", 0) > 0],
 		["Plant the Java fern in a tank", st.get("plants_planted", 0) > 0],
 		["Put the skull in a tank", st.get("decor_placed", 0) > 0],
-		["Flip the door sign to OPEN", Game.store_open or st.get("customers", 0) > 0],
+		["Flip the sign by the front door to OPEN", Game.store_open or st.get("customers", 0) > 0],
 		["Check out a customer at the register", st.get("customers", 0) > 0],
 		["Order stock on the back-room computer", st.get("orders", 0) > 0],
 		["Clean a tank (scrub or water change)", st.get("cleanings", 0) > 0],

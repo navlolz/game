@@ -338,14 +338,21 @@ func new_game(how_hard := 1) -> void:
 		{"type": "product", "id": "decor_skull", "count": 2, "pos": [4.2, 0.3, -8.5]},
 		{"type": "fish", "id": "guppy", "count": 8, "pos": [5.4, 0.3, -8.5]},
 	]
-	# Starting tank with a few neons and a plant
-	var tank := new_tank_data("tank_40")
-	for i in range(6):
+	# the showpiece everyone sees first: a big planted aquarium on the back wall, with plenty of room for more fish
+	var tank := new_tank_data("tank_125")
+	tank.light = 2
+	for i in range(18):
 		tank.fish.append(new_fish("neon_tetra"))
-	tank.plants.append({"id": "amazon_sword", "x": -0.35, "z": -0.08, "growth": 0.8})
-	tank.plants.append({"id": "vallisneria", "x": 0.42, "z": -0.12, "growth": 0.8})
-	tank.decor.append({"id": "driftwood", "x": 0.05, "z": 0.0, "rot": 0.4})
-	fixtures.append({"uid": next_uid(), "type": "tank_40", "slot": "back_0_1", "tank": tank})
+	for i in range(4):
+		tank.fish.append(new_fish("cory"))
+	for q in [["vallisneria", -0.93, -0.17, 0.95], ["vallisneria", -0.8, -0.2, 0.85], ["vallisneria", -0.68, -0.18, 0.7], ["amazon_sword", -0.52, -0.09, 0.95],
+			["vallisneria", 0.87, -0.12, 0.85], ["amazon_sword", 0.45, -0.12, 0.8], ["ludwigia", 0.62, -0.19, 0.95], ["ludwigia", 0.72, -0.15, 0.8],
+			["rotala", 0.82, -0.18, 0.9], ["rotala", -0.34, -0.2, 0.8], ["anubias", 0.26, 0.05, 0.85], ["anubias", -0.28, 0.02, 0.7],
+			["hairgrass", -0.6, 0.12, 0.85], ["hairgrass", -0.45, 0.17, 0.7], ["hairgrass", 0.55, 0.13, 0.85], ["hairgrass", 0.7, 0.17, 0.7]]:
+		if Data.PLANTS.has(q[0]):
+			tank.plants.append({"id": q[0], "x": q[1], "z": q[2], "growth": q[3]})
+	tank.decor.append({"id": "driftwood", "x": 0.0, "z": -0.05, "rot": 0.4})
+	fixtures.append({"uid": next_uid(), "type": "tank_125", "slot": "back_0_1", "tank": tank})
 	var shelf := new_shelf_data("shelf_small")
 	shelf.slots[0] = {"pid": "flakes", "count": 8}
 	fixtures.append({"uid": next_uid(), "type": "shelf_small", "slot": "isl_1_0_f", "shelf": shelf})

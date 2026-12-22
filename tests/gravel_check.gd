@@ -14,6 +14,13 @@ func settle(b, n := 600) -> int:
 			return k
 	return -1
 
+## Height of the bed averaged over the patch that gets dug.
+func around(b, c: Vector3) -> float:
+	var sum := 0.0
+	for q in range(25):
+		sum += b.ground(c.x + (q % 5 - 2) * 0.01, c.z + (int(q / 5.0) - 2) * 0.01)
+	return sum / 25.0
+
 func _ready() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
@@ -31,7 +38,7 @@ func _ready() -> void:
 	ok(n > 1500, "too few stones")
 	var us := Time.get_ticks_usec()
 	var c := Vector3(0.12, t.floor_y(), 0.05)
-	var before: float = b.ground(c.x, c.z)
+	var before := around(b, c)
 	var got: int = b.push(c, 0.05, 0.25)
 	ok(got > 20, "push moved only %d" % got)
 	var most := 0.0
@@ -42,7 +49,7 @@ func _ready() -> void:
 	print("worst frame %.2f ms with %d moving" % [most, got])
 	var k: int = await settle(b)
 	ok(k >= 0, "stones never came to rest")
-	ok(b.ground(c.x, c.z) < before - 0.0005, "no hollow left behind (%.4f)" % (b.ground(c.x, c.z) - t.floor_y()))
+	ok(around(b, c) < before - 0.0005, "no hollow left behind (%.4f)" % (b.ground(c.x, c.z) - t.floor_y()))
 	# mouthful and spit
 	var fish = t.fish_nodes[0]
 	fish.position = c + Vector3(0, 0.03, 0)

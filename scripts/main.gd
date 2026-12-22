@@ -189,8 +189,10 @@ func _build_world() -> void:
 	player.set_script(PlayerScript)
 	add_child(player)
 	player.setup(self)
-	player.position = Vector3(0, 0.1, 2.5)
-	player.rotation.y = 0
+	player.position = Vector3(-1.6, 0.1, -1.7)      # first thing you see: the big aquarium on the back wall
+	player.rotation.y = 0.16
+	player.pitch = -0.17
+	player.cam.rotation.x = -0.17
 	refresh_staff()
 	_rebuild_markers()
 	rebake_nav()
