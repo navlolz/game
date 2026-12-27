@@ -2321,6 +2321,8 @@ func _process(frame_delta: float) -> void:
 			position.y = roof
 			target.y = minf(target.y, roof)
 	update_look(delta)
+	if state in ["eat", "chew", "beg", "air"]:      # tilting can lift the fin out again
+		position.y = minf(position.y, _highest())
 	_update_fold(delta)
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
 	if tail_pivot:
