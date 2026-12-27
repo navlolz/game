@@ -36,6 +36,7 @@ var peck_t := 0.0
 var pecks_left := 0
 # while it's on a date (courtship.gd leads both fish and tells them how to hold themselves)
 var mate = null
+var _edge := -1.0             # how near the glass its middle may come
 var date: Dictionary = {}
 var curl := 0.0              # bends the back half of the body to one side
 var roll := 0.0              # leans over on its side
@@ -2259,6 +2260,9 @@ func _process(frame_delta: float) -> void:
 			vel = to.normalized() * spd
 	else:
 		vel = vel.lerp(desired, clampf(delta * 2.5, 0, 1))
+	# up close to the glass for some things; afterwards they drift back from it instead of snapping away
+	var edge := L * 0.3 if state in ["sift", "nibble"] or (state == "mate" and mate != null and mate.up_close(date)) else L * 0.5
+	_edge = edge if _edge < 0.0 else minf(edge, _edge + L * 0.35 * delta)
 	position += vel * delta
 	# the current pushes the fish: small and weak swimmers more, bottom crawlers hardly at all
 	if state not in ["hiding", "go_hide"] and not direct:
@@ -2289,7 +2293,7 @@ func _process(frame_delta: float) -> void:
 		_was_down = false                 # afterwards it sinks back down, it does not drop
 	var cling: bool = state == "graze" or peel_t > 0.0 or riding_on          # on the glass: nearer the pane than a swimming fish gets
 	if state != "hiding" and state != "go_hide" and not cling:
-		position = tank.clamp_point(position, L * 0.5 if not (state in ["sift", "nibble"] or (state == "mate" and mate != null and mate.up_close(date))) else L * 0.3)
+		position = tank.clamp_point(position, _edge)
 	# swim around decorations, not through them (except into the one we're hiding in, via its door)
 	var inside_ok = hide_node if state in ["go_hide", "hiding", "leave_hide"] else null
 	if state == "go_door" and state_was_inside_roomy() and position.distance_to(hide_door) < L * 1.5:
@@ -2307,7 +2311,7 @@ func _process(frame_delta: float) -> void:
 	if not (state in ["go_hide", "hiding", "leave_hide"] and state_was_inside_roomy()):
 		position = tank.push_out_of_decor(position, L * 0.3, inside_ok, crawler)
 	if inside_ok == null and not cling:
-		position = tank.push_out_of_decor(tank.clamp_point(position, L * 0.5 if not (state in ["sift", "nibble"] or (state == "mate" and mate != null and mate.up_close(date))) else L * 0.3), L * 0.3, null, crawler)
+		position = tank.push_out_of_decor(tank.clamp_point(position, _edge), L * 0.3, null, crawler)
 	# tall fins stay under the surface too (an angelfish's would go through the lid)
 	if state in ["eat", "chew", "beg", "air"]:
 		position.y = minf(position.y, _highest())

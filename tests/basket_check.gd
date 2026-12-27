@@ -55,7 +55,7 @@ func _ready() -> void:
 	t.rebuild_contents()
 	Game.prices["guppy"] = 1.0
 	var low := 12
-	for k in range(60 * 75):
+	for k in range(60 * 130):       # one of them may stop to ask for advice
 		await get_tree().process_frame
 		main.spawn_t = 1e9
 		low = mini(low, rack.left())
