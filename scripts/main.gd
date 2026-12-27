@@ -42,6 +42,8 @@ var tanks := []
 var shelves := []
 var basket_rack               # shopping baskets just inside the door
 var hand_truck                # carries up to eight boxes in one trip
+var jobs                      # advice, special orders, aquariums built to order
+var job_bench                 # the workbench and jobs board in the back room
 var decor_root: Node3D
 var placer                    # moves decorations around
 var vendors := []             # snack machines
@@ -183,6 +185,10 @@ func _build_world() -> void:
 	social.set_script(SocialScript)
 	add_child(social)
 	social.setup(self)
+	jobs = Jobs.new()
+	add_child(jobs)
+	jobs.setup(self)
+	job_bench.refresh()
 	register = Node3D.new()
 	register.set_script(RegisterScript)
 	register.position = Vector3(-6.0, 0, 3.0)
@@ -1067,6 +1073,11 @@ func _build_backroom() -> void:
 	recycling.position = Vector3(-1.2, 0.02, -10.6)
 	add_child(recycling)
 	recycling.setup(self)
+	job_bench = JobBench.new()
+	job_bench.position = Vector3(7.62, 0, -8.35)
+	job_bench.rotation.y = -PI * 0.5
+	add_child(job_bench)
+	job_bench.setup(self)
 
 var recycling: Recycling
 
@@ -1703,6 +1714,16 @@ func _spawn_customer() -> void:
 	c.setup(self, _make_wants())
 	customers.append(c)
 
+## Somebody comes in for an order from the jobs board.
+func spawn_pickup(j: Dictionary) -> void:
+	var c := Node3D.new()
+	c.set_script(CustomerScript)
+	c.job = j
+	people_root.add_child(c)
+	c.global_position = Vector3(-randf_range(8, 12), 0, randf_range(8.5, 10.0))
+	c.setup(self, [])
+	customers.append(c)
+
 func customer_left(c) -> void:
 	customers.erase(c)
 	if basket_rack:
@@ -2002,7 +2023,7 @@ func _autosave(delta: float) -> void:
 	if autosave_t > 0.0:
 		return
 	var busy: bool = (siphon_game != null and is_instance_valid(siphon_game)) or (feed_game != null and is_instance_valid(feed_game)) \
-		or (scrub_game != null and is_instance_valid(scrub_game))
+		or (scrub_game != null and is_instance_valid(scrub_game)) or job_bench.busy()
 	if customers.is_empty() and not report_shown and not hud.report_open and not busy and not Game.closing:
 		save_now(true)
 		autosave_t = 180.0
@@ -2039,7 +2060,7 @@ func save_now(quiet := false) -> void:
 	var bagged := []
 	# so is anything still in an unpaid shopping basket (shoppers aren't saved)
 	for c in customers:
-		if is_instance_valid(c) and c.hands_mode != "paid":
+		if is_instance_valid(c) and c.hands_mode != "paid" and c.job.is_empty():
 			for it in c.cart:
 				if it.kind == "product":
 					carried.append([it.id, int(it.qty)])

@@ -492,6 +492,7 @@ func _messages() -> void:
 		var col := Color(0.2, 0.25, 0.32)
 		match m.get("kind", ""):
 			"alert": col = Color(0.4, 0.22, 0.2)
+			"job": col = Color(0.36, 0.28, 0.12)
 			"deal": col = Color(0.18, 0.32, 0.22)
 			"family": col = Color(0.3, 0.22, 0.36)
 		var card := _card(col)

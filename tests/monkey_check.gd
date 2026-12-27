@@ -51,6 +51,8 @@ func _ready() -> void:
 		main.rebake_nav()
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < _env("SECS", 45) * 1000:
+		if rng.randf() < 0.2:
+			main.jobs.next_ask = 0.0
 		await _step()
 		_audit()
 		steps += 1
@@ -91,6 +93,27 @@ func _step() -> void:
 	elif r < 0.6:
 		_use("phone")
 		main.hud.open_phone()
+	elif r < 0.62:
+		_use("jobs")
+		if Game.jobs.size() < 5:
+			if rng.randf() < 0.5:
+				main.jobs.new_special()
+			else:
+				main.jobs.new_setup()
+		var j: Dictionary = Game.jobs[rng.randi() % Game.jobs.size()]
+		if rng.randf() < 0.6:
+			for i in range(6):
+				if j.kind == "setup" and j.state == "open":
+					var o: Array = JobData.options(i)
+					var id: String = o[rng.randi() % o.size()]
+					Game.backstock[id] = int(Game.backstock.get(id, 0)) + 1
+					main.jobs.place(j, i, id)
+				elif j.kind == "special" and j.type == "product":
+					Game.backstock[j.id] = int(Game.backstock.get(j.id, 0)) + 1
+		main.job_bench.open()
+	elif r < 0.625 and main.jobs.asker != null:
+		_use("advice")
+		main.hud.open_advice()
 	elif r < 0.63:
 		main.player.drop()
 	elif r < 0.66 and not main.tanks.is_empty():
@@ -141,6 +164,9 @@ func _worth() -> Dictionary:
 	for s in main.shelves:
 		for sl in s.sd.slots:
 			stock += int(sl.count)
+	for j in Game.jobs:
+		for id in j.get("parts", []):
+			stock += 1 if id != "" else 0
 	for b in main.box_root.get_children():
 		if not b.is_queued_for_deletion() and b.content.type == "product":
 			stock += int(b.content.count)
@@ -150,7 +176,7 @@ func _worth() -> Dictionary:
 		if is_instance_valid(e) and not e.held_stock().is_empty():
 			stock += int(e.held_stock()[1])
 	for c in main.customers:
-		if is_instance_valid(c) and c.hands_mode != "paid":
+		if is_instance_valid(c) and c.hands_mode != "paid" and c.job.is_empty():
 			for it in c.cart:
 				if it.kind == "product":
 					stock += int(it.qty)
@@ -160,7 +186,7 @@ func _worth() -> Dictionary:
 			fish += f.tank.fish.size()
 	var orders: int = Game.pending_orders.size() + (0 if main.truck_order.is_empty() or Game.pending_orders.has(main.truck_order) else 1)
 	for c in main.customers:
-		if is_instance_valid(c) and c.hands_mode != "paid":
+		if is_instance_valid(c) and c.hands_mode != "paid" and c.job.is_empty():
 			for it in c.cart:
 				if it.kind == "fish":
 					fish += int(it.qty)

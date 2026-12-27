@@ -333,6 +333,7 @@ func _build_help() -> Control:
 [b]7. Open the store:[/b] flip the sign by the front door. Check customers out at the register (scan items, then charge the card or count out the change).
 [b]8. Night:[/b] you close up yourself: from 5 PM, turn the front door sign to CLOSED to end the day (it closes by itself at midnight). You get a report of earnings. Bills (electricity, water, rent) arrive every 3 days. Pay them on the computer or face late fees, power cuts and lock-outs! Short of money? The Bills app offers an emergency bank loan.
 [b]9. Grow:[/b] buy more tanks and shelves (Furniture tab), then place them on the green markers. Buy upgrades, licenses, store expansions, and hire staff any time from the Staff tab.
+[b]10. Jobs only you can do:[/b] once a cashier works for you, shoppers with a yellow [b]?[/b] want advice: talk to them ({interact}) and pick the right answer, and they buy it. From day 3 people text you [b]special orders[/b], and from day 5 they ask for [b]aquariums built to order[/b]. Both are on the [color=#9fe]jobs board[/color] on the right-hand wall of the back room. They come in, pick it up and pay at the till.
 
 Unused stock can be put in the [b]storage rack[/b] (back room). Stockers carry delivery boxes to storage and refill shelves from it, and aquarists use medicine from storage. With empty hands, {interact} / {secondary} on a shelf slot takes one / all of its items out.
 
@@ -605,6 +606,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_open_pause()
 		get_viewport().set_input_as_handled()
+	elif current_panel != null and current_panel.has_meta("advice") and event is InputEventKey and event.pressed and not event.echo:
+		# 1 / 2 / 3 answer, the interact key closes it afterwards
+		var picks: Array = current_panel.get_meta("picks", [])
+		var k: int = event.keycode - KEY_1
+		if k >= 0 and k < picks.size() and not picks[k].disabled:
+			picks[k].pressed.emit()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("interact") and not picks.is_empty() and picks[0].disabled:
+			close_panel()
+			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("phone") and not report_open:
 		if current_panel != null and (current_panel.has_meta("feed") or current_panel.has_meta("phone")):
 			close_panel()
@@ -2101,6 +2112,76 @@ func _after_tank() -> void:
 	_refresh_tank(true)
 
 # ================================================================= storage
+## A shopper asks something: three answers, one of them right.
+func open_advice() -> void:
+	var jobs = main.jobs
+	if jobs.asker == null or jobs.question.is_empty():
+		return
+	var q: Dictionary = jobs.question
+	var r := _make_panel("A customer asks...", Vector2(760, 380))
+	r[0].set_meta("advice", true)
+	var v: VBoxContainer = r[1]
+	v.add_theme_constant_override("separation", 12)
+	var t := _lbl("\"%s\"" % q.text, 23, Color(1, 0.95, 0.8))
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.custom_minimum_size.x = 720
+	v.add_child(t)
+	var picks := []
+	for i in range(q.options.size()):
+		var o: Dictionary = q.options[i]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(720, 62)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 20)
+		b.text = "   %d.  %s" % [i + 1, Data.item_name(o.id)]
+		b.icon = item_icon(o.id)
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 74 if o.kind == "fish" else 46)
+		b.pressed.connect(_give_advice.bind(i, v, picks))
+		picks.append(b)
+		v.add_child(b)
+	_open(r[0])
+	r[0].set_meta("picks", picks)
+
+func _give_advice(i: int, v: VBoxContainer, picks: Array) -> void:
+	if picks[i].disabled:
+		return
+	var q: Dictionary = main.jobs.question
+	var name_right := ""
+	for k in range(picks.size()):
+		picks[k].disabled = true
+		var good: bool = q.options[k].right
+		if good:
+			name_right = Data.item_name(q.options[k].id)
+		if good or k == i:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0.1, 0.42, 0.24) if good else Color(0.5, 0.2, 0.18)
+			sb.set_corner_radius_all(6)
+			sb.set_content_margin_all(8)
+			picks[k].add_theme_stylebox_override("disabled", sb)
+			picks[k].add_theme_color_override("font_disabled_color", Color.WHITE)
+	var ok: bool = main.jobs.answer(i)
+	var why := _lbl(("Good advice! " if ok else "It should have been the %s. " % name_right) + q.why, 18, Color(0.7, 1, 0.75) if ok else Color(1, 0.8, 0.65))
+	why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	why.custom_minimum_size.x = 720
+	v.add_child(why)
+	var b := _btn("Back to work  [%s]" % Game.key_name("interact"), close_panel)
+	b.custom_minimum_size.y = 42
+	v.add_child(b)
+
+## Picture of an item for buttons: the printed label, a portrait of the fish, or null.
+func item_icon(id: String) -> Texture2D:
+	if Data.FISH.has(id):
+		return FishArt.portrait(id)
+	if not id in ItemArt.TILES:
+		return null
+	var at := AtlasTexture.new()
+	at.atlas = ItemArt.LABELS
+	var uv := ItemArt.tile(id)
+	at.region = Rect2(uv.position * ItemArt.LABELS.get_size(), uv.size * ItemArt.LABELS.get_size())
+	return at
+
 func open_storage() -> void:
 	var r := _make_panel("Storage Rack", Vector2(760, 620))
 	var v: VBoxContainer = r[1]

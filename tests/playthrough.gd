@@ -26,6 +26,10 @@ func _ready() -> void:
 	while not main.world_ready:
 		await get_tree().process_frame
 	p = main.player
+	if OS.get_environment("NOJOBS") == "1":
+		main.jobs.next_ask = 1e9
+		main.jobs.set_process(false)
+		Game.new_day.connect(func(_d): Game.jobs.clear())
 	last_pos = p.global_position
 	Game.notify.connect(func(t, _c = null):
 		if "died" in t or "wedged" in t or "LOCKED" in t or "POWER" in t or "SHUT" in t:
@@ -79,6 +83,9 @@ func walk(to: Vector3, near := 0.3) -> bool:
 		while i < path.size():
 			var d: Vector3 = path[i] - p.global_position
 			d.y = 0.0
+			if near > 1.0 and i >= path.size() - 2 and Vector2(to.x - p.global_position.x, to.z - p.global_position.z).length() < near:
+				i = path.size()
+				break
 			if d.length() < (near if i == path.size() - 1 else 0.22):
 				i += 1
 				continue
@@ -176,6 +183,9 @@ func turn() -> void:
 	if Game.minutes >= 20 * 60 and Game.store_open and main.customers.size() < 3 or Game.minutes >= 22 * 60:
 		await sign_door()
 		return
+	if main.jobs.asker != null and is_instance_valid(main.jobs.asker) and p.held == null:
+		await advise()
+		return
 	if p.held != null:
 		await place_held()
 		return
@@ -195,6 +205,8 @@ func turn() -> void:
 	var b = next_box()
 	if b != null:
 		await fetch(b)
+		return
+	if await job_board():
 		return
 	if await restock_from_storage():
 		return
@@ -563,6 +575,9 @@ func computer() -> void:
 			add.call("product", "medicine")
 			break
 	var picked := {}
+	for o in job_orders():
+		if not coming(o[1]) and not picked.has(o[1]) and add.call(o[0], o[1]):
+			picked[o[1]] = true
 	# fish: what sold out, then something new
 	for t in main.tanks:
 		var have: Dictionary = t.species_counts()
@@ -717,7 +732,7 @@ func night() -> void:
 		if k != "report":
 			tot += spent[k]
 	var parts := []
-	for k in ["till", "carrying", "tanks", "computer", "door", "idle", "closing"]:
+	for k in ["till", "carrying", "tanks", "advice", "special", "setup", "computer", "door", "idle", "closing"]:
 		parts.append("%s %d%%" % [k, int(round(100.0 * float(spent.get(k, 0.0)) / maxf(tot, 1.0)))])
 	print("DAY %2d  served %3d  sales %6.0f  stock %5.0f  wages+bills %5.0f  cash %6.0f  lvl %d  rep %3.0f  tanks %d shelves %d fish %d  | %s | walked %dm | %s" % [Game.day, t.customers, t.revenue,
 		t.stock_spent, float(t.bills_paid) + Game.employees.reduce(func(a, e): return a + Data.STAFF[e.type].wage, 0.0), Game.money, Game.level(), Game.reputation, main.tanks.size(), main.shelves.size(),
@@ -744,3 +759,97 @@ func night() -> void:
 	if not await button(main.hud, "Go home"):
 		fuss("no way home")
 	await wait(0.5)
+
+# ------------------------------------------------------------------ jobs
+var job_totals := {}
+
+func advise() -> void:
+	doing = "advice"
+	var c = main.jobs.asker
+	await walk(c.global_position, 1.3)
+	if main.jobs.asker != c or not is_instance_valid(c):
+		return
+	if not await use(c, [c.global_position + Vector3(0, 1.4, 0), c.global_position + Vector3(0, 1.0, 0), c.global_position + Vector3(0, 0.6, 0)]):
+		fuss("could not talk to the customer who asked")
+		var hit = p.ray.get_collider()
+		print("TALK %s from %s, state %s, in the way: %s" % [c.global_position, p.global_position, c.state, hit.get_path() if hit != null else "nothing"])
+		await wait(1.0)
+		return
+	await wait(5.0)      # read and choose; now and then the wrong one
+	if main.hud.current_panel == null or not main.hud.current_panel.has_meta("picks"):
+		return
+	var picks: Array = main.hud.current_panel.get_meta("picks")
+	var want := randf() < 0.85
+	for i in range(3):
+		if main.jobs.question.options[i].right == want:
+			picks[i].pressed.emit()
+			break
+	await wait(1.5)
+	main.hud.close_panel()
+
+func to_bench() -> bool:
+	await walk(Vector3(6.3, 0, -8.35))
+	return await use(main.job_bench, [main.job_bench.to_global(Vector3(0, 0.7, 0.3)), main.job_bench.to_global(Vector3(0, 1.9, -0.3)), main.job_bench.to_global(Vector3(0.4, 0.5, 0.3))])
+
+func job_board() -> bool:
+	if not Game.store_open or OS.get_environment("NOJOBS") == "1":
+		return false
+	var jobs = main.jobs
+	for j in Game.jobs:
+		if j.state != "open":
+			continue
+		if j.kind == "special" and jobs.stock(j.id, j.type) >= int(j.qty):
+			doing = "special"
+			if await to_bench():
+				await wait(2.0)
+				jobs.pack(j)
+				await wait(1.0)
+			main.hud.close_panel()
+			return true
+		if j.kind == "setup":
+			var picks := setup_parts(j)
+			if "" in picks:
+				continue
+			doing = "setup"
+			if await to_bench():
+				await wait(6.0)        # read what they want
+				for i in range(6):
+					jobs.place(j, i, picks[i])
+					await wait(3.0)
+				await wait(2.0)
+				jobs.finish_setup(j)
+				await wait(4.0)
+			main.hud.close_panel()
+			return true
+	return false
+
+## What would go in: something they like if it's in the store ("" = nothing at all fits).
+func setup_parts(j: Dictionary) -> Array:
+	var out := []
+	for i in range(6):
+		var best := ""
+		for id in JobData.options(i):
+			if main.jobs.stock(id) - out.count(id) > 0 and (Jobs.liked(j, i, id) or best == "" and Game.day >= int(j.due)):
+				best = id
+				if Jobs.liked(j, i, id):
+					break
+		out.append(best)
+	return out
+
+## What to order for the jobs on the board.
+func job_orders() -> Array:
+	var out := []
+	for j in Game.jobs:
+		if j.state != "open" or OS.get_environment("NOJOBS") == "1":
+			continue
+		if j.kind == "special":
+			if main.jobs.stock(j.id, j.type) < int(j.qty):
+				out.append([j.type, j.id])
+		else:
+			for i in range(6):
+				if not JobData.options(i).any(func(id): return Jobs.liked(j, i, id) and main.jobs.stock(id) > 0):
+					for id in JobData.options(i):
+						if Jobs.liked(j, i, id):
+							out.append(["product", id])
+							break
+	return out

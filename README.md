@@ -104,6 +104,12 @@ external art assets.
   has a male and a female, clean water, isn't too full or hungry, and has what it needs (some want live plants
   or a cave). Fry start tiny, hide in plants and caves, and grow into sellable adults over 2-3 days - free stock!
   Bigger fish eat fry, so give babies cover. The tank panel shows each species' breeding status.
+- **Customer jobs:** the work only you can do. Once a cashier runs the till, shoppers with a yellow **?** want
+  advice: pick the right answer of three and they buy it. From day 3 people text you **special orders**, and from
+  day 5 they want **aquariums built to order**: read what they describe, choose tank, gravel, decoration, plants
+  and water care from your own stock, and watch it come together on the workbench. The better it fits, the more
+  they pay. Everything is on the jobs board on the right-hand wall of the back room; customers pick it up and pay
+  at the till.
 - **Courtship:** stand at the glass and watch how each species really does it. Angelfish lock lips and tug
   each other to and fro, clean a leaf, then lay their eggs in rows; clownfish males scrub a spot and fan the
   eggs; betta and gourami males build a bubble nest and wrap themselves around the female under it; cories

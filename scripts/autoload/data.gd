@@ -308,6 +308,8 @@ var ACHIEVEMENTS := [
 	{"id": "fish_25", "name": "Fish Monger", "desc": "Sell 25 fish.", "stat": "fish_sold", "goal": 25, "reward": 15},
 	{"id": "fish_250", "name": "School's In", "desc": "Sell 250 fish.", "stat": "fish_sold", "goal": 250, "reward": 75},
 	{"id": "items_100", "name": "Stocked Up", "desc": "Sell 100 supplies.", "stat": "items_sold", "goal": 100, "reward": 30},
+	{"id": "advice_25", "name": "Ask the Expert", "desc": "Give 25 customers good advice.", "stat": "advice_given", "goal": 25, "reward": 40},
+	{"id": "jobs_10", "name": "Made to Order", "desc": "Finish 10 jobs from the jobs board.", "stat": "jobs_done", "goal": 10, "reward": 75},
 	{"id": "rev_1k", "name": "Four Figures", "desc": "Earn $1,000 in total sales.", "stat": "revenue", "goal": 1000, "reward": 20},
 	{"id": "rev_10k", "name": "Big Fish", "desc": "Earn $10,000 in total sales.", "stat": "revenue", "goal": 10000, "reward": 125},
 	{"id": "change_10", "name": "Exact Change", "desc": "Give perfect cash change 10 times.", "stat": "perfect_change", "goal": 10, "reward": 10},

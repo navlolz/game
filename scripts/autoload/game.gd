@@ -38,6 +38,7 @@ var fixtures := []            # [{uid, type, slot, tank:{} | shelf:{}}]
 var hand_truck := {}          # where the hand truck is parked
 var boxes := []               # only used for save/load
 var employees := []           # [{type, name}]
+var jobs := []                # orders on the jobs board (see world/jobs.gd)
 var bills := []               # [{kind, amount, issued, due, paid}]
 var accrued := {"Electricity": 0.0, "Water": 0.0, "Rent": 0.0}
 var pending_orders := []      # [{items:[{type,id,count}], arrive_day, arrive_min}]
@@ -316,6 +317,7 @@ func new_game(how_hard := 1) -> void:
 	prices = {}
 	backstock = {"flakes": 6, "medicine": 2}
 	employees = []
+	jobs = []
 	bills = []
 	accrued = {"Electricity": 0.0, "Water": 0.0, "Rent": 0.0}
 	pending_orders = []
@@ -831,7 +833,7 @@ func save_game(world_boxes: Array) -> void:
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
 		"power_out": power_out, "store_lights": store_lights, "water_off": water_off, "locked_out": locked_out, "loan": loan,
 		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts, "fans": fans,
-		"decor": decor, "decor_owned": decor_owned,
+		"decor": decor, "decor_owned": decor_owned, "jobs": jobs,
 		"messages": messages, "weather": weather, "forecast": forecast, "deal": deal,
 		# where in the day you were (an autosave can happen mid-day)
 		"minutes": minutes, "today": today,
@@ -915,6 +917,14 @@ func load_game() -> bool:
 	for b in boxes:
 		b.count = int(b.count)
 	employees = d.employees
+	jobs = []
+	for j in d.get("jobs", []):
+		if j.kind == "special" and Data.item_name(j.id) == j.id:
+			continue          # something that is no longer sold
+		for k in ["uid", "due", "qty"]:
+			if j.has(k):
+				j[k] = int(j[k])
+		jobs.append(j)
 	bills = d.bills
 	accrued = d.accrued
 	pending_orders = d.pending_orders
