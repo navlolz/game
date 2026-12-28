@@ -1,0 +1,157 @@
+extends Node
+## Run with --fixed-fps 60. The repair job: every piece of equipment and every fault, played with mouse events; the
+## spare part leaves the stock once, the customer pays once, half-done work survives saving, an expired job gives the
+## spare back, and the camera always comes home. PART=0..3 plays a quarter of them; without it, all.
+var main
+var bad := 0
+const Robot := preload("res://tests/repair_robot.gd")
+
+func ok(c: bool, what: String) -> void:
+	if not c:
+		bad += 1
+		print("PROBLEM ", what)
+
+func frames(n: int) -> void:
+	for i in range(n):
+		await get_tree().physics_frame
+
+func _ready() -> void:
+	seed(5)
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	main.hud._start(false)
+	while not main.world_ready:
+		await get_tree().process_frame
+	main.spawn_t = 1e9
+	for a in Data.ACHIEVEMENTS:
+		Game.achievements[a.id] = 1
+	Engine.max_fps = 0
+	RenderingServer.render_loop_enabled = false
+	main.hud.help_panel.visible = false
+	var part := OS.get_environment("PART")
+	Game.day = 9
+	Game.minutes = 9 * 60
+	Game.set_open(true)
+	Game.money = 5000.0
+	Game.hire("cashier")
+	if part == "" or part == "0":
+		await _rules()
+	var n := 0
+	for g in RepairBuild.GEAR:
+		for f in RepairBuild.GEAR[g].faults:
+			n += 1
+			if part != "" and n % 4 != int(part):
+				continue
+			await _one(g, f)
+			if g == "tank":
+				await _one(g, f, 1 if f[0] == "" else 2)
+	print("REPAIR FAIL %d" % bad if bad else "REPAIR OK")
+	get_tree().quit()
+
+func _one(g: String, f: Array, size := 0) -> void:
+	var what := "%s/%s%s" % [g, f[0], str(size) if size > 0 else ""]
+	Game.minutes = 9 * 60
+	Game.backstock = {f[2]: 1} if f[2] != "" else {}
+	var j: Dictionary = main.jobs.new_repair(g, f[0])
+	ok(j.kind == "repair" and Jobs.complaint(j) != "", what + ": no job")
+	ok(Data.PRODUCTS.has(RepairBuild.GEAR[g].item) and (f[2] == "" or Data.PRODUCTS.has(f[2])), what + ": unknown item")
+	if g == "tank":
+		j["size"] = size
+		main.jobs.changed()
+	main.job_bench.start_repair(j)
+	var r = main.job_bench.repair
+	ok(r.cam.current, what + ": camera")
+	var t := Time.get_ticks_msec()
+	var f0 := Engine.get_physics_frames()
+	var note := {}
+	var fine: bool = await Robot.play(self, r, note)
+	print("%-16s %3.0f s  %s" % [what, (Engine.get_physics_frames() - f0) / 60.0, note])
+	ok(fine, "%s: %s" % [what, note.get("stuck", "?")])
+	ok(not main.job_bench.busy(), what + ": still open")
+	ok(main.player.cam.current, what + ": camera not back")
+	ok(int(Game.backstock.get(f[2], 0)) == 0, what + ": spare not used")
+	ok(j.state == "ready" and int(j.get("stars", 0)) == 5, "%s: %s, %s stars" % [what, j.state, j.get("stars", 0)])
+	if fine:
+		var before := Game.money
+		var pay := float(j.pay)
+		Game.set_open(true)
+		for i in range(150 * 60):
+			if not Game.jobs.has(j):
+				break
+			await get_tree().physics_frame
+		ok(not Game.jobs.has(j), what + ": never picked up")
+		ok(absf(Game.money - before - pay) < 0.06, "%s: paid %.2f, not %.2f" % [what, Game.money - before, pay])
+	Game.jobs.erase(j)
+	main.jobs.changed()
+
+func _rules() -> void:
+	var jobs = main.jobs
+	Game.backstock = {}
+	var j: Dictionary = jobs.new_repair("hob", "impeller")
+	ok(jobs.new_repair().gear != "hob", "the same thing twice in a row")
+	Game.jobs = [j]
+	jobs.changed()
+	ok(not jobs.finish_repair(j, 1.0), "finished with a broken part")
+	main.job_bench.start_repair(j)
+	var r = main.job_bench.repair
+	while not r.ready_to_work:
+		await get_tree().process_frame
+	ok(not r.can_switch(), "switch before cleaning")
+	for i in range(30):
+		if r.next_off().is_empty():
+			break
+		r.click(r.next_off())
+		await frames(40)
+	ok(r.next_off().is_empty(), "won't come apart")
+	r.pick_up(r.parts[3])
+	ok(not r.swap() and r.held != null, "swapped without a spare")
+	r.put_down()
+	await frames(30)
+	r.pick_up(r.parts[0])
+	r.good_enough()
+	ok(r.parts[0].done and float(j.clean.lid) < 0.2, "good enough")
+	Game.backstock = {"repair_kit": 1}
+	r.pick_up(r.parts[3])
+	ok(r.swap() and not r.swap(), "swap")
+	await frames(90)
+	main.hud.close_panel()
+	await frames(5)
+	ok(main.player.cam.current and not main.job_bench.busy(), "leaving half way")
+	# saved and loaded half way
+	var d: Dictionary = JSON.parse_string(JSON.stringify(j))
+	ok(d.fixed and d.clean.size() == 2 and d.gear == "hob", "lost in the save")
+	for k in j:
+		if d[k] is float and j[k] is int:
+			d[k] = int(d[k])
+	Game.jobs = [d]
+	jobs.changed()
+	main.job_bench.start_repair(d)
+	r = main.job_bench.repair
+	while not r.ready_to_work:
+		await get_tree().process_frame
+	ok(r.parts[3].done and not r.parts[3].broken and r.parts[0].done and not r.parts[1].done, "carrying on")
+	main.hud.close_panel()
+	await frames(5)
+	# too late: they take it home, and you keep your spare part
+	Game.day = int(d.due) + 1
+	jobs.morning()
+	ok(not Game.jobs.any(func(x): return x.uid == d.uid), "never expires")
+	ok(int(Game.backstock.get("repair_kit", 0)) == 1, "spare not given back")
+	Game.day = 9
+	Game.jobs = []
+	# the size of an aquarium is known before you say yes, and saying no costs nothing
+	for k in range(3):
+		var t: Dictionary = jobs.new_repair("tank", "")
+		t["size"] = k
+		var g: String = ["7 gallon", "20 gallon", "29 gallon"][k]
+		ok(g in Jobs.title(t) and g in Jobs.what(t) and g in Jobs.complaint(t), "no size in the name: " + Jobs.title(t))
+		var rep := Game.reputation
+		jobs.turn_down(t)
+		ok(Game.jobs.is_empty() and Game.reputation == rep, "turning it down")
+	Game.day = 8
+	for k in range(12):
+		ok(int(jobs.new_repair("tank", "").size) == 0, "a big one too early")
+	Game.day = 9
+	Game.jobs = []
+	jobs.changed()

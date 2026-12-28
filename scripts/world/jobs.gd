@@ -1,12 +1,13 @@
 class_name Jobs
 extends Node
-## Jobs only the owner can do: shoppers who ask for advice, special orders, and aquariums built to order.
+## Jobs only the owner can do: shoppers who ask for advice, special orders, aquariums built to order, and repairs.
 ## Orders live in Game.jobs (saved). Goods that are packed wait on the workbench; the customer comes in for them
 ## and pays at the till like everybody else.
 
 const ASK_SECS := 45.0        # how long a shopper waits for an answer
 const SPECIAL_DAY := 3
 const SETUP_DAY := 5
+const REPAIR_DAY := 4
 var main
 var asker = null
 var ask_left := 0.0
@@ -33,13 +34,17 @@ func morning() -> void:
 			_give_back(j)
 			Game.jobs.erase(j)
 			Game.change_rep(-1.0)
-			Game.text_msg(j.who, "I needed that yesterday, so I got it somewhere else. Never mind.", "job")
+			Game.text_msg(j.who, "I came by and took my %s home again. Never mind." % RepairBuild.of(j).name if j.kind == "repair" else "I needed that yesterday, so I got it somewhere else. Never mind.", "job")
 		elif Game.day == int(j.due):
-			Game.text_msg(j.who, "Just checking: will my %s be ready today?" % ("aquarium" if j.kind == "setup" else Data.item_name(j.id)), "job")
+			Game.text_msg(j.who, "Just checking: will my %s be ready today?" % ("aquarium" if j.kind == "setup" else (RepairBuild.of(j).name if j.kind == "repair" else Data.item_name(j.id))), "job")
 	if Game.day >= SPECIAL_DAY and count("special") < 2 and randf() < 0.6:
 		new_special()
 	if Game.day >= SETUP_DAY and Game.day % 3 == SETUP_DAY % 3 and count("setup") == 0:
 		new_setup()
+	# one repair at a time, most days; two once the store is big
+	var most := 2 if Game.expansion >= 3 else 1
+	if Game.day >= REPAIR_DAY and count("repair") < most and randf() < 0.7:
+		new_repair()
 	changed()
 
 func count(kind: String) -> int:
@@ -89,11 +94,91 @@ func new_setup() -> Dictionary:
 	changed()
 	return j
 
+## Somebody drops off a filthy or broken piece of equipment. Never the same kind twice in a row.
+func new_repair(gear := "", fault := "?") -> Dictionary:
+	var last: String = Game.stats.get("last_repair", "")
+	if gear == "":
+		var able := RepairBuild.GEAR.keys().filter(func(k): return Game.day >= int(RepairBuild.GEAR[k].day) and k != last \
+			and not Game.jobs.any(func(j): return j.kind == "repair" and j.gear == k))
+		if able.is_empty():
+			return {}
+		gear = able.pick_random()
+	Game.stats["last_repair"] = gear
+	var g: Dictionary = RepairBuild.GEAR[gear]
+	if fault == "?":
+		fault = g.faults.pick_random()[0]
+	var j := {"uid": Game.next_uid(), "kind": "repair", "who": _name(), "gear": gear, "fault": fault, "fixed": false, "clean": {}, "state": "open",
+		"due": Game.day + 2, "pay": 0.0, "goods": []}
+	if gear == "tank":
+		var fits := range(RepairBuild.TANKS.size()).filter(func(k): return Game.day >= int(RepairBuild.TANKS[k].day))
+		j["size"] = fits.pick_random() if not fits.is_empty() else 0
+	Game.jobs.append(j)
+	Game.text_msg(j.who, "%s I left it on your workbench." % complaint(j), "job")
+	changed()
+	return j
+
+static func complaint(j: Dictionary) -> String:
+	for f in RepairBuild.GEAR[j.gear].faults:
+		if f[0] == j.fault:
+			# aquariums: how big it is, right in the message
+			return f[1].replace("aquarium", RepairBuild.of(j).name) if j.gear == "tank" else f[1]
+	return ""
+
+static func spare_for(j: Dictionary) -> String:
+	for f in RepairBuild.GEAR[j.gear].faults:
+		if f[0] == j.fault:
+			return f[2]
+	return ""
+
+## Takes the spare part out of stock and fits it.
+func use_spare(j: Dictionary) -> bool:
+	var id := spare_for(j)
+	if j.state != "open" or j.fixed or id == "" or stock(id) < 1:
+		return false
+	_take(id, "product", 1)
+	j.fixed = true
+	j["parts"] = [id]           # goes back to you if they come and take it home
+	return true
+
+## Your work, a little more in a store with a name, and the spare part at your own price. Clean pays better.
+static func repair_pay(j: Dictionary, clean: float) -> float:
+	var p := float(RepairBuild.of(j).pay) * (1.0 + 0.06 * (Game.level() - 1)) * (0.6 + 0.4 * clean)
+	var id := spare_for(j)
+	if id != "":
+		p += minf(Game.get_price(id), Data.market_price(id) * 1.25)
+	return snappedf(p, 0.01)
+
+func finish_repair(j: Dictionary, clean: float) -> bool:
+	if j.state != "open" or (spare_for(j) != "" and not j.fixed):
+		return false
+	j.stars = clampi(1 + int(round(clean * 4.0)), 1, 5)
+	j.pay = repair_pay(j, clean)
+	j.goods = [{"kind": "product", "id": RepairBuild.of(j).item, "qty": 1, "price": j.pay}]
+	Game.track("repairs")
+	_ready_to_go(j)
+	return true
+
 func _where() -> String:
 	return " (It's on the jobs board in your back room.)"
 
+## What there is to do, with the size of an aquarium: "Clean a 20 gallon aquarium".
+static func title(j: Dictionary) -> String:
+	var n: String = RepairBuild.of(j).name
+	var a := "an" if n[0] in "aeiou" else "a"
+	if j.fault == "":
+		return "Clean %s %s" % [a, n]
+	return "Clean %s %s and fix its light" % [a, n] if j.gear == "tank" else "Fix %s %s" % [a, n]
+
+## No thanks: they pick it up again, and nobody is cross.
+func turn_down(j: Dictionary) -> void:
+	if j.state != "open" or not j.clean.is_empty() or j.fixed:
+		return
+	Game.jobs.erase(j)
+	Game.text_msg(j.who, "No problem, I'll pick it up again.", "job")
+	changed()
+
 static func what(j: Dictionary) -> String:
-	return "%d x %s" % [int(j.qty), Data.item_name(j.id)] if j.kind == "special" else String(j.title)
+	return "%d x %s" % [int(j.qty), Data.item_name(j.id)] if j.kind == "special" else (title(j) if j.kind == "repair" else String(j.title))
 
 static func brief(j: Dictionary) -> Dictionary:
 	for b in JobData.BRIEFS:
@@ -258,7 +343,11 @@ func _pickups(delta: float) -> void:
 func paid(j: Dictionary, c) -> void:
 	Game.jobs.erase(j)
 	Game.track("jobs_done")
-	if j.kind == "setup":
+	if j.kind == "repair":
+		Game.change_rep((float(j.stars) - 1.0) * 0.6)
+		c.say(["Well... it runs.", "It runs, thanks.", "Nice, thanks!", "It looks almost new!", "WOW! Is that really mine?"][clampi(int(j.stars) - 1, 0, 4)], 4.0, Color(0.7, 1, 0.7))
+		Game.emit_signal("notify", "%s picked up the %s: %d of 5 stars, %s." % [j.who, RepairBuild.of(j).name, int(j.stars), Mk.money(float(j.pay))], Color(0.6, 1, 0.7))
+	elif j.kind == "setup":
 		Game.change_rep(float(j.stars) - 1.0)
 		c.say(["Hmm. Not quite what I had in mind...", "It's all right.", "Nice, thanks!", "Oh, that's lovely!", "WOW! It's perfect!"][clampi(int(j.stars) - 1, 0, 4)], 4.0, Color(0.7, 1, 0.7))
 		Game.emit_signal("notify", "%s picked up the \"%s\": %d of 5 stars." % [j.who, j.title, int(j.stars)], Color(0.6, 1, 0.7))

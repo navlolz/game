@@ -87,6 +87,8 @@ func _ready() -> void:
 		for i in range(s.sd.slots.size()):
 			if s.sd.slots[i].pid == j.id:
 				s.take(i, 999)
+	for b in jobs._boxes(j.id):        # one may have been delivered at the start
+		b.free()
 	ok(not jobs.pack(j), "packed without stock")
 	give(j.id, 1)
 	main.spawn_box({"type": "product", "id": j.id, "count": 1}, Vector3(2, 0.4, -8))

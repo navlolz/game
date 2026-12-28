@@ -109,7 +109,9 @@ external art assets.
   pulled in; leftovers slowly fall to pieces.
 - **Customer jobs:** the work only you can do. Once a cashier runs the till, shoppers with a yellow **?** want
   advice: pick the right answer of three and they buy it. From day 3 people text you **special orders**, and from
-  day 5 they want **aquariums built to order**: read what they describe, choose tank, gravel, decoration, plants
+  day 4 they bring in **broken equipment to repair**: take it apart, scrub every part until it shines, swap what is
+  broken for a spare, put it together and try it out in the little test aquarium on the bench. Old aquariums come in
+  7, 20 and 29 gallons; the job says which before you accept, and the big ones get a bigger brush. From day 5 they want **aquariums built to order**: read what they describe, choose tank, gravel, decoration, plants
   and water care from your own stock, and watch it come together on the workbench. The better it fits, the more
   they pay. Everything is on the jobs board on the right-hand wall of the back room; customers pick it up and pay
   at the till.

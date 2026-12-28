@@ -733,7 +733,7 @@ func night() -> void:
 		if k != "report":
 			tot += spent[k]
 	var parts := []
-	for k in ["till", "carrying", "tanks", "advice", "special", "setup", "computer", "door", "idle", "closing"]:
+	for k in ["till", "carrying", "tanks", "advice", "special", "setup", "repair", "computer", "door", "idle", "closing"]:
 		parts.append("%s %d%%" % [k, int(round(100.0 * float(spent.get(k, 0.0)) / maxf(tot, 1.0)))])
 	print("DAY %2d  served %3d  sales %6.0f  stock %5.0f  wages+bills %5.0f  cash %6.0f  lvl %d  rep %3.0f  tanks %d shelves %d fish %d  | %s | walked %dm | %s" % [Game.day, t.customers, t.revenue,
 		t.stock_spent, float(t.bills_paid) + Game.employees.reduce(func(a, e): return a + Data.STAFF[e.type].wage, 0.0), Game.money, Game.level(), Game.reputation, main.tanks.size(), main.shelves.size(),
@@ -807,6 +807,17 @@ func job_board() -> bool:
 				await wait(1.0)
 			main.hud.close_panel()
 			return true
+		if j.kind == "repair" and (j.fixed or Jobs.spare_for(j) == "" or jobs.stock(Jobs.spare_for(j)) > 0):
+			doing = "repair"
+			if await to_bench():
+				await wait(3.0)
+				main.job_bench.start_repair(j)
+				var t0 := Engine.get_physics_frames()
+				preload("res://tests/repair_robot.gd").PX = 12.0       # an unhurried hand
+				await preload("res://tests/repair_robot.gd").play(self, main.job_bench.repair)
+				print("REPAIR %s (%s) %.0f s, %d stars, %.2f" % [j.gear, j.fault, (Engine.get_physics_frames() - t0) / float(Engine.physics_ticks_per_second), int(j.get("stars", 0)), float(j.pay)])
+			main.hud.close_panel()
+			return true
 		if j.kind == "setup":
 			var picks := setup_parts(j)
 			if "" in picks:
@@ -843,7 +854,11 @@ func job_orders() -> Array:
 	for j in Game.jobs:
 		if j.state != "open" or OS.get_environment("NOJOBS") == "1":
 			continue
-		if j.kind == "special":
+		if j.kind == "repair":
+			var sp := Jobs.spare_for(j)
+			if sp != "" and not j.fixed and main.jobs.stock(sp) < 1:
+				out.append(["product", sp])
+		elif j.kind == "special":
 			if main.jobs.stock(j.id, j.type) < int(j.qty):
 				out.append([j.type, j.id])
 		else:

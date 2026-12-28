@@ -385,6 +385,24 @@ func _build_sounds() -> void:
 		_tone(b, k * 0.042, 0.05, 150 + (k % 2) * 14, 140, 0.09, 12.0, 0.3)
 		_noise(b, k * 0.042, 0.02, 0.05, 60.0, 0.3)
 	sounds.vend = _wav(b)
+	await _breathe()
+	b = _buf(0.36)      # a screwdriver ratcheting
+	for k in range(9):
+		_noise(b, k * 0.038, 0.016, 0.3, 190.0, 0.25, 0.0005)
+		_tone(b, k * 0.038, 0.018, 2300, 1700, 0.08, 160.0)
+	sounds.ratchet = _wav(b)
+	b = _buf(0.12)      # plastic clicking into place
+	_tone(b, 0, 0.03, 1500, 700, 0.3, 90.0)
+	_tone(b, 0.03, 0.09, 320, 200, 0.4, 45.0)
+	_noise(b, 0, 0.04, 0.3, 90.0, 0.4, 0.0005)
+	sounds.snap = _wav(b)
+	await _breathe()
+	b = _buf(1.0)       # a small mains motor, loops without a seam
+	_tone(b, 0, 1.0, 120, 120, 0.22, 0.0, 0.0, 0.25)
+	_tone(b, 0, 1.0, 240, 240, 0.1, 0.0)
+	_tone(b, 0, 1.0, 60, 60, 0.12, 0.0)
+	sounds.hum = _wav(b, RATE, true)
+	await _breathe()
 	b = _buf(0.35)
 	_tone(b, 0, 0.16, 120, 60, 0.4, 22.0)
 	_noise(b, 0, 0.1, 0.35, 40.0, 0.35)

@@ -15,7 +15,7 @@ const TILES := ["white", "flakes", "pellets", "bloodworms", "shark_food", "algae
 	"reef_test_kit", "ro_water", "coral_glue", "frag_rack", "net", "air_pump", "air_stone", "algae_scraper",
 	"gravel_vac", "co2_kit", "betta_bowl", "kit_10", "kit_29", "kit_75", "kit_nano_reef", "kit_reef_40", "barcode",
 	"snack_chips", "snack_nacho", "snack_pretzel", "snack_crackers", "snack_gummies", "snack_cookies", "snack_choco",
-	"snack_peanut", "snack_cola", "snack_orange", "snack_lemon", "snack_water", "vend_pad", "vend_pay", "vend_info", "vend_top", "vend_side"]
+	"snack_peanut", "snack_cola", "snack_orange", "snack_lemon", "snack_water", "vend_pad", "vend_pay", "vend_info", "vend_top", "vend_side", "repair_kit"]
 const WHITE := Color(1, 1, 1)
 const BLACK := Color(0.06, 0.06, 0.07)
 const STEEL := Color(0.75, 0.78, 0.8)
@@ -34,7 +34,7 @@ const LOOK := {
 	"salt_mix": ["sack", "2f7cc4", "0f4a96"],
 	"thermometer": ["card", "c4deec"], "thermometer_glass": ["card", "d4e9f4"], "net": ["card", "1c8a72"],
 	"air_stone": ["card", "b0d2e0"], "algae_scraper": ["card", "5fc4aa"], "coral_glue": ["card", "c2d4dc"],
-	"frag_rack": ["card", "3c5664"],
+	"frag_rack": ["card", "3c5664"], "repair_kit": ["card", "e07b1a"],
 	"filter_sponge": ["box", "6fb7d6"], "filter_hob": ["box", "165089"], "filter_canister": ["box", "16232f"],
 	"heater_50": ["box", "b8301e"], "heater_150": ["box", "7a1a18"], "led_basic": ["box", "1c2832"],
 	"led_full": ["box", "7a4412"], "led_rgb": ["box", "3a1860"], "led_reef": ["box", "101f70"],
@@ -346,6 +346,22 @@ static func _card(root: Node3D, g: Pen, id: String, s: Vector3, c: Color) -> voi
 					b.append(Vector3((q * 2.0 - 1.0) * bw * 0.97, u * (0.58 + 0.35 * x), bulge))
 				g.tube(a, 0.0005, mesh_c, 3)
 				g.tube(b, 0.0005, mesh_c, 3)
+		"repair_kit":
+			# an impeller, a rubber diaphragm, seals and a coil of heating wire
+			g.at = Transform3D(Basis.IDENTITY, Vector3(-w * 0.22, u * 0.1, 0.004))
+			g.lathe([[0, 0], [0.0075, 0], [0.0075, u * 0.3], [0.003, u * 0.32], [0.003, u * 0.62], [0, u * 0.62]], Color(0.2, 0.21, 0.24), 20)
+			for k in range(6):
+				g.box(Vector3(0.0085, u * 0.24, 0.0014), Basis(Vector3.UP, TAU * k / 6.0) * Vector3(0.0062, 0, 0) + Vector3(0, u * 0.46, 0), Color(0.95, 0.46, 0.12), 0.0004, Basis(Vector3.UP, TAU * k / 6.0))
+			g.at = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(w * 0.18, u * 0.66, -0.005))
+			g.lathe([[0, 0], [0.0125, 0], [0.013, 0.002], [0.0105, 0.004], [0.006, 0.0035], [0, 0.006]], Color(0.12, 0.12, 0.13), 26)
+			for q in [[0.08, 0.26, 0.006], [0.27, 0.3, 0.0045], [0.2, 0.1, 0.0052]]:
+				var ring := []
+				for k in range(17):
+					ring.append(Vector3(sin(TAU * k / 16.0) * q[2], cos(TAU * k / 16.0) * q[2], 0))
+				g.at = Transform3D(Basis.IDENTITY, Vector3(w * q[0], u * q[1], -0.0045))
+				g.tube(ring, 0.0011, Color(0.75, 0.16, 0.1), 6)
+			g.at = Transform3D.IDENTITY
+			_strap(g, Vector3(-w * 0.22, u * 0.24, 0.004), 0.0086, tie)
 		"air_stone":
 			for k in range(2):
 				var x := (k - 0.5) * w * 0.42

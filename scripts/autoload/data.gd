@@ -212,6 +212,7 @@ func _build_products() -> void:
 	_p("net", "Fish Net", "Accessories", 1.0, 3.99, 12, "s", "box", "117a65")
 	_p("air_pump", "Air Pump", "Accessories", 8.0, 17.99, 8, "m", "box", "5d6d7e", {"install": "air"})
 	_p("air_stone", "Air Stone", "Accessories", 1.0, 2.99, 12, "s", "box", "aab7b8")
+	_p("repair_kit", "Pump & Heater Repair Kit", "Accessories", 6.0, 14.99, 6, "s", "box", "e07b1a")
 	_p("algae_scraper", "Algae Scraper", "Accessories", 3.0, 7.99, 12, "s", "box", "48c9b0")
 	_p("gravel_vac", "Gravel Vacuum", "Accessories", 7.0, 16.99, 8, "m", "box", "85c1e9")
 	_p("co2_kit", "CO2 Kit", "Accessories", 35.0, 79.99, 4, "m", "box", "566573", {"install": "co2", "lic": "lic_planted"})

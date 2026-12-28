@@ -23,6 +23,8 @@ var box: VBoxContainer
 var cam: Camera3D
 var open_part := -1            # which part of the aquarium is being chosen
 var _sig := ""
+var waiting: Node3D            # what somebody brought in for repair
+var repair                     # the repair going on (repair_game.gd)
 
 func setup(p_main) -> void:
 	main = p_main
@@ -39,11 +41,11 @@ func setup(p_main) -> void:
 		g.box(Vector3(0.05, 0.05, 0.5), Vector3(sx * 0.88, 0.2, 0), steel, 0.004)
 	g.box(Vector3(1.76, 0.03, 0.6), Vector3(0, 0.235, 0), wood.darkened(0.1), 0.004)
 	# on the shelf underneath: a bucket and a box of odds and ends
-	g.at = Transform3D(Basis.IDENTITY, Vector3(-0.5, 0.25, 0.02))
+	g.at = Transform3D(Basis.IDENTITY, Vector3(-0.69, 0.25, 0.02))
 	g.lathe([[0, 0], [0.11, 0], [0.135, 0.25], [0.145, 0.255], [0.145, 0.27], [0.128, 0.27], [0.105, 0.02], [0, 0.02]], Color(0.85, 0.42, 0.12), 24)
-	g.at = Transform3D(Basis(Vector3.UP, 0.12), Vector3(0.35, 0.25, 0))
-	g.box(Vector3(0.5, 0.22, 0.34), Vector3(0, 0.11, 0), Color(0.12, 0.38, 0.42), 0.01)
-	g.box(Vector3(0.52, 0.03, 0.36), Vector3(0, 0.225, 0), Color(0.08, 0.28, 0.32), 0.008)
+	g.at = Transform3D(Basis(Vector3.UP, 0.06), Vector3(0.66, 0.25, 0))
+	g.box(Vector3(0.3, 0.22, 0.34), Vector3(0, 0.11, 0), Color(0.12, 0.38, 0.42), 0.01)
+	g.box(Vector3(0.32, 0.03, 0.36), Vector3(0, 0.225, 0), Color(0.08, 0.28, 0.32), 0.008)
 	# tools of the trade at the left end: a roll of tape, a pot of pens
 	g.at = Transform3D(Basis.IDENTITY, Vector3(-0.84, TOP, -0.16))
 	g.lathe([[0.034, 0], [0.04, 0], [0.042, 0.1], [0.036, 0.1], [0.032, 0.006], [0, 0.006]], Color(0.16, 0.2, 0.3), 18)
@@ -65,6 +67,8 @@ func setup(p_main) -> void:
 	add_child(slips)
 	goods = Node3D.new()
 	add_child(goods)
+	waiting = Node3D.new()
+	add_child(waiting)
 	set_meta("interact", self)
 	Mk.collider(self, Vector3(1.9, TOP, 0.7), Vector3(0, TOP * 0.5, 0))
 	Mk.collider(self, Vector3(1.8, 1.5, 0.08), Vector3(0, 1.65, -0.33), false)
@@ -80,17 +84,65 @@ func interact(player, action: String, _hit := Vector3.ZERO) -> void:
 		open()
 
 func busy() -> bool:
-	return overlay != null and is_instance_valid(overlay)
+	return (overlay != null and is_instance_valid(overlay)) or repairing()
 
 # ------------------------------------------------------------------ what you see
 func refresh() -> void:
 	if main.jobs == null:
 		return
 	_slips()
+	_repairs()
 	_packed()
 	_aquarium()
-	if busy():
+	if overlay != null and is_instance_valid(overlay):
 		_fill()
+
+func repairing() -> bool:
+	return repair != null and is_instance_valid(repair) and not repair.finished
+
+## Clears the bench and starts working on it.
+func start_repair(j: Dictionary) -> void:
+	if j.state != "open" or repairing():
+		return
+	main.hud.close_panel(false)
+	repair = Node3D.new()
+	repair.set_script(preload("res://scripts/world/repair_game.gd"))
+	add_child(repair)
+	repair.setup(main, j)
+	_show_bench()
+
+func repair_closed() -> void:
+	repair = null
+	waiting.set_meta("sig", "")
+	refresh()
+	_show_bench()
+
+func _show_bench() -> void:
+	var on := not repairing()
+	waiting.visible = on
+	goods.visible = on
+	if tank != null:
+		tank.visible = on
+
+func _repairs() -> void:
+	var here: Array = Game.jobs.filter(func(j): return j.kind == "repair")
+	var sig := str(here.map(func(j): return [j.uid, j.state, j.clean.size()]))
+	if repairing() or waiting.get_meta("sig", "-") == sig:
+		return
+	waiting.set_meta("sig", sig)
+	for c in waiting.get_children():
+		c.queue_free()
+	if here.size() > 1 and RepairBuild.big(here[0]):
+		here = [here[1], here[0]]
+	for i in range(mini(here.size(), 2)):
+		var j: Dictionary = here[i]
+		var many: float = RepairBuild.parts(j.gear).size()
+		var n := RepairBuild.whole(j.gear, 1.0 - j.clean.size() / many if j.state == "open" else 0.0, int(j.get("size", 0)))
+		# the second one waits on the shelf underneath, and so does a big aquarium
+		n.position = Vector3(-0.47, TOP + 0.001, 0.02) if i == 0 and not RepairBuild.big(j) else Vector3(-0.04, 0.251, -0.03 if RepairBuild.big(j) else 0.05)
+		waiting.add_child(n)
+		var t := Mk.label(n, j.who, 30, Vector3(0.0, 0.004, 0.17), Color(0.95, 0.9, 0.7))
+		t.rotation.x = -PI * 0.5
 
 func _slips() -> void:
 	var sig := str(Game.jobs.map(func(j): return [j.uid, j.state]))
@@ -107,10 +159,10 @@ func _slips() -> void:
 		s.position = Vector3(-0.68 + n * 0.34, 2.01 + (0.025 if n % 2 else -0.02), -0.316)
 		s.rotation.z = [0.04, -0.05, 0.02, -0.03, 0.05][n]
 		slips.add_child(s)
-		var paper: Color = Color(0.98, 0.95, 0.72) if j.kind == "special" else Color(0.75, 0.9, 0.95)
+		var paper: Color = {"special": Color(0.98, 0.95, 0.72), "repair": Color(1.0, 0.8, 0.66)}.get(j.kind, Color(0.75, 0.9, 0.95))
 		Mk.box(s, Vector3(0.29, 0.4, 0.002), Mk.mat(paper, 0.9), Vector3.ZERO)
 		Mk.sphere(s, 0.012, Mk.mat(Color(0.85, 0.12, 0.1), 0.35), Vector3(0, 0.175, 0.008), Vector3.ONE, 10)
-		var t := Mk.label(s, "%s\n\n%s\n\n%s" % [j.who, Jobs.what(j), "PACKED" if j.state == "ready" else "by day %d" % int(j.due)], 34, Vector3(0, -0.02, 0.003), Color(0.12, 0.14, 0.3))
+		var t := Mk.label(s, "%s\n\n%s\n\n%s" % [j.who, Jobs.what(j), ("FIXED" if j.kind == "repair" else "PACKED") if j.state == "ready" else "by day %d" % int(j.due)], 34, Vector3(0, -0.02, 0.003), Color(0.12, 0.14, 0.3))
 		t.outline_size = 0
 		t.pixel_size = 0.001
 		t.width = 255
@@ -124,15 +176,20 @@ func _packed() -> void:
 		if j.kind == "special" and j.state == "ready":
 			want.append(int(j.uid))
 	var clear := _shown().is_empty()            # no aquarium in the way: right in the middle
-	if goods.get_meta("sig", []) == [clear] + want:
+	var brought: bool = Game.jobs.any(func(j): return j.kind == "repair")
+	if brought and not clear:                   # no room at all: one bag on the shelf underneath
+		want = want.slice(0, 1)
+	if goods.get_meta("sig", []) == [clear, brought] + want:
 		return
-	goods.set_meta("sig", [clear] + want)
+	goods.set_meta("sig", [clear, brought] + want)
 	for c in goods.get_children():
 		c.queue_free()
 	for i in range(mini(want.size(), 2)):
 		var b := ItemVis.paper_bag(Vector2(0.2, 0.12), 0.27, false)
 		b.position = Vector3((0.25 if clear else -0.56) + i * 0.27, TOP, -0.12 + 0.1 * i)
 		b.rotation.y = 0.12 - 0.3 * i
+		if brought and not clear:
+			b.position = Vector3(0.76, 0.25, 0.05)
 		goods.add_child(b)
 
 func _shown() -> Dictionary:
@@ -156,6 +213,7 @@ func _aquarium() -> void:
 		_uid = int(j.uid)
 		tank = Node3D.new()
 		tank.position = SPOT
+		tank.visible = not repairing()
 		add_child(tank)
 	var fresh: bool = busy()          # only while you're watching do parts drop in
 	var resized: bool = parts[0] != j.parts[0]
@@ -323,7 +381,10 @@ func _fill() -> void:
 	var hud = main.hud
 	hud._clear(box)
 	if Game.jobs.is_empty():
-		_card().add_child(_text("Nothing on the board right now. People text you when they need something: special orders from day %d, aquariums built to order from day %d." % [Jobs.SPECIAL_DAY, Jobs.SETUP_DAY], 21, Fun.INK))
+		_card().add_child(_text("Nothing on the board right now. People text you when they need something: special orders from day %d, repairs from day %d, aquariums built to order from day %d." % [Jobs.SPECIAL_DAY, Jobs.REPAIR_DAY, Jobs.SETUP_DAY], 21, Fun.INK))
+	for j in Game.jobs:
+		if j.kind == "repair":
+			_fill_repair(j)
 	for j in Game.jobs:
 		if j.kind == "special":
 			_fill_special(j)
@@ -340,6 +401,31 @@ func _card() -> VBoxContainer:
 	pc.add_child(v)
 	box.add_child(pc)
 	return v
+
+func _fill_repair(j: Dictionary) -> void:
+	var hud = main.hud
+	var g: Dictionary = RepairBuild.of(j)
+	var into := _card()
+	into.add_child(_text("%s for %s" % [Jobs.title(j), j.who], 20, Fun.INK))
+	if j.state == "ready":
+		into.add_child(_text("Fixed: %d of 5 stars. %s is coming to get it and pays %s." % [int(j.stars), j.who, Mk.money(float(j.pay))], 16, Color(0.13, 0.45, 0.25)))
+		return
+	into.add_child(_text("\"%s\"" % Jobs.complaint(j), 17, Fun.INK))
+	into.add_child(_text("Due day %d. Pays up to %s if every part comes out spotless." % [int(j.due), Mk.money(Jobs.repair_pay(j, 1.0))], 15, Fun.SOFT))
+	var id := Jobs.spare_for(j)
+	if id != "" and not j.fixed:
+		var n: int = main.jobs.stock(id)
+		into.add_child(_text("Needs a new part: %s (%d in stock)%s" % [Data.item_name(id), n, "" if n > 0 else ". Order one on the computer; you can already clean the rest."], 16, Fun.INK if n > 0 else Fun.RED))
+	var b: Button = hud._btn("Accept and start" if j.clean.is_empty() and not j.fixed else "Carry on", func(): start_repair(j))
+	Fun.with_icon(Fun.key(b, Fun.ORANGE), "gear", 24)
+	b.custom_minimum_size.y = 46
+	into.add_child(b)
+	if j.clean.is_empty() and not j.fixed:
+		var no: Button = hud._btn("No thanks", func():
+			Sfx.play("click", -8.0)
+			main.jobs.turn_down(j))
+		no.custom_minimum_size.y = 40
+		into.add_child(no)
 
 func _fill_special(j: Dictionary) -> void:
 	var hud = main.hud
