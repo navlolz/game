@@ -183,7 +183,8 @@ func _build_scene() -> void:
 	for k in range(many):
 		var at := Vector3.ZERO
 		for tries in range(12):
-			at = Vector3(randf_range(-0.5, 0.5) * (tank.W - 0.1), randf_range(tank.floor_y() + 0.03, tank.water_h - 0.04), tank.D * 0.5 + 0.0046)
+			at = Vector3(randf_range(-0.5, 0.5) * (tank.W - PAD.x * 2.0 - 0.04),     # room to rub sideways next to the frame
+				 randf_range(tank.floor_y() + 0.03, tank.water_h - 0.04), tank.D * 0.5 + 0.0046)
 			if not spots.any(func(s): return s[0].position.distance_to(at) < 0.11):
 				break
 		var r := randf_range(0.007, 0.013)
