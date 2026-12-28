@@ -23,11 +23,25 @@ var repose := 0.6
 var bounce := 0.22
 var fall_speed := 0.4             # how fast it sinks in the end
 
+static var _rock_tex: ImageTexture
+## The scanned stone, with smaller versions for looking from further away.
+static func _rock() -> Texture2D:
+	if _rock_tex == null:
+		var im := ROCK.get_image()
+		if im == null:                      # no picture data without a screen (tests)
+			return ROCK
+		if im.is_compressed():
+			im.decompress()
+		im.generate_mipmaps()
+		_rock_tex = ImageTexture.create_from_image(im)
+	return _rock_tex
+
 ## Ferguson & Church (2004): falling speed of a grain of size d in water.
 static func settling(density: float, d: float, c1: float, c2: float) -> float:
 	var rg := (density - 1.0) * 9.81
 	return rg * d * d / (c1 * 0.000001 + sqrt(0.75 * c2 * rg * d * d * d))
 
+const ROCK := preload("res://assets/stone_detail.png")
 const PEBBLE := preload("res://shaders/pebble.gdshader")
 const BIN := 0.025                # look-up cell for "which stones are near here"
 const MAX_DIP := 0.022
@@ -124,6 +138,7 @@ func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: flo
 	bounce = st[5]
 	mat = ShaderMaterial.new()
 	mat.shader = PEBBLE
+	mat.set_shader_parameter("rock", _rock())
 	mat.set_shader_parameter("make", ["stone", "coated", "coral", "soil"].find(stuff) if not sandy else 4)
 	mat.set_shader_parameter("sandy", 1.0 if sandy else 0.0)
 	mat.set_shader_parameter("gloss", {"gravel_black": 0.6, "gravel_pink": 0.6, "gravel_blue": 0.6, "gravel_white": 0.4}.get(sub, 0.0))
@@ -137,8 +152,8 @@ func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: flo
 	coarse = sm
 	if not sandy:
 		detailed = sm.duplicate()
-		detailed.radial_segments = 11
-		detailed.rings = 6
+		detailed.radial_segments = 14
+		detailed.rings = 8
 	mm = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -248,22 +263,23 @@ func _lay(n: int) -> void:
 		@warning_ignore("integer_division")
 		var iz := i / _nx
 		var ix := i % _nx
-		var r := size * 0.5 * _rng.randf_range(0.7, 1.25)
+		# a scoop of gravel is never sorted: a few big ones, plenty of small ones filling the gaps
+		var r := size * 0.5 * (_rng.randf_range(0.7, 1.25) if sandy else lerpf(0.72, 1.7, pow(_rng.randf(), 2.4)))
 		var loose := _rng.randf() < 0.12
-		var p := Vector3((ix + 0.5 + 0.5 * (iz & 1)) * _step - W * 0.5 + _rng.randf_range(-0.35, 0.35) * _step, 0.0,
-			(iz + 0.5) * row - D * 0.5 + _rng.randf_range(-0.35, 0.35) * _step)
+		var p := Vector3((ix + 0.5 + 0.5 * (iz & 1)) * _step - W * 0.5 + _rng.randf_range(-0.55, 0.55) * _step, 0.0,
+			(iz + 0.5) * row - D * 0.5 + _rng.randf_range(-0.55, 0.55) * _step)
 		p.x = clampf(p.x, -W * 0.5 + r, W * 0.5 - r)
 		p.z = clampf(p.z, -D * 0.5 + r, D * 0.5 - r)
 		rad[i] = r
 		bas[i] = Basis.from_euler(Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf() * TAU, _rng.randf_range(-0.35, 0.35))) \
-			* Basis.from_scale(Vector3(r, r * _rng.randf_range(0.6, 0.85), r * _rng.randf_range(0.78, 1.0)))
+			* Basis.from_scale(Vector3(r * _rng.randf_range(1.05, 1.4), r * _rng.randf_range(0.6, 0.95), r * _rng.randf_range(0.8, 1.1)))
 		if kind == "coral":
 			bas[i] = Basis.from_euler(Vector3(_rng.randf_range(-0.4, 0.4), _rng.randf() * TAU, _rng.randf_range(-0.4, 0.4))) \
 				* Basis.from_scale(Vector3(r * _rng.randf_range(1.0, 1.9), r * _rng.randf_range(0.5, 0.75), r * _rng.randf_range(0.5, 0.8)))
 		elif kind == "soil":
-			r = size * 0.5 * _rng.randf_range(0.95, 1.12)
+			r = size * 0.5 * _rng.randf_range(0.8, 1.3)
 			rad[i] = r
-			bas[i] = Basis.from_euler(Vector3(_rng.randf() * TAU, _rng.randf() * TAU, 0)) * Basis.from_scale(Vector3(r, r * 0.88, r * 0.95))
+			bas[i] = Basis.from_euler(Vector3(_rng.randf() * TAU, _rng.randf() * TAU, 0)) * Basis.from_scale(Vector3(r * _rng.randf_range(1.0, 1.3), r * 0.88, r * 0.95))
 		p.y = ground(p.x, p.z) + r * (0.7 if loose else _rng.randf_range(-0.15, 0.3))
 		pos[i] = p
 		mm.set_instance_transform(i, Transform3D(bas[i], p))
@@ -353,16 +369,16 @@ func _tone() -> Color:
 	if stuff == "stone":
 		# what a river leaves behind: mostly tan and grey, some rust, white quartz and near-black
 		var pick := _rng.randf()
-		var hue: Color = Color(0.62, 0.5, 0.35)
-		if pick > 0.93:
-			hue = Color(0.2, 0.18, 0.18)
-		elif pick > 0.82:
-			hue = Color(0.8, 0.75, 0.66)
-		elif pick > 0.68:
-			hue = Color(0.52, 0.29, 0.18)
-		elif pick > 0.42:
-			hue = Color(0.47, 0.45, 0.43)
-		c = c.lerp(hue * _rng.randf_range(0.75, 1.15), 0.72)
+		var hue: Color = Color(0.56, 0.44, 0.3)
+		if pick > 0.94:
+			hue = Color(0.2, 0.18, 0.17)
+		elif pick > 0.84:
+			hue = Color(0.78, 0.71, 0.6)
+		elif pick > 0.74:
+			hue = Color(0.47, 0.31, 0.21)
+		elif pick > 0.5:
+			hue = Color(0.45, 0.41, 0.36)
+		c = hue.lerp(_color, 0.15) * _rng.randf_range(0.78, 1.15)
 	elif stuff == "soil":
 		c = _color * _rng.randf_range(0.8, 1.25)
 	elif stuff == "coral":

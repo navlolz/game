@@ -975,6 +975,8 @@ func drop_flake(at: Vector3, chunky := false, hand := false) -> MeshInstance3D:
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		water_root.add_child(b)
 	b.rotation = Vector3(randf() * 0.6, randf() * TAU, randf() * 0.6)
+	if at.y > water_h - 0.02:
+		splash(at, 0.014, 0.12 if chunky else 0.045)
 	b.set_meta("life", randf_range(55.0, 70.0))
 	b.set_meta("float", randf_range(0.3, 3.5))     # flakes sit on the surface a moment before sinking
 	b.set_meta("sink", randf_range(0.04, 0.06) if chunky else randf_range(0.012, 0.024))   # m/s: flakes flutter, chunks drop
@@ -1377,6 +1379,7 @@ func refresh_visuals() -> void:
 	var lt: Dictionary = Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)]
 	var on := lamp_on()
 	_update_heat()
+	_light_surface()
 	light.visible = on
 	light.light_color = lt.color
 	light.light_energy = lt.energy * 1.35
@@ -1767,9 +1770,27 @@ func refresh_equipment() -> void:
 	sm.set_shader_parameter("size", Vector2(W, D))
 	sm.set_shader_parameter("flow", Vector2(0.0, 1.0))
 	sm.set_shader_parameter("strength", strength)
+	q.subdivide_width = 60
+	q.subdivide_depth = 20
+	_surf_mat = sm
+	_light_surface()
 	var surf := Mk._mi(q, sm, water_root.position + Vector3(0, water_h + 0.001, 0), equip_root)
 	surf.rotation.x = -PI * 0.5
 	surf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+var _surf_mat: ShaderMaterial
+func _light_surface() -> void:
+	if _surf_mat:
+		_surf_mat.set_shader_parameter("lamp", 1.0 if lamp_on() else 0.0)
+		_surf_mat.set_shader_parameter("lamp_col", Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)].color)
+		_surf_mat.set_shader_parameter("lamp_box", Vector4(W * 0.42, minf(0.07, D * 0.2), 0.12, 0.0))
+
+## Something touches the surface: real ripples if this is the tank in front of you.
+func splash(p: Vector3, r: float, power: float) -> bool:
+	if main == null or main.water == null or main.water.tank != self:
+		return false
+	main.water.splash(self, p, r, power)
+	return true
 
 ## Water-local Y (relative to the tank node) of the water surface.
 func _surf_y() -> float:

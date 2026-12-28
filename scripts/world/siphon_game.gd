@@ -850,6 +850,9 @@ func _process(delta: float) -> void:
 	# the brown cloud and tumbling gravel only while the tube is in the gravel
 	cloud.position = p + Vector3(0, 0.01, 0)
 	cloud.emitting = sucking and intake > 0.08
+	var moved := Vector2(p.x - bed.suck_at.x, p.z - bed.suck_at.z).length()
+	if moved > 0.0015 and randf() < 0.5:          # the hose cuts through the surface
+		tank.splash(Vector3(p.x, 0, p.z), 0.018, minf(moved * 6.0, 0.05))
 	bed.suck_at = p
 	bed.suck_r = TUBE_R * 0.95 if sucking else 0.0
 	if not sucking and depth > 0.3 and p.distance_to(_last_p) > 0.002:

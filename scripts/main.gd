@@ -36,6 +36,7 @@ var box_root: Node3D
 var people_root: Node3D
 var marker_root: Node3D
 var register
+var water: WaterSim          # real waves on the aquarium you're standing at
 var social
 var interior_lights := []
 var tanks := []
@@ -192,6 +193,9 @@ func _build_world() -> void:
 	add_child(jobs)
 	jobs.setup(self)
 	job_bench.refresh()
+	water = WaterSim.new()
+	water.main = self
+	add_child(water)
 	register = Node3D.new()
 	register.set_script(RegisterScript)
 	register.position = Vector3(-6.0, 0, 3.0)

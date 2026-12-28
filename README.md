@@ -219,3 +219,5 @@ Run the automated smoke test (fast-forwards three days):
 ```
 godot --headless --path . res://tests/smoke_test.tscn
 ```
+
+The stone surfaces on the gravel come from [ambientCG](https://ambientcg.com) scans (Ground111, Rock020, Rock050; CC0, free for any use).

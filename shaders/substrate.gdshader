@@ -11,6 +11,7 @@ uniform vec3 heat_pos = vec3(0.0); // a heater that's on warms the stones around
 uniform float heat = 0.0;
 uniform vec4 caustic_color : source_color = vec4(1.0);
 #include "res://shaders/caustics.gdshaderinc"
+#include "res://shaders/waves.gdshaderinc"
 
 uniform sampler2D hmap : filter_linear, repeat_disable, hint_default_black;   // hollows and mounds (metres)
 uniform vec2 half_size = vec2(0.5);
@@ -26,7 +27,7 @@ void vertex() {
 	VERTEX.xz -= sign(VERTEX.xz) * step(half_size - 0.001, abs(VERTEX.xz)) * 0.0055 * loose * bumpy * (1.0 - sandy);     // room for the stones at the glass
 	if (bumpy > 0.5 && VERTEX.y > 0.0) {
 		vec2 uv = VERTEX.xz / half_size * 0.5 + 0.5;
-		VERTEX.y += textureLod(hmap, uv, 0.0).r - 0.001;
+		VERTEX.y += textureLod(hmap, uv, 0.0).r - 0.001 - deep * (1.0 - sandy) * grain * 1.1;     // out of sight below the real stones
 		if (NORMAL.y > 0.5) {
 			vec2 e = vec2(0.01) / half_size * 0.5;
 			float dx = textureLod(hmap, uv + vec2(e.x, 0.0), 0.0).r - textureLod(hmap, uv - vec2(e.x, 0.0), 0.0).r;
@@ -125,7 +126,7 @@ void fragment() {
 	}
 	// light rippling across the bottom from the tank light above the moving surface
 	if (caustic > 0.0) {
-		float c = caustics(wp.xz * 9.0, TIME * 0.9);
+		float c = caustics(wp.xz * 9.0, TIME * 0.9) * (1.0 - 0.45 * wave_on) + wave_light(wp) * 0.8;
 		EMISSION += min(col * caustic_color.rgb * c * caustic * (1.0 - dirt * 0.7), vec3(0.35));
 	}
 }

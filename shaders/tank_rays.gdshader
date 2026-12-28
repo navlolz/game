@@ -38,6 +38,7 @@ varying vec3 ln;
 varying flat vec3 eye;
 
 #include "res://shaders/caustics.gdshaderinc"
+#include "res://shaders/waves.gdshaderinc"
 
 void vertex() {
 	lp = VERTEX;
@@ -220,8 +221,12 @@ void fragment() {
 	vec3 d = normalize(lp - eye);
 	if (n.y < -0.5) {                                       // the surface ripples, so its mirror shimmers
 		vec2 p = lp.xz;
-		n.x += 0.035 * sin(p.x * 41.0 + TIME * 2.1) + 0.03 * sin(p.y * 57.0 - TIME * 1.7 + p.x * 20.0);
-		n.z += 0.035 * sin(p.y * 47.0 - TIME * 1.9) + 0.03 * sin(p.x * 61.0 + TIME * 1.5);
+		if (wave_on > 0.0) {
+			n.xz += (texture(wave_map, p / half_size.xz * 0.5 + 0.5).rg * 2.0 - 1.0) * 0.6 * wave_on;
+		}
+		float idle = 1.0 - 0.7 * wave_on;
+		n.x += idle * (0.035 * sin(p.x * 41.0 + TIME * 2.1) + 0.03 * sin(p.y * 57.0 - TIME * 1.7 + p.x * 20.0));
+		n.z += idle * (0.035 * sin(p.y * 47.0 - TIME * 1.9) + 0.03 * sin(p.x * 61.0 + TIME * 1.5));
 		n = normalize(n);
 	}
 	float cosi = clamp(dot(d, -n), 0.0, 1.0);

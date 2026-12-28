@@ -1776,6 +1776,8 @@ func _air_bubble() -> void:
 	_surface_ring()
 
 func _surface_ring() -> void:
+	if tank.splash(_mouth(), clampf(L * 0.14, 0.013, 0.04), clampf(L * 1.1, 0.05, 0.16)):
+		return
 	if _ring_mesh == null:
 		_ring_mesh = TorusMesh.new()
 		_ring_mesh.inner_radius = 0.9
