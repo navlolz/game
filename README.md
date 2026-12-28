@@ -153,6 +153,9 @@ external art assets.
   push it, Q to let go. At the storage rack, F stores everything on it.
 - **Achievements:** 32 goals (sales, perfect change, breeding, cleaning, followers...) that pay small cash bonuses.
   See the computer's Achievements tab.
+- **Surfaces:** furniture, doors, racks and the truck wear real paint and metal textures (`scripts/util/surf.gd`, made by
+  `tools/surface_art/make_surfaces.py`); the back room is painted block, stained concrete and ceiling tile
+  (`shaders/backroom.gdshader`). Graphics Settings > **Detailed surfaces** turns the textures off on weaker computers.
 - **Sound:** the repair bench uses real recordings (public domain, listed in `assets/sounds/SOURCES.txt`): bristles that follow the speed of your hand, a ratchet screwdriver, screws dropping, clamps, parts clicking into place. All other sounds and the background music are generated in code: door chime, register, coins and
   bills, splashes, bubbling filters, the delivery truck horn and more. Volume sliders and a mouse sensitivity slider are in the pause menu (Esc).
 - **Shoppers carry their stuff:** most take a basket from the rack by the door, fill it with supplies, plants and

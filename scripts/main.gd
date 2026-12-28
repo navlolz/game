@@ -315,6 +315,7 @@ func _build_outdoors() -> void:
 	for sl in street_lights:
 		lenses.append(sl[1])
 	StaticBatch.merge(g, 24.0, lenses)
+	Surf.dress(g, 0.8, lenses)
 
 const LEAF_SHADER := preload("res://shaders/leaves.gdshader")
 var _leaf_meshes := []
@@ -687,10 +688,20 @@ func _web_no_sun_shadow(n: Node) -> void:
 			or (register != null and register.is_ancestor_of(n))):
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+var _br_mats := {}
+func _backroom_mat(mode: int) -> ShaderMaterial:
+	if not _br_mats.has(mode):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/backroom.gdshader")
+		m.set_shader_parameter("mode", mode)
+		m.set_shader_parameter("stone", preload("res://assets/stone_detail.png"))
+		_br_mats[mode] = m
+	return _br_mats[mode]
+
 func right_x() -> float:
 	return 8.0 + 8.0 * Game.expansion
 
-func _wall(parent: Node, size: Vector3, pos: Vector3, col: Color, nav := true) -> void:
+func _wall(parent: Node, size: Vector3, pos: Vector3, col, nav := true) -> void:
 	Mk.box(parent, size, col, pos)
 	Mk.collider(parent, size, pos, nav)
 
@@ -726,7 +737,7 @@ func _build_shell() -> void:
 		fm.set_shader_parameter("shop_r", rx)
 		self_lit.append(fm)
 		fmesh.layers = StoreDecor.SELF_LIT
-	Mk.box(shell, Vector3(16, 0.04, 5), Color(0.55, 0.55, 0.56), Vector3(0, 0.0, -8.5))
+	Mk.box(shell, Vector3(16, 0.04, 5), _backroom_mat(1), Vector3(0, 0.0, -8.5))
 	# ceiling + roof
 	var ceiling := Mk.box(shell, Vector3(width - 0.01, 0.1, 12.2), Color(0.86, 0.84, 0.79), Vector3(cx, h, 0))
 	if retro:
@@ -738,7 +749,11 @@ func _build_shell() -> void:
 		ceiling.layers = StoreDecor.SELF_LIT
 	Mk.box(shell, Vector3(width + 0.6, 0.3, 12.8), Color(0.3, 0.3, 0.33), Vector3(cx, h + 0.25, 0))
 	Mk.box(shell, Vector3(16.4, 0.3, 5.6), Color(0.3, 0.3, 0.33), Vector3(0, h + 0.25, -8.5))
-	Mk.box(shell, Vector3(16, 0.1, 4.9), Color(0.8, 0.8, 0.8), Vector3(0, h, -8.55))
+	Mk.box(shell, Vector3(16, 0.1, 4.9), _backroom_mat(2), Vector3(0, h, -8.55))
+	# the stockroom side of the shared wall: painted block like the rest of the back room, up to the door frame
+	for sx in [-1.0, 1.0]:
+		Mk.box(shell, Vector3(6.99, h, 0.008), _backroom_mat(0), Vector3(sx * 4.505, h * 0.5, -6.204))
+	Mk.box(shell, Vector3(2.02, h - 2.41, 0.008), _backroom_mat(0), Vector3(0, 2.41 + (h - 2.41) * 0.5, -6.204))
 	# left wall
 	_wall(shell, Vector3(0.2, h, 12), Vector3(lx - 0.1, h * 0.5, 0), wall_col)
 	Mk.box(shell, Vector3(0.05, 0.3, 12), accent, Vector3(lx + 0.03, 0.15, 0))
@@ -872,6 +887,7 @@ func _build_shell() -> void:
 		keep.append(shop_tv)
 	keep.append_array(shell.get_children().filter(func(n): return n is MeshInstance3D and n.layers == StoreDecor.SELF_LIT))
 	StaticBatch.merge(shell, 30.0, keep)
+	Surf.dress(shell, 1.0)
 	_update_daylight()
 
 ## A recessed downlight in the middle of each 4 m bay and an old fluorescent panel between them. The pools of
@@ -1081,7 +1097,7 @@ func _animate_staff_doors(delta: float) -> void:
 func _build_backroom() -> void:
 	var br := Node3D.new()
 	add_child(br)
-	var wall_col := Color(0.75, 0.75, 0.72)
+	var wall_col := _backroom_mat(0)
 	var h := 3.4
 	_wall(br, Vector3(0.2, h, 4.99), Vector3(-8.1, h * 0.5, -8.505), wall_col)
 	_wall(br, Vector3(0.2, h, 4.99), Vector3(8.1, h * 0.5, -8.505), wall_col)
@@ -1089,11 +1105,25 @@ func _build_backroom() -> void:
 	_wall(br, Vector3(11.0, h, 0.2), Vector3(-2.5, h * 0.5, -11.1), wall_col)
 	_wall(br, Vector3(2.0, h, 0.2), Vector3(7.0, h * 0.5, -11.1), wall_col)
 	Mk.box(br, Vector3(3.0, h - 2.8, 0.2), wall_col, Vector3(4.5, 2.8 + (h - 2.8) * 0.5, -11.1))
-	Mk.box(br, Vector3(3.04, 0.4, 0.3), Color(0.6, 0.45, 0.1), Vector3(4.5, 2.95, -11.1))
+	# roll-up loading door: the coil under a steel hood, the last slats showing, tracks, and rubber bumpers
+	var galv := Mk.mat(Color(0.56, 0.57, 0.57), 0.45, 0.6)
+	var dark := Mk.mat(Color(0.07, 0.07, 0.07), 0.85)
+	var roll := Node3D.new()
+	br.add_child(roll)
+	Mk.box(roll, Vector3(3.24, 0.36, 0.34), galv, Vector3(4.5, 2.97, -10.87))
+	for k in range(4):
+		Mk.cyl(roll, 0.032, 0.032, 2.96, galv, Vector3(4.5, 2.76 - k * 0.052, -10.96), 10).rotation.z = PI * 0.5
+	Mk.box(roll, Vector3(2.96, 0.06, 0.05), Mk.mat(Color(0.75, 0.55, 0.08), 0.6), Vector3(4.5, 2.56, -10.96))
+	for sx in [-1.0, 1.0]:
+		Mk.box(roll, Vector3(0.09, 2.8, 0.07), galv, Vector3(4.5 + sx * 1.54, 1.4, -10.965))
+		Mk.box(roll, Vector3(0.1, 0.5, 0.05), dark, Vector3(4.5 + sx * 1.54, 0.3, -10.91))
+		for k in range(4):
+			Mk.cyl(roll, 0.012, 0.012, 0.02, dark, Vector3(4.5 + sx * 1.54, 0.8 + k * 0.6, -10.925), 6).rotation.x = PI * 0.5
+	Mk.cyl(roll, 0.008, 0.008, 1.7, dark, Vector3(6.13, 1.95, -10.9), 6)          # pull chain
+	StaticBatch.fuse(roll)
+	Surf.dress(roll)
 	Mk.collider(br, Vector3(3.0, h, 0.2), Vector3(4.5, h * 0.5, -11.1), false)   # player can't walk out
-	Mk.label(br, "DELIVERIES", 50, Vector3(4.5, 3.15, -10.98), Color(1, 0.85, 0.3))
-	for i in range(6):
-		Mk.box(br, Vector3(0.3, 0.01, 2.0), Color(0.95, 0.8, 0.1), Vector3(2.8 + i * 0.7, 0.025, -9.6)).rotation.y = 0.6
+	Mk.label(br, "DELIVERIES", 50, Vector3(4.5, 2.97, -10.69), Color(1, 0.85, 0.3))
 	var bl := OmniLight3D.new()
 	bl.position = Vector3(0, 3.0, -8.5)
 	bl.omni_range = 10.0
@@ -1108,6 +1138,7 @@ func _build_backroom() -> void:
 	OfficeBuild.desk(comp)
 	OfficeBuild.chair(comp, Vector3(-0.1, 0, 0.75), 0.25)
 	StaticBatch.fuse(comp)
+	Surf.dress(comp)
 	Mk.label(comp, "ORDER COMPUTER", 30, Vector3(0, 1.5, -0.2), Color(0.7, 0.9, 1))
 	var cb := Mk.collider(comp, Vector3(1.6, 1.4, 0.8), Vector3(0, 0.7, 0))
 	cb.set_meta("interact", comp)
@@ -1122,6 +1153,7 @@ func _build_backroom() -> void:
 	br.add_child(rack)
 	OfficeBuild.rack(rack, 3.0, 0.6, 4, 0.6)
 	StaticBatch.fuse(rack)
+	Surf.dress(rack)
 	storage_vis = Node3D.new()
 	rack.add_child(storage_vis)
 	Mk.label(rack, "STORAGE", 40, Vector3(0, 2.85, 0.31), Color(1, 0.8, 0.4))

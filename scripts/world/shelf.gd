@@ -69,6 +69,7 @@ func _build() -> void:
 		Mk.box(self, Vector3(W - 0.1, 0.008, 0.02), strip, Vector3(0, 0.1 + l * LEVEL_H - 0.016, DEPTH * 0.5 - 0.04))
 	_build_header(top)
 	StaticBatch.fuse(self)
+	Surf.dress(self)
 	for i in range(levels * cols):
 		var n := Node3D.new()
 		n.position = slot_pos(i)

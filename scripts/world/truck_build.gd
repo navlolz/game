@@ -71,6 +71,7 @@ static func build(parent: Node3D) -> Dictionary:
 	StaticBatch.fuse(m, wheels + [lamps])
 	for w in wheels:
 		StaticBatch.fuse(w)
+	Surf.dress(m, 1.0, [lamps])
 	return {"wheels": wheels, "brake": brake, "amber": amber}
 
 static func _rod(p: Node3D, r: float, l: float, mat: Material, pos: Vector3) -> void:

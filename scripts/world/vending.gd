@@ -42,6 +42,7 @@ func _build() -> void:
 		_model(proto)
 		StaticBatch.fuse(proto)
 		_shell = StaticBatch.bake(proto)
+		Surf.dress_parts(_shell)
 		proto.free()
 		var w := Pen.new()
 		var pts := []

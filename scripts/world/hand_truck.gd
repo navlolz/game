@@ -65,7 +65,7 @@ func _build() -> void:
 		h.append(Vector3(p[0], p[1], 0.42 + (p[1] - TOP) * 0.07))
 	steel.tube(h, 0.016, Color(0.78, 0.79, 0.81), 12)
 	steel.tube([Vector3(-0.33, 0.52, 0.442), Vector3(0.33, 0.52, 0.442)], 0.011, Color(0.78, 0.79, 0.81), 10)
-	steel.commit(self, Pen.mat(0.34, 0.45))
+	steel.commit(self, Surf.textured(Pen.mat(0.34, 0.45)))
 	var soft := Pen.new()
 	soft.box(Vector3(DECK.x - 0.05, 0.006, DECK.y - 0.05), Vector3(0, TOP - 0.003, 0), Color(0.13, 0.14, 0.16), 0.002)
 	for i in range(11):
@@ -74,7 +74,7 @@ func _build() -> void:
 		for sz in [-1.0, 1.0]:
 			soft.box(Vector3(0.06, 0.045, 0.06), Vector3(sx * (DECK.x * 0.5 - 0.015), TOP - 0.0225, sz * (DECK.y * 0.5 - 0.015)), Color(0.06, 0.06, 0.065), 0.014)
 	soft.tube([Vector3(-0.2, 0.99, 0.475), Vector3(0.2, 0.99, 0.475)], 0.021, Color(0.07, 0.07, 0.075), 12)
-	soft.commit(self, Pen.mat(0.85))
+	soft.commit(self, Surf.textured(Pen.mat(0.85)))
 	# casters: a fork and a rubber wheel on each corner
 	var fork := Pen.new()
 	for sx in [-1.0, 1.0]:
@@ -90,9 +90,9 @@ func _build() -> void:
 			var wn := Node3D.new()
 			wn.position = o + Vector3(0, 0.07, 0)
 			add_child(wn)
-			w.commit(wn, Pen.mat(0.7))
+			w.commit(wn, Surf.textured(Pen.mat(0.7)))
 			wheels.append(wn)
-	fork.commit(self, Pen.mat(0.35, 0.7))
+	fork.commit(self, Surf.textured(Pen.mat(0.35, 0.7)))
 
 # ------------------------------------------------------------------ the load
 func boxes() -> Array:

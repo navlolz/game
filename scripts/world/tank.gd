@@ -80,6 +80,7 @@ func _build_stand() -> void:
 	var text := "SALTWATER" if salt else "FRESHWATER"
 	Mk.lit_label(st, text, 52, Vector3(0, 0.64, fz + 0.014), minf(0.0016, (sw - 0.08) / font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 52).x))
 	StaticBatch.fuse(st)      # a dozen little boxes, drawn as a few
+	Surf.dress(st)
 
 func is_salt() -> bool:
 	return spec.water == "salt"
@@ -137,6 +138,7 @@ func _build() -> void:
 			hood_pivot.add_child(c)
 			c.position -= hood_pivot.position
 	StaticBatch.fuse(hood_pivot, [light_strip])
+	Surf.dress(hood_pivot, 2.4, [light_strip])
 	light = SpotLight3D.new()
 	light.position = Vector3(0, STAND_H + H - 0.01, 0.0)
 	light.rotation.x = -PI * 0.5

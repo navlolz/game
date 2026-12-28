@@ -36,6 +36,7 @@ func setup(m) -> void:
 		t.outline_size = 0
 		t.rotation.y = PI * 0.5
 	StaticBatch.fuse(self)
+	Surf.dress(self)
 	for i in range(BASKETS):
 		var b := ItemVis.basket(true)
 		b.rotation.y = PI * 0.5 + (0.03 if i % 2 == 0 else -0.025)

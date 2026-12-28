@@ -82,7 +82,7 @@ void fragment() {
 		rough = 0.85 - 0.15 * track;
 	} else if (mode == 1 || mode == 4) {
 		float sp = mix(0.5, h1(floor(uv * 300.0)), AA(300.0));
-		col = vec3(0.62, 0.61, 0.58) * (0.85 + 0.2 * fbm(uv * 2.0)) * (0.97 + 0.05 * sp);
+		col = vec3(0.50, 0.485, 0.45) * (0.78 + 0.34 * fbm(uv * 2.0)) * (0.88 + 0.22 * sp);
 		col *= 1.0 - 0.18 * smoothstep(0.55, 0.8, fbm(uv * 0.6 + 3.0));   // stains / weathering
 		if (mode == 1) {
 			vec2 f = fract(uv / slab);

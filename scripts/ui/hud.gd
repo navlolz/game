@@ -805,7 +805,7 @@ func _capture_rebind(event: InputEvent) -> bool:
 ## Graphics options: a quality preset plus each setting on its own, for weaker computers.
 func _open_graphics() -> void:
 	var from_menu := main_menu != null
-	var r := _make_panel("Graphics Settings", Vector2(600, 640), Fun.TEAL, "camera")
+	var r := _make_panel("Graphics Settings", Vector2(600, 680), Fun.TEAL, "camera")
 	var v: VBoxContainer = r[1]
 	v.add_child(_lbl("Lower settings run faster on weaker computers.", 15, Color(1, 1, 1, 0.68)))
 	var presets: Array = []
@@ -821,7 +821,7 @@ func _open_graphics() -> void:
 		var l := _lbl(label)
 		l.custom_minimum_size.x = 170
 		v.add_child(_hbox([l, ctl]))
-	for item in [["Shadows", "shadows"], ["Glow / bloom", "glow"], ["All ceiling lights", "lights"], ["Ray-traced tanks", "raytrace"]]:
+	for item in [["Shadows", "shadows"], ["Glow / bloom", "glow"], ["All ceiling lights", "lights"], ["Ray-traced tanks", "raytrace"], ["Detailed surfaces", "textures"]]:
 		var cb := CheckButton.new()
 		cb.button_pressed = bool(Sfx.gfx[item[1]])
 		var key: String = item[1]

@@ -93,6 +93,7 @@ func setup(p_main) -> void:
 	StaticBatch.fuse(drawer)
 	StaticBatch.fuse(term_node)
 	StaticBatch.fuse(printer)
+	Surf.dress(self, 1.6, [tray_root, items_root, crt])
 	if Game.upgrade_level("comfy_queue") > 0:
 		add_lounge()
 	var body := Mk.collider(self, Vector3(0.8, 1.1, 2.4), Vector3(0, 0.55, 0))

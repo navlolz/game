@@ -17,14 +17,14 @@ var mouse_sens := 1.0       # look-speed multiplier, 0.1..3 (kept with the other
 # ------------------------------------------------------------------ graphics settings
 signal graphics_changed
 const GFX_PRESETS := {
-	"Low": {"shadows": false, "glow": false, "msaa": 0, "scale": 0.67, "effects": 0.35, "lights": false, "raytrace": false},
-	"Medium": {"shadows": true, "glow": false, "msaa": 0, "scale": 0.85, "effects": 0.7, "lights": true, "raytrace": true},
-	"High": {"shadows": true, "glow": true, "msaa": 1, "scale": 1.0, "effects": 1.0, "lights": true, "raytrace": true},
+	"Low": {"textures": false, "shadows": false, "glow": false, "msaa": 0, "scale": 0.67, "effects": 0.35, "lights": false, "raytrace": false},
+	"Medium": {"textures": true, "shadows": true, "glow": false, "msaa": 0, "scale": 0.85, "effects": 0.7, "lights": true, "raytrace": true},
+	"High": {"textures": true, "shadows": true, "glow": true, "msaa": 1, "scale": 1.0, "effects": 1.0, "lights": true, "raytrace": true},
 }
 ## shadows / glow / lights (extra ceiling lights) on-off, msaa 0=off 1=2x 2=4x, scale = 3D render
 ## resolution 0.5..1, effects = how many bubbles and water specks (0.2..1), fps cap 0 = unlimited.
 var gfx := {"shadows": true, "glow": true, "msaa": 1, "scale": 1.0, "effects": 1.0, "lights": true,
-	"vsync": true, "fps": 0, "fov": 72.0, "fullscreen": false, "raytrace": true}
+	"vsync": true, "fps": 0, "fov": 72.0, "fullscreen": false, "raytrace": true, "textures": true}
 
 ## Scales a particle count by the effects setting (never below 1).
 func fx(n: int) -> int:
@@ -60,6 +60,7 @@ func apply_graphics() -> void:
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		if bool(gfx.fullscreen) != full:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if gfx.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	Surf.set_detail(bool(gfx.textures))
 	emit_signal("graphics_changed")
 var _music_buf := PackedFloat32Array()
 var _music_pos := 0

@@ -24,44 +24,24 @@ var cam: Camera3D
 var open_part := -1            # which part of the aquarium is being chosen
 var _sig := ""
 var waiting: Node3D            # what somebody brought in for repair
+var lamp: SpotLight3D           # the desk lamp, and the glow of the string of lights (BenchDecor)
+var glow: OmniLight3D
 var repair                     # the repair going on (repair_game.gd)
 
 func setup(p_main) -> void:
 	main = p_main
+	BenchDecor.build(self)
 	var g := Pen.new()
 	var wood := Color(0.6, 0.42, 0.25)
-	var steel := Color(0.2, 0.24, 0.27)
-	# thick laminated top, one plank next to the other
-	for k in range(5):
-		g.box(Vector3(1.9, 0.05, 0.136), Vector3(0, TOP - 0.025, -0.276 + k * 0.138), wood.lightened([0.0, 0.07, 0.02, 0.1, 0.04][k]), 0.004)
-	g.box(Vector3(1.84, 0.09, 0.03), Vector3(0, TOP - 0.1, 0.31), wood.darkened(0.25), 0.004)
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			g.box(Vector3(0.07, TOP - 0.05, 0.07), Vector3(sx * 0.88, (TOP - 0.05) * 0.5, sz * 0.28), steel, 0.006)
-		g.box(Vector3(0.05, 0.05, 0.5), Vector3(sx * 0.88, 0.2, 0), steel, 0.004)
-	g.box(Vector3(1.76, 0.03, 0.6), Vector3(0, 0.235, 0), wood.darkened(0.1), 0.004)
-	# on the shelf underneath: a bucket and a box of odds and ends
-	g.at = Transform3D(Basis.IDENTITY, Vector3(-0.69, 0.25, 0.02))
-	g.lathe([[0, 0], [0.11, 0], [0.135, 0.25], [0.145, 0.255], [0.145, 0.27], [0.128, 0.27], [0.105, 0.02], [0, 0.02]], Color(0.85, 0.42, 0.12), 24)
-	g.at = Transform3D(Basis(Vector3.UP, 0.06), Vector3(0.66, 0.25, 0))
-	g.box(Vector3(0.3, 0.22, 0.34), Vector3(0, 0.11, 0), Color(0.12, 0.38, 0.42), 0.01)
-	g.box(Vector3(0.32, 0.03, 0.36), Vector3(0, 0.225, 0), Color(0.08, 0.28, 0.32), 0.008)
-	# tools of the trade at the left end: a roll of tape, a pot of pens
-	g.at = Transform3D(Basis.IDENTITY, Vector3(-0.84, TOP, -0.16))
-	g.lathe([[0.034, 0], [0.04, 0], [0.042, 0.1], [0.036, 0.1], [0.032, 0.006], [0, 0.006]], Color(0.16, 0.2, 0.3), 18)
-	for k in range(4):
-		var a := k * 1.7
-		g.tube([Vector3(sin(a) * 0.012, 0.01, cos(a) * 0.012), Vector3(sin(a) * 0.032, 0.17, cos(a) * 0.032)], [0.004, 0.004], [Color(0.8, 0.15, 0.12), Color(0.1, 0.25, 0.7), Color(0.95, 0.75, 0.15), Color(0.1, 0.1, 0.1)][k], 6)
-	g.at = Transform3D(Basis.IDENTITY, Vector3(-0.8, TOP, 0.12))
-	g.lathe([[0.032, 0], [0.055, 0], [0.055, 0.048], [0.032, 0.048], [0.032, 0]], Color(0.72, 0.56, 0.32), 24)
-	g.at = Transform3D.IDENTITY
 	# board: cork in a wooden frame
-	g.box(Vector3(1.72, 0.7, 0.02), Vector3(0, 2.0, -0.33), Color(0.72, 0.53, 0.34))
+	var cork := ShaderMaterial.new()
+	cork.shader = preload("res://shaders/cork.gdshader")
+	Mk.box(self, Vector3(1.72, 0.7, 0.02), cork, Vector3(0, 2.0, -0.33))
 	for sy in [-1.0, 1.0]:
 		g.box(Vector3(1.8, 0.05, 0.045), Vector3(0, 2.0 + sy * 0.37, -0.325), wood.darkened(0.35), 0.006)
 	for sx in [-1.0, 1.0]:
 		g.box(Vector3(0.05, 0.7, 0.045), Vector3(sx * 0.875, 2.0, -0.325), wood.darkened(0.35), 0.006)
-	g.commit(self, Pen.mat(0.7))
+	g.commit(self, Surf.textured(Pen.mat(0.7), 2.4))
 	Mk.label(self, "JOBS", 52, Vector3(0, 2.52, -0.3), Color(1, 0.86, 0.5))
 	slips = Node3D.new()
 	add_child(slips)
@@ -120,6 +100,7 @@ func repair_closed() -> void:
 func _show_bench() -> void:
 	var on := not repairing()
 	waiting.visible = on
+	lamp.visible = on              # the repair brings its own light, with shadows
 	goods.visible = on
 	if tank != null:
 		tank.visible = on
@@ -189,7 +170,7 @@ func _packed() -> void:
 		b.position = Vector3((0.25 if clear else -0.56) + i * 0.27, TOP, -0.12 + 0.1 * i)
 		b.rotation.y = 0.12 - 0.3 * i
 		if brought and not clear:
-			b.position = Vector3(0.76, 0.25, 0.05)
+			b.position = Vector3(0.66, 0.49, 0.0)      # on top of the box
 		goods.add_child(b)
 
 func _shown() -> Dictionary:

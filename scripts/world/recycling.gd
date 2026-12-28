@@ -26,13 +26,13 @@ func setup(p_main) -> void:
 		g.box(Vector3(W - 0.06, H - 0.12, 0.03), Vector3(0, 0.12 + (H - 0.12) * 0.5, sz * (D * 0.5 - 0.015)), teal, 0.008)
 		g.box(Vector3(W + 0.03, 0.05, 0.05), Vector3(0, H, sz * (D * 0.5 - 0.01)), rim, 0.016)
 	g.box(Vector3(W - 0.05, 0.03, D - 0.05), Vector3(0, 0.135, 0), rim)
-	g.commit(self, Pen.mat(0.55))
+	g.commit(self, Surf.textured(Pen.mat(0.55)))
 	var w := Pen.new()
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			w.at = Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(sx * (W * 0.5 - 0.1) + 0.018, 0.055, sz * (D * 0.5 - 0.1)))
 			w.lathe([[0.0, 0.0], [0.05, 0.0], [0.055, 0.008], [0.055, 0.028], [0.05, 0.036], [0.0, 0.036]], Color(0.07, 0.07, 0.08), 16)
-	w.commit(self, Pen.mat(0.7))
+	w.commit(self, Surf.textured(Pen.mat(0.7)))
 	var t := Mk.label(self, "CARDBOARD", 44, Vector3(0, 0.6, D * 0.5 + 0.003), Color(0.98, 0.9, 0.72))
 	t.outline_size = 0
 	t.pixel_size = 0.0022
@@ -52,7 +52,7 @@ func _arrows(at: Vector3) -> void:
 		var b := Vector3(0.035, 0.032, 0.001)
 		var tip := Vector3(0.078, 0.062, 0.001)
 		g.tri([a, Vector3.BACK], [b, Vector3.BACK], [tip, Vector3.BACK], c)
-	g.commit(self, Pen.mat(0.55))
+	g.commit(self, Surf.textured(Pen.mat(0.55)))
 
 ## A carton folded flat, flaps out.
 static func flat_carton() -> Node3D:
