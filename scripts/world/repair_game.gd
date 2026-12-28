@@ -349,7 +349,7 @@ func _take_off() -> void:
 		return
 	p.on = false
 	_drop(p, 0.16)
-	Sfx.play("pickup", -9.0, 0.85)
+	Sfx.play("fit", -15.0, 1.12)      # it comes loose
 	_refresh()
 
 func _lay(p: Dictionary) -> Vector3:
@@ -365,7 +365,7 @@ func _unscrew(p: Dictionary) -> void:
 	var s: Node3D = p.screws.pop_back()
 	moving += 1
 	if s in _clamps:              # flips open with a snap and stays on the canister
-		Sfx.play("snap", -6.0, randf_range(0.85, 0.95))
+		Sfx.play("clamp", -8.0, randf_range(0.95, 1.05))
 		var tc := s.create_tween()
 		tc.tween_property(s, "rotation:z", -2.3, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tc.tween_callback(func():
@@ -373,7 +373,7 @@ func _unscrew(p: Dictionary) -> void:
 			_refresh())
 		_refresh()
 		return
-	Sfx.play("ratchet", -12.0, randf_range(0.95, 1.1))
+	Sfx.play("unscrew", -11.0, randf_range(0.96, 1.06))
 	var up := s.basis.y
 	var tw := s.create_tween()
 	tw.tween_property(s, "position", s.position + up * 0.02, 0.36)
@@ -385,7 +385,7 @@ func _unscrew(p: Dictionary) -> void:
 	tw.tween_method(func(t: float): s.position = from.lerp(to, t) + Vector3(0, 0.1 * sin(t * PI), 0), 0.0, 1.0, 0.26)
 	tw.parallel().tween_property(s, "rotation", Vector3(1.4, k * 1.7, 0.3), 0.26)
 	tw.tween_callback(func():
-		Sfx.play("coin", -22.0, 1.7 + 0.1 * (k % 3))
+		Sfx.play("screw_drop", -15.0, 0.95 + 0.07 * (k % 3))
 		moving -= 1
 		_refresh())
 	s.set_meta("part", p.i)
@@ -395,11 +395,10 @@ func _put_on(p: Dictionary) -> void:
 	p.on = true
 	p["loose"] = true            # still on its way
 	moving += 1
-	Sfx.play("pickup", -10.0, 1.0)
 	_fly(p.node, _home(p), 0.12, 0.42, func():
 		p.erase("loose")
 		moving -= 1
-		Sfx.play("snap", -8.0, 0.95 + 0.06 * p.i)
+		Sfx.play("fit", -8.0, randf_range(0.94, 1.03))
 		_screws_back(p)
 		_refresh())
 	_refresh()
@@ -414,7 +413,7 @@ func _screws_back(p: Dictionary) -> void:
 			tc.tween_interval(0.12 + 0.22 * k)
 			tc.tween_property(c, "rotation:z", 0.0, 0.16).set_ease(Tween.EASE_IN)
 			tc.tween_callback(func():
-				Sfx.play("snap", -5.0, 1.0)
+				Sfx.play("clamp", -7.0, randf_range(0.88, 0.95))
 				moving -= 1
 				_refresh())
 		return
@@ -432,7 +431,7 @@ func _screws_back(p: Dictionary) -> void:
 		tw.tween_method(func(t: float):
 			s.position = from.lerp(to + turn.y * 0.02, t) + Vector3(0, 0.08 * sin(t * PI), 0)
 			s.basis = s.basis.orthonormalized().slerp(turn, t), 0.0, 1.0, 0.2)
-		tw.tween_callback(func(): Sfx.play("ratchet", -13.0, 1.15))
+		tw.tween_callback(func(): Sfx.play("screw_in", -12.0, randf_range(0.96, 1.04)))
 		tw.tween_method(func(t: float):
 			s.position = to + turn.y * 0.02 * (1.0 - t)
 			s.basis = Basis(turn.y, -t * TAU * 2.0) * turn, 0.0, 1.0, 0.3)
@@ -475,13 +474,27 @@ func _drop(p: Dictionary, high: float) -> void:
 	var heavy := clampf(float(p.r) / 0.12, 0.35, 1.6)
 	_fly(n, Transform3D(flat, down + Vector3(0, 0.035, 0)), high, 0.42, func(): _settle(n, flat, down, heavy))
 
+## What a part sounds like when it touches the bench.
+func _knock(n: Node3D, heavy: float, soft := 0.0) -> void:
+	var id := ""
+	for p in parts:
+		if p.node == n:
+			id = p.d.id
+	var pitch := clampf(1.22 - 0.28 * heavy, 0.7, 1.2) * randf_range(0.96, 1.04)
+	if id == "media":
+		Sfx.play("squelch", -20.0 - soft, pitch)
+	elif (id == "body" and job.gear in ["tank", "heater"]) or id == "ornament":
+		Sfx.play("glass", -13.0 + 3.0 * heavy - soft, pitch)
+	else:
+		Sfx.play("plastic", -17.0 + 4.0 * heavy - soft, pitch)
+
 func _settle(n: Node3D, flat: Basis, down: Vector3, heavy: float) -> void:
 	var fall := sqrt(2.0 * 0.035 / 6.0)          # seconds until it touches
 	var axis := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	var big := 0.075 / heavy
 	var box: AABB = Transform3D(flat, Vector3.ZERO) * n.mesh.get_aabb()
 	var half := (absf(axis.z) * box.size.x + absf(axis.x) * box.size.z) * 0.5
-	var hit := [false]
+	var hit := [0]
 	var tw := n.create_tween()
 	n.set_meta("tw", tw)
 	tw.tween_method(func(t: float):
@@ -490,13 +503,16 @@ func _settle(n: Node3D, flat: Basis, down: Vector3, heavy: float) -> void:
 		if t < fall:
 			h = 0.035 - 3.0 * t * t
 		else:
-			if not hit[0]:
-				hit[0] = true
-				Sfx.play("place", -15.0 + 6.0 * heavy, 1.45 - 0.4 * heavy)
+			if hit[0] == 0:
+				hit[0] = 1
+				_knock(n, heavy)
 			var u := t - fall
 			var hop := fall * 0.56              # one small bounce
 			if u < hop:
 				h = 3.0 * u * (hop - u)
+			elif hit[0] == 1:                    # and down again, softer
+				hit[0] = 2
+				_knock(n, heavy, 9.0)
 			a = big * exp(-u * 9.0) * sin(u * 34.0)
 		n.transform = Transform3D(Basis(axis, a) * flat, down + Vector3(0, h + absf(sin(a)) * half, 0)), 0.0, fall + 0.6, fall + 0.6)
 	tw.tween_callback(func(): n.transform = Transform3D(flat, down))
@@ -527,7 +543,7 @@ func pick_up(p: Dictionary) -> void:
 	_basis = Basis.from_euler(Vector3(0.35, -0.45, 0.0)) * Basis.from_euler(_lay(p) * PI / 180.0 * (0.0 if p.d.id in ["media", "tube"] else 1.0))
 	if p.node.has_meta("tw") and p.node.get_meta("tw") is Tween and p.node.get_meta("tw").is_valid():
 		p.node.get_meta("tw").kill()
-	Sfx.play("pickup", -8.0, 1.1)
+	Sfx.play("plastic", -21.0, 1.2)
 	_refresh()
 
 func put_down(quiet := false) -> void:
@@ -542,8 +558,6 @@ func put_down(quiet := false) -> void:
 		_fly(p.node, _home(p), 0.05, 0.4)
 	else:
 		_drop(p, 0.05)
-	if not quiet:
-		Sfx.play("pickup", -12.0, 0.8)
 	if all_done():
 		bits.sweep()
 	_refresh()
@@ -572,7 +586,7 @@ func swap() -> bool:
 	drop.tween_property(old, "position", old.position + Vector3(0.5, -0.5, 0.1), 0.45).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	drop.parallel().tween_property(old, "rotation", old.rotation + Vector3(2.0, 1.0, 3.0), 0.45)
 	drop.tween_callback(old.queue_free)
-	Sfx.play("carton", -10.0, 1.2)
+	create_tween().tween_callback(func(): Sfx.play("plastic", -15.0, 0.8)).set_delay(0.42)      # into the bin
 	p.broken = false
 	p.done = true
 	job.clean[p.d.id] = 1.0
@@ -721,9 +735,11 @@ func _scrub_to(mp: Vector2) -> void:
 	_last = mp
 	if not touched:
 		return
-	if _rub_t <= 0.0:
-		_rub_t = 0.13
-		Sfx.play("rub", -17.0, randf_range(0.8, 0.95) if took > 0.3 else randf_range(1.15, 1.3))
+	_rub += way.length()
+	_grip = lerpf(_grip, 1.0 if took > 0.3 else 0.0, 0.25)
+	if _rub_t <= 0.0 and p.d.id == "media":
+		_rub_t = randf_range(0.45, 0.8)
+		Sfx.play("squelch", -19.0, randf_range(0.9, 1.15))
 	suds.emitting = took > 0.2
 	var out := (global_transform.basis.inverse() * cam.global_basis.z).normalized()
 	var here := to_local(p.node.to_global(_at))
@@ -746,7 +762,7 @@ func _scrub_to(mp: Vector2) -> void:
 	if c - _chimed > 0.055:          # a note higher for every bit that comes clean
 		_chimed = c
 		_note += 1
-		Sfx.play("click", -17.0, 0.85 + _note * 0.06)
+		Sfx.play("click", -21.0, 0.85 + _note * 0.06)
 	_idle = 0.0 if took > 0.3 else _idle
 	if (c > 0.5) != _over:
 		_over = c > 0.5
@@ -760,6 +776,7 @@ func _process(delta: float) -> void:
 	if finished:
 		return
 	_rub_t -= delta
+	_brush_sound(delta)
 	var v := _view()
 	var k := 1.0 - exp(-delta * 7.0)
 	_cam_at = _cam_at.lerp(v[0], k)
@@ -779,6 +796,34 @@ func _process(delta: float) -> void:
 		_point_at()
 	if running >= 0.0:
 		_run(delta)
+
+## The bristles: one long recording that gets louder and a touch higher the faster you scrub, and stops when you do.
+## Crust and dust rasp; slime and algae are wet and soft; a clean spot is only a whisper.
+var _rub := 0.0
+var _rub_v := 0.0
+var _grip := 0.0
+var _strokes := {}
+func _brush_sound(delta: float) -> void:
+	_rub_v = lerpf(_rub_v, _rub / maxf(delta, 0.004), 1.0 - exp(-delta * 15.0))
+	_rub = 0.0
+	if _strokes.is_empty():
+		for n in ["brush_wet", "brush_dry"]:
+			var a := AudioStreamPlayer.new()
+			a.bus = "SFX"
+			a.stream = Sfx.sounds.get(n)
+			a.volume_db = -80.0
+			add_child(a)
+			a.play()
+			_strokes[n] = a
+	var loud := pow(clampf(_rub_v / 1500.0, 0.0, 1.0), 0.8) * (0.55 + 0.45 * _grip) if _rub_v > 8.0 else 0.0
+	var dry := 0.0
+	if held != null and held.d.dirt in ["lime", "dust"]:
+		dry = 0.25 + 0.6 * _grip
+	for n in _strokes:
+		var a: AudioStreamPlayer = _strokes[n]
+		var v: float = loud * (sqrt(dry) if n == "brush_dry" else sqrt(1.0 - dry)) * 0.36
+		a.volume_db = linear_to_db(maxf(v, 0.0001))
+		a.pitch_scale = (0.8 if big and held != null and float(held.r) > 0.2 else 1.0) * (0.9 + 0.2 * clampf(_rub_v / 2500.0, 0.0, 1.0))
 
 func _hold(delta: float) -> void:
 	var p: Dictionary = held
@@ -899,10 +944,10 @@ func switch_on() -> void:
 	hover = null
 	for q in parts:
 		q.mat.set_shader_parameter("glow", 0.0)
-	Sfx.play("snap", -6.0, 0.7)
 	bits.sweep()
 	_hum = AudioStreamPlayer.new()
-	_hum.stream = Sfx.sounds.get("hum")
+	_hum.stream = Sfx.sounds.get("run_pump" if job.gear == "pump" else "run_water")
+	_hum.bus = "SFX"
 	_hum.volume_db = -60.0
 	add_child(_hum)
 	if job.gear == "tank":
@@ -969,8 +1014,8 @@ func _bring_tank() -> void:
 		var e := smoothstep(0.0, 1.0, q)
 		_tank.position = SPOT + at + Vector3(0.75 * (1.0 - e), 0.16 * sin(e * PI) + 0.05 * (1.0 - e), 0), 0.0, 1.0, 0.75)
 	tw.tween_callback(func():
-		Sfx.play("place", -5.0, 0.75)
-		Sfx.play("splash", -16.0, 1.3)
+		Sfx.play("glass", -8.0, 0.8)
+		Sfx.play("water_in", -22.0, 0.85)
 		tm.set_shader_parameter("slosh", 1.0))
 	tw.tween_method(func(q: float): tm.set_shader_parameter("slosh", q), 1.0, 0.0, 1.6)
 
@@ -987,7 +1032,6 @@ func _into_place() -> void:
 	else:
 		return
 	_stand = to.origin
-	Sfx.play("pickup", -10.0, 0.9)
 	var tw := create_tween()
 	tw.tween_method(func(q: float):
 		var e := smoothstep(0.0, 1.0, q)
@@ -995,10 +1039,10 @@ func _into_place() -> void:
 	tw.tween_callback(func():
 		root.transform = to
 		if job.gear == "heater":
-			Sfx.play("splash", -12.0, 1.1)
+			Sfx.play("water_in", -12.0, 1.05)
 			_tank.get_meta("top").set_shader_parameter("slosh", 0.6)
 		else:
-			Sfx.play("snap", -8.0, 0.8))
+			Sfx.play("fit", -9.0, 0.9))
 
 func _hoses() -> void:
 	var clear := Mk.clear_mat(Color(0.72, 0.9, 0.82, 0.3))
@@ -1056,7 +1100,6 @@ func _effects() -> void:
 		"hob":
 			_sheet(Vector3(-0.0325, 0.221, 0.0885), 0.145, 0.221 - LEVEL)
 			_ripple(Vector2(-0.35, -0.6), 0.9)
-			Sfx.play("splash", -12.0, 1.2)
 		"canister":
 			_ripple(Vector2(-0.6, -0.4), 0.8)
 			var jet := _spray(Color(0.9, 0.98, 1.0), Vector3(0, 0.12, 0), 0.0015, 70, 0.6)
@@ -1068,7 +1111,6 @@ func _effects() -> void:
 			jet.damping_min = 0.12
 			jet.damping_max = 0.2
 			jet.emitting = true
-			Sfx.play("splash", -12.0, 1.0)
 		"pump":
 			_ripple(Vector2(0.32, 0.12), 0.8)
 			for q in [0.0, 0.012, 0.024, 0.034]:
@@ -1080,7 +1122,6 @@ func _effects() -> void:
 				b.initial_velocity_max = 0.07
 				b.lifetime = 0.78
 				b.emitting = true
-			Sfx.play("splash", -16.0, 1.5)
 		"heater":
 			var glow := OmniLight3D.new()
 			glow.light_color = Color(1.0, 0.45, 0.15)
@@ -1113,7 +1154,7 @@ func _effects() -> void:
 			var tw := create_tween()
 			tw.tween_property(water, "scale:y", 1.0, 1.5)
 			tw.parallel().tween_property(water, "position:y", 0.012 + (s.y - 0.06) * 0.5, 1.5)
-			Sfx.play("splash", -8.0, 0.8)
+			Sfx.play("water_in", -10.0, 0.7)
 			var l := OmniLight3D.new()
 			l.light_color = Color(0.95, 0.98, 1.0)
 			l.omni_range = maxf(s.x, 0.45) * 1.05
@@ -1126,12 +1167,12 @@ func _effects() -> void:
 				tw.parallel().tween_callback(func():
 					tube.visible = not tube.visible
 					l.light_energy = 0.55 if tube.visible else 0.0
-					Sfx.play("click", -14.0, 1.5)).set_delay(t)
+					Sfx.play("switch", -20.0, 1.5)).set_delay(t)
 
 ## The switch: it hums, and the water moves.
 func _power() -> void:
 	power = true
-	Sfx.play("click", -8.0, 0.7)
+	Sfx.play("switch", -8.0, 1.0)
 	if job.gear in ["hob", "canister", "pump"] and _hum.stream != null:
 		_hum.play()
 	_effects()
@@ -1171,7 +1212,7 @@ func _run(delta: float) -> void:
 	if not power:
 		return
 	_on += delta
-	_hum.volume_db = lerpf(-60.0, -22.0, clampf(_on * 2.0, 0.0, 1.0)) - 30.0 * clampf(_on - 5.0, 0.0, 1.0)
+	_hum.volume_db = lerpf(-40.0, -9.0, clampf(_on * 1.6, 0.0, 1.0)) - 30.0 * clampf(_on - 5.0, 0.0, 1.0)
 	if job.gear in ["hob", "canister", "pump"]:
 		root.position = _stand + Vector3(sin(_on * 190.0), 0, cos(_on * 230.0)) * 0.00022
 	if _on - delta < 1.3 and _on >= 1.3:

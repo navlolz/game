@@ -1,0 +1,15 @@
+Recordings for the repair bench, cut from sounds on freesound.org. All are CC0 1.0 (public domain).
+brush_wet          754334 Toothbrush_Scrubbing_5 (WavyWave00001)
+brush_dry          770043 Stone - Slate, clean & brush (Vrymaa)
+unscrew, screw_in  698699 LTT Screwdriver (tannernet), 353245 screwing and unscrewing brass (nettimato)
+screw_drop         757244 Trinket drop (HenKonen)
+fit_1              448393 Satisfying Plastic Handle Unlock (LordForklift)
+fit_2              151778 Clip In (slappy13)
+clamp              815493 Mechanical switch (latch) 02 (xkeril)
+plastic_1..4       505964 small plastic object impacts (jedg)
+glass_1, glass_2   466791 Setting Down Glass On Table (HogantheLogan), 235498 glass jar_set on table_2 (ekfink)
+water_in           162758 Squeezing sponge into bucket of water (elliott.klein)
+squelch            403520 Sponge_Soaked_Squeeze_Quick_Slow (LamaMakesMusic)
+switch             423512 Light Switch Click On and Off (SomeoneCool15)
+run_pump           870769 Aquarium Pump and Bubbles (CHallSmith)
+run_water          635477 aquarium filter bubbling close

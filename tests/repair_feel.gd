@@ -17,6 +17,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	main.spawn_t = 1e9
 	RenderingServer.render_loop_enabled = false
+	Sfx.set_volumes(0.0 if OS.has_environment("FILM") else Sfx.music_volume, Sfx.sfx_volume)
 	Game.day = 14
 	Game.backstock = {"repair_kit": 3, "filter_media": 3, "air_stone": 2, "led_basic": 2}
 	var a := OS.get_environment("GEAR").split(":")

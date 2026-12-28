@@ -1,5 +1,6 @@
 extends Node
-## All game audio, synthesized in code (no sound files): effects, tank bubbling loops and store music.
+## All game audio. Most is synthesized in code: effects, tank bubbling loops and store music. The repair bench uses
+## real recordings (assets/sounds, all public domain).
 ## Sfx.play("kaching")  /  Sfx.play_3d("splash", pos)  /  Sfx.bubble_player() for a looping 3D tank sound.
 
 const RATE := 22050
@@ -68,7 +69,23 @@ var bubble_pops: Array = []
 
 const SETTINGS_PATH := "user://settings.cfg"
 
+## Recordings, each with its takes: play() never uses the same take twice running.
+const TAKES := {"brush_wet": 0, "brush_dry": 0, "run_pump": 0, "run_water": 0, "unscrew": 1, "screw_in": 1, "screw_drop": 1, "fit": 2, "clamp": 1,
+	"plastic": 4, "glass": 2, "water_in": 1, "squelch": 1, "switch": 1}
+var _take := {}
+
+func _load_takes() -> void:
+	for n: String in TAKES:
+		if TAKES[n] < 2:
+			sounds[n] = load("res://assets/sounds/%s.ogg" % n)
+			if TAKES[n] == 0 and sounds[n] != null:
+				sounds[n].loop = true
+		else:
+			for k in range(TAKES[n]):
+				sounds["%s_%d" % [n, k + 1]] = load("res://assets/sounds/%s_%d.ogg" % [n, k + 1])
+
 func _ready() -> void:
+	_load_takes()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for b in ["Music", "SFX"]:
 		if AudioServer.get_bus_index(b) < 0:
@@ -93,6 +110,9 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ public
 func play(snd: String, vol_db := 0.0, pitch := 1.0) -> void:
+	if int(TAKES.get(snd, 0)) > 1:
+		_take[snd] = (int(_take.get(snd, 0)) + randi_range(1, TAKES[snd] - 1)) % int(TAKES[snd])
+		snd = "%s_%d" % [snd, _take[snd] + 1]
 	if not sounds.has(snd):
 		return
 	var p: AudioStreamPlayer = pool[pool_i]
