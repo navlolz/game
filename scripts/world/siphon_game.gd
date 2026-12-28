@@ -87,13 +87,11 @@ func setup(t, m) -> void:
 	main.hud._open(overlay)
 	overlay.set_meta("on_close", finish)
 	cam = Camera3D.new()
-	cam.fov = 55
+	cam.fov = 48
 	cam.near = 0.02
 	tank.add_child(cam)
-	# frame the gravel and the bucket on the floor beside the tank
-	var c: Vector3 = tank.water_root.position + Vector3(tank.W * 0.1, floor_top - 0.12, 0)
-	var from: Vector3 = c + Vector3(tank.W * 0.05, tank.H * 0.75 + 0.2, tank.D * 0.5 + maxf(tank.W, 0.7) * 0.8)
-	cam.transform = Transform3D(Basis.looking_at(c - from, Vector3.UP), from)
+	_reset_view()
+	_move_view(1.0)
 	cam.make_current()
 	target = Vector3(0, floor_top, 0)
 	# look down into the bucket from just in front of it, in the tank's own frame
@@ -606,19 +604,105 @@ func _build_overlay() -> void:
 func _update_overlay() -> void:
 	if info == null:
 		return
-	var s := "Move the mouse to steer the siphon.\n[b]Hold left mouse[/b] to push it into the gravel and suck up the dirt.\n\n"
+	var s := "Move the mouse to steer the siphon.\n[b]Hold left mouse[/b] to push it into the gravel and suck up the dirt.\n[b]%s%s%s%s[/b] move the view, [b]wheel[/b] zooms, [b]right mouse[/b] turns it, [b]R[/b] resets.\n\n" % [Game.key_name("move_forward"),
+		Game.key_name("move_left"), Game.key_name("move_back"), Game.key_name("move_right")]
 	s += "Gravel cleaned: [b]%d%%[/b]\n" % int(cleaned_fraction() * 100.0)
 	s += "Bucket: [b]%d%%[/b] full%s" % [int(bucket_fill * 100.0), "  - nearly full!" if bucket_fill > 0.85 else ""]
 	info.text = s
+
+# ------------------------------------------------------------------ the view: WASD moves it, the wheel zooms, right mouse turns it
+const PANEL_W := 384.0        # screen taken by the panel on the left
+const NEAREST := 0.34
+var view_at := Vector3.ZERO   # the spot on the gravel you look at
+var view_dist := 2.0
+var view_yaw := 0.0
+var view_tilt := 0.0          # added to the usual angle
+var _now := [Vector3.ZERO, 2.0, 0.0, 0.0]        # where the camera has got to
+var _turning := false
+var _mouse := Vector2(-1, -1)
+
+func _panel_share() -> float:
+	return clampf(PANEL_W / maxf(get_viewport().get_visible_rect().size.x, 1.0), 0.0, 0.5)
+
+func _half_width() -> float:          # of the view, per metre of distance
+	var vs := get_viewport().get_visible_rect().size
+	return tan(deg_to_rad(cam.fov * 0.5)) * vs.x / maxf(vs.y, 1.0)
+
+## Far enough to have the whole tank in the part of the screen the panel leaves free.
+func _farthest() -> float:
+	return maxf(tank.W * 0.58 / (1.0 - _panel_share()) / _half_width() + tank.D * 0.5, 0.9)
+
+func _reset_view() -> void:
+	view_at = Vector3.ZERO
+	view_dist = _farthest()
+	view_yaw = 0.0
+	view_tilt = 0.0
+	_now = [view_at, view_dist, view_yaw, view_tilt]
+
+func _zoom(k: float) -> void:
+	var was := view_dist
+	view_dist = clampf(view_dist * k, NEAREST, _farthest())
+	if k < 1.0:                       # towards the siphon, so what you point at stays in view
+		view_at = view_at.lerp(Vector3(target.x, 0, target.z), 1.0 - view_dist / was)
+	_keep_view()
+
+func _keep_view() -> void:
+	view_at.x = clampf(view_at.x, -tank.W * 0.5 + 0.08, tank.W * 0.5 - 0.08)       # the corner in sight, not a screen full of wall
+	view_at.z = clampf(view_at.z, -tank.D * 0.5 + 0.05, tank.D * 0.5 - 0.05)
+
+func _move_view(delta: float) -> void:
+	if not cam.is_inside_tree():
+		return
+	var go := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if go != Vector2.ZERO:
+		view_at += Vector3(go.x, 0, go.y).rotated(Vector3.UP, view_yaw) * (0.4 + view_dist * 0.5) * delta
+		_keep_view()
+	var k := 1.0 - exp(-delta * 11.0) if delta < 1.0 else 1.0
+	_now = [(_now[0] as Vector3).lerp(view_at, k), lerpf(_now[1], view_dist, k), lerpf(_now[2], view_yaw, k), lerpf(_now[3], view_tilt, k)]
+	var at: Vector3 = _now[0]
+	var dist: float = _now[1]
+	var yaw: float = _now[2]
+	# steeper the closer you get, but always in under the hood
+	var near := 1.0 - clampf((dist - NEAREST) / maxf(_farthest() - NEAREST, 0.01), 0.0, 1.0)
+	var room: float = tank.water_h - floor_top - 0.05
+	var steepest := atan(room * cos(yaw) / maxf(tank.D * 0.5 - at.z, 0.02))
+	var pitch := clampf(lerpf(0.42, 0.85, near) + float(_now[3]), 0.12, minf(steepest, 1.2))
+	var back := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	var c: Vector3 = tank.water_root.position + Vector3(at.x, floor_top, at.z)
+	cam.transform = Transform3D(Basis.looking_at(-back, Vector3.UP), c + back * dist)
+	cam.h_offset = -_panel_share() * dist * _half_width()       # centred in what the panel leaves free
+	if go != Vector2.ZERO or k < 1.0:
+		if _mouse.x >= 0.0:
+			_aim(_mouse)              # the siphon stays under the mouse while the view moves
 
 # ------------------------------------------------------------------ input + loop
 func _unhandled_input(event: InputEvent) -> void:
 	if finished:
 		return
 	if event is InputEventMouseMotion:
-		_aim(event.position)
+		if _turning:
+			view_yaw = clampf(view_yaw - event.relative.x * 0.005, -1.0, 1.0)
+			view_tilt = clampf(view_tilt + event.relative.y * 0.004, -0.5, 0.6)
+		else:
+			_mouse = event.position
+			_aim(event.position)
+	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.pressed:
+			var turns: float = event.factor if event.factor > 0.0 else 1.0
+			_zoom(pow(0.86 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.86, turns))
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		_turning = event.pressed
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+		view_at = Vector3.ZERO
+		view_dist = _farthest()
+		view_yaw = 0.0
+		view_tilt = 0.0
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pressing = event.pressed
+		_mouse = event.position
 		_aim(event.position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
@@ -647,6 +731,7 @@ var _last_p := Vector3.ZERO
 func _process(delta: float) -> void:
 	if finished:
 		return
+	_move_view(delta)
 	# steer: follow the mouse, a little sluggish like a real tube in water
 	var p := siphon.position
 	p.x = lerpf(p.x, target.x, clampf(delta * 10.0, 0.0, 1.0))

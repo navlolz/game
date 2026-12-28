@@ -45,7 +45,7 @@ external art assets.
   fish ids), `dirty 80`, `algae 50`, `clean`, `hungry`, `feed`, `sick`, `heal`, `info`, `customer 3`, `clear`.
   Tank commands act on the tank you're looking at (or the nearest one). Up/Down recalls earlier commands.
 - **Tank care mini-games:** **Feed by hand** - hold the mouse to shake flakes in and watch the fish rush up;
-  a "Perfect feed" (full fish, little waste) earns reputation. **Gravel vacuum** - steer the siphon with the
+  a "Perfect feed" (full fish, little waste) earns reputation. **Gravel vacuum** (WASD moves the view, the wheel zooms, right mouse turns it) - steer the siphon with the
   mouse and hold to push it into the gravel; the dirty water and gunk flow up the tube into a bucket.
   Get it spotless for a bonus. The quick one-click versions are still there.
 - **Shelves:** carry a product box to a shelf slot and press E to stock it. Customers take items off shelves.
@@ -104,6 +104,9 @@ external art assets.
   has a male and a female, clean water, isn't too full or hungry, and has what it needs (some want live plants
   or a cave). Fry start tiny, hide in plants and caves, and grow into sellable adults over 2-3 days - free stock!
   Bigger fish eat fry, so give babies cover. The tank panel shows each species' breeding status.
+- **Food on the bottom:** uneaten flakes flutter down, land on the stones or the sand you see, drift and hop along
+  with the filter's current, and slip into the gaps between coarse gravel (never into sand). Near a filter they're
+  pulled in; leftovers slowly fall to pieces.
 - **Customer jobs:** the work only you can do. Once a cashier runs the till, shoppers with a yellow **?** want
   advice: pick the right answer of three and they buy it. From day 3 people text you **special orders**, and from
   day 5 they want **aquariums built to order**: read what they describe, choose tank, gravel, decoration, plants

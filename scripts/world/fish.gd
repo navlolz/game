@@ -1731,7 +1731,7 @@ func _reach_for_food(delta: float) -> bool:
 	var flat := Vector2(off.x, off.z).length()
 	var ahead := Vector3(off.x, 0, off.z).normalized() if flat > L * 0.12 else Vector3(-transform.basis.z.x, 0, -transform.basis.z.z).normalized()
 	var on_top: bool = food.y > tank.water_h - 0.02
-	var on_floor: bool = food.y < tank.floor_y() + 0.012
+	var on_floor: bool = food.y < tank.floor_y() + 0.012 or focus.get_meta("landed", false)
 	var tilt := 0.75 if on_top else (-0.7 if on_floor else clampf(off.y / maxf(flat, L * 0.4), -0.6, 0.6))
 	if off.length() > L * 1.5:
 		target = tank.clamp_point(food - ahead * L * 0.5, L * 0.5)

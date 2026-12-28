@@ -143,6 +143,8 @@ func _step(it: Array, delta: float) -> bool:
 	var fy: float = tank.floor_y() + it[3].y
 	if tank.bed:
 		fy = tank.bed.ground(p.x, p.z) + it[3].y + 0.0015
+		if not it[9] and p.y < fy + 0.012 and it[0] != GUNK and not tank.bed.sandy:
+			fy = FlakePhysics.surface(tank, p.x, p.z) + it[3].y      # on the stones, or down between them
 		if tank.bed.suck_r > 0.0 and p.distance_to(tank.bed.suck_at) < 0.04:       # the gravel vacuum takes it
 			it[1] = p.move_toward(tank.bed.suck_at + Vector3(0, 0.05, 0), delta * 0.4)
 			return it[1].distance_to(tank.bed.suck_at) > 0.015
@@ -190,6 +192,18 @@ func pull(p: Vector3) -> Vector3:
 			var k: float = 1.0 - (l - n[1]) / (n[2] - n[1])
 			return d / maxf(l, 0.001) * lerpf(0.012, 0.16, clampf(k, 0.0, 1.0) * clampf(k, 0.0, 1.0)) + Vector3(-d.z, 0, d.x) * 0.15
 	return Vector3.ZERO
+
+## Farther out the water already moves towards the intake, slowly at first: light flakes go along with it.
+func draw_in(p: Vector3) -> Vector3:
+	var u := Vector3.ZERO
+	if tank.flow_power > 0.0 and tank._powered:
+		for n in intakes:
+			var d: Vector3 = n[0] - p
+			var l := d.length()
+			var k: float = 1.0 - l / (float(n[2]) * 2.3)
+			if k > 0.0:
+				u += d / maxf(l, 0.001) * (0.012 + 0.075 * k * k)
+	return u
 
 ## Which intake has hold of something at p (-1 = none).
 func caught(p: Vector3) -> int:

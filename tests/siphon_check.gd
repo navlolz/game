@@ -36,6 +36,27 @@ func _process(_d: float) -> void:
 	sg.pressing = true
 	if f == 40 and OS.get_environment("SHOTS_DIR") != "":
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("siphon_stir.png"))
+	if f in [60, 200, 330]:       # the view reaches the back and both ends, and what you point at is where the siphon goes
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_WHEEL_UP if f == 60 else MOUSE_BUTTON_WHEEL_DOWN
+		e.pressed = true
+		e.factor = 1.0
+		for q in range(24):
+			sg._unhandled_input(e)
+		Input.action_press("move_left" if f == 60 else "move_right")
+		Input.action_press("move_forward")
+	if f in [199, 329]:
+		var far: float = sg.view_dist
+		var corner := Vector3(signf(sg.view_at.x) * (t.W * 0.5 - 0.02), sg.floor_top, -t.D * 0.5 + 0.03)
+		assert(absf(sg.view_at.x) > t.W * 0.5 - 0.1 and sg.view_at.z < -t.D * 0.5 + 0.07, "the view doesn't get to the back corner: %s" % corner)
+		assert((far < 0.4) == (f == 199), "zoom does nothing: %.2f" % far)
+		var on: Vector2 = sg.cam.unproject_position(t.water_root.to_global(corner))
+		var vs: Vector2 = get_viewport().get_visible_rect().size
+		assert(on.x > 384.0 and on.x < vs.x and on.y > 0.0 and on.y < vs.y, "the corner is off the screen or behind the panel: %s" % on)
+		sg._aim(on)
+		assert(absf(sg.target.x) > t.W * 0.4 and sg.target.z < -t.D * 0.35, "pointing at the corner sends the siphon to %s" % sg.target)
+		for a in ["move_left", "move_right", "move_forward"]:
+			Input.action_release(a)
 	if f == 120:
 		assert(sg.bed.moving.size() > 10, "no gravel stirred around the nozzle")
 		var top_y := 0.0

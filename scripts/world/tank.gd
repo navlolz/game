@@ -30,6 +30,8 @@ var fish_nodes := []
 var plant_nodes := []
 var decor_nodes := []
 var food_bits := []
+var _food_turn := 0
+var water_t := 0.0           # seconds, for the gusts of the current
 var wiggles := {}
 var body: StaticBody3D
 var egg_nodes := []
@@ -280,6 +282,10 @@ func _is_clear(p: Vector3, r: float, skip) -> bool:
 	return true
 
 ## `flat`: for fish crawling on the gravel, push sideways only (never down into the floor).
+## The same for small things that only bump into it.
+func push_off_decor(p: Vector3, r: float) -> Vector3:
+	return _push_once(_push_once(p, r, null), r, null)
+
 func _push_once(p: Vector3, r: float, skip, flat := false) -> Vector3:
 	for d in decor_nodes:
 		if d == skip or not is_instance_valid(d):
@@ -920,7 +926,8 @@ static func _flake_mats() -> Array:
 	if _flake_mat_cache.is_empty():
 		for c in FLAKE_COLORS:
 			var m := StandardMaterial3D.new()
-			m.albedo_color = Color(c.r, c.g, c.b, 0.85)
+			# wet food is dark and rich in colour (and the lamp right above it is strong)
+			m.albedo_color = Color(c.r * 0.66, c.g * 0.52, c.b * 0.4, 0.94)
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			m.roughness = 0.6
@@ -2565,6 +2572,7 @@ const DECOR_TONES := {"skull": Color(0.72, 0.66, 0.52), "driftwood": Color(0.3, 
 
 func _process(delta: float) -> void:
 	_sim_temp(delta)
+	water_t += delta
 	_update_fish_step(delta)
 	courtship.process(delta)
 	if cam_d < 6.0 and fish_nodes.size() > 1:
@@ -2577,7 +2585,11 @@ func _process(delta: float) -> void:
 		refresh_visuals()
 		if _powered == Game.power_out:
 			refresh_equipment()   # power cut / restored: filters stop or start pumping
+	var far_off := cam_d > 5.0                  # nobody is watching closely: a quarter of the steps will do
+	_food_turn = (_food_turn + 1) % 4
+	var food_k := -1
 	for b in food_bits.duplicate():
+		food_k += 1
 		if not is_instance_valid(b):
 			food_bits.erase(b)
 			continue
@@ -2585,8 +2597,12 @@ func _process(delta: float) -> void:
 		b.set_meta("life", life)
 		var fl: float = b.get_meta("float", 0.0)
 		var tug := debris.pull(b.position) if debris and fl <= 0.0 else Vector3.ZERO
+		if tug != Vector3.ZERO and FlakePhysics.holds(b, tug):
+			tug = Vector3.ZERO
 		if tug != Vector3.ZERO:              # drifted too close to the filter
 			b.position += tug * delta
+			if b.position.y < floor_y() + 0.02:
+				b.position.y = maxf(b.position.y, FlakePhysics.surface(self, b.position.x, b.position.z) + 0.001)
 			b.rotate_y(delta * 4.0)
 			b.set_meta("landed", false)
 			var c2 := debris.caught(b.position)
@@ -2601,21 +2617,27 @@ func _process(delta: float) -> void:
 		elif fl > 0.0:
 			b.set_meta("float", fl - delta)
 			b.position.y = water_h - 0.004 + sin(life * 3.0 + b.position.x * 40.0) * 0.001
-		elif b.position.y > floor_y() + 0.004:
-			# flutter down: sway side to side, tumble, and get nudged by the filter current
-			var cur: Vector3 = flow_at(b.position) * 0.15
-			b.position.y -= delta * float(b.get_meta("sink", 0.018))
-			b.position.x += (sin(life * 2.3 + b.position.z * 50.0) * 0.01 + cur.x) * delta
-			b.position.z += (cos(life * 1.7 + b.position.x * 40.0) * 0.004 + cur.z) * delta
-			b.rotate_object_local(Vector3.RIGHT, delta * 1.5 * sin(life * 1.3))
-			b.rotate_object_local(Vector3.FORWARD, delta * 1.1 * cos(life * 0.9 + b.position.x * 30.0))
-			var c := clamp_point(b.position, 0.0)
-			b.position.x = c.x
-			b.position.z = c.z
-		elif not b.get_meta("landed", false):
-			b.set_meta("landed", true)
-			b.position.y = floor_y() + 0.004
-			b.rotation = Vector3(0, b.rotation.y, 0)
+		elif b.has_meta("taken") and is_instance_valid(b.get_meta("taken")):
+			pass                              # on its way into a mouth
+		elif bed != null and bed.suck_r > 0.0 and b.position.distance_to(bed.suck_at) < 0.045:
+			b.position = b.position.move_toward(bed.suck_at + Vector3(0, 0.05, 0), delta * 0.4)     # the gravel vacuum takes it
+			b.set_meta("landed", false)
+			if b.position.distance_to(bed.suck_at) > 0.044 or b.position.y > bed.suck_at.y + 0.03:
+				food_bits.erase(b)
+				b.queue_free()
+				continue
+		else:
+			if not far_off:
+				FlakePhysics.step(self, b, delta)
+			elif food_k % 4 == _food_turn:
+				FlakePhysics.step(self, b, delta * 4.0)
+			if life < 5.0:                    # soaked through: it goes to pieces instead of vanishing
+				if not b.has_meta("whole"):
+					b.set_meta("whole", b.scale)
+				b.scale = (b.get_meta("whole") as Vector3) * clampf(0.25 + life * 0.15, 0.25, 1.0)
+				if debris and cam_d < 3.0 and randf() < delta * 0.9 and b.material_override is StandardMaterial3D:
+					var mush: Color = b.material_override.albedo_color.lerp(Color(0.55, 0.42, 0.3, 0.8), 0.5)
+					debris.add(TankDebris.CRUMB, b.position + Vector3(0, 0.002, 0), Vector3(0, 0.006, 0), Vector3(0.0011, 0.0007, 0.0009), mush, randf_range(8.0, 14.0))
 		if life <= 0.0:
 			food_bits.erase(b)
 			b.queue_free()
