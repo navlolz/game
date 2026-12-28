@@ -408,7 +408,7 @@ func show_main_menu() -> void:
 	if not OS.has_feature("web"):
 		items.append(["Quit", func(): get_tree().quit()])
 	for i in range(items.size()):
-		v.add_child(_plate(items[i][0], items[i][1], Color(0.95, 0.68, 0.2) if i == 0 else PLATE_TABS[i % 4], i == 0))
+		v.add_child(_plate(items[i][0], items[i][1], Mk.STRIPES[1] if i == 0 else PLATE_TABS[i % 4], i == 0))
 	var c := _lbl("WASD + mouse to move, E to interact, H for help in game", 15, Color(0.85, 0.85, 0.78))
 	v.add_child(c)
 	root.add_child(main_menu)
@@ -438,7 +438,7 @@ func _logo(v: VBoxContainer) -> void:
 	a.add_theme_constant_override("shadow_offset_x", 4)
 	a.add_theme_constant_override("shadow_offset_y", 5)
 	v.add_child(a)
-	for c in [Color(0.95, 0.68, 0.2), Color(0.88, 0.4, 0.14), Color(0.68, 0.17, 0.12)]:
+	for c in Mk.STRIPES:
 		var r := ColorRect.new()
 		r.color = c
 		r.custom_minimum_size = Vector2(420, 7)
@@ -462,9 +462,9 @@ func _plate(text: String, cb: Callable, tab: Color, main_one := false) -> Button
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
 	b.add_theme_font_size_override("font_size", 25 if main_one else 20)
-	var paper := Color(0.88, 0.4, 0.14) if main_one else Color(0.97, 0.9, 0.75)
+	var paper := Color(0.84, 0.12, 0.46) if main_one else Color(0.97, 0.9, 0.75)
 	var ink := Color(1.0, 0.95, 0.83) if main_one else Color(0.2, 0.11, 0.07)
-	for q in [["normal", paper, 14.0], ["hover", paper.lightened(0.16) if main_one else Color(1.0, 0.8, 0.42), 26.0], ["pressed", paper.darkened(0.16), 20.0]]:
+	for q in [["normal", paper, 14.0], ["hover", paper.lightened(0.16) if main_one else Color(1.0, 0.78, 0.9), 26.0], ["pressed", paper.darkened(0.16), 20.0]]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = q[1]
 		sb.set_corner_radius_all(9)
@@ -480,7 +480,7 @@ func _plate(text: String, cb: Callable, tab: Color, main_one := false) -> Button
 		b.add_theme_color_override(n, ink)
 	return b
 
-const PLATE_TABS := [Color(0.95, 0.68, 0.2), Color(0.88, 0.4, 0.14), Color(0.68, 0.17, 0.12), Color(0.1, 0.42, 0.44)]
+const PLATE_TABS := [Color(0.5, 0.2, 0.95), Color(1.0, 0.16, 0.55), Color(0.05, 0.72, 0.74), Color(0.93, 0.66, 0.22)]
 
 ## New Game: how tough should it be? The menu buttons make way for three choices.
 func _pick_difficulty(menu: VBoxContainer) -> void:
