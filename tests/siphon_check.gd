@@ -64,6 +64,11 @@ func _process(_d: float) -> void:
 			top_y = maxf(top_y, sg.bed.pos[i].y)
 		print("stones moving %d, highest %.3f above the bed" % [sg.bed.moving.size(), top_y - sg.floor_top])
 		assert(top_y > sg.floor_top + 0.02, "no stones lifted inside the tube")
+		var up := 0
+		for i in sg.bed.moving:
+			up += int(sg.bed.pos[i].y > sg.floor_top + 0.015)
+		assert(up <= 14 and sg.bed.moving.size() < 130, "too many stones: %d up the tube, %d moving" % [up, sg.bed.moving.size()])
+		assert(sg.bed.under_i.visible and sg.bed.under.instance_count > 1000, "no stones underneath")
 		var mx := 0.0
 		for v in sg.hist:
 			mx = maxf(mx, v)
@@ -73,7 +78,7 @@ func _process(_d: float) -> void:
 		var cleaned: float = sg.cleaned_fraction()
 		var bucket: float = sg.bucket_fill
 		print("cleaned %.0f%%, bucket %.0f%%" % [cleaned * 100.0, bucket * 100.0])
-		if cleaned < 0.15 or bucket < 0.1:
+		if cleaned < 0.3 or bucket < 0.1:
 			print("SIPHON FAIL")
 			get_tree().quit()
 			return
@@ -82,5 +87,6 @@ func _process(_d: float) -> void:
 		print("dirt %.1f -> %.1f" % [start_dirt, t.td.dirt])
 		assert(t.td.dirt < start_dirt - 5.0, "dirt not reduced")
 		assert(get_viewport().get_camera_3d() == main.player.cam, "camera not restored")
+		assert(t.front_glass.visible, "the front glass is still away")
 		print("SIPHON OK")
 		get_tree().quit()

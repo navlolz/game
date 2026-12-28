@@ -13,7 +13,7 @@ func _ready() -> void:
 	t.refresh_visuals()
 	main.start_siphon(t)
 	var g = main.siphon_game
-	for v in [["start", 0, 0, 9.0, 0.0], ["left", -0.5, -0.5, 0.34, 0.0], ["left_mid", -0.4, -0.3, 0.8, 0.0], ["right", 0.45, -0.4, 0.55, 0.0], ["turned", -0.2, -0.3, 0.8, 0.8]]:
+	for v in [["close", 0.1, 0.1, 0.34, 0.0], ["start", 0, 0, 9.0, 0.0], ["left", -0.5, -0.5, 0.34, 0.0], ["left_mid", -0.4, -0.3, 0.8, 0.0], ["right", 0.45, -0.4, 0.55, 0.0], ["turned", -0.2, -0.3, 0.8, 0.8]]:
 		g.view_at = Vector3(v[1] * t.W, 0, v[2] * t.D)
 		g.view_dist = minf(v[3], g._farthest())
 		g.view_yaw = v[4]

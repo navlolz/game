@@ -9,6 +9,7 @@ const PEBBLE := preload("res://shaders/pebble.gdshader")
 const BIN := 0.025                # look-up cell for "which stones are near here"
 const MAX_DIP := 0.022
 const MAX_MOVING := 420
+const MAX_IN_TUBE := 7            # a siphon lifts the muck; only a few stones tumble in the tube, and they drop back
 var HC := 0.016                   # height-map cell
 const SHOW_FAR := 2.4             # metres past the tank's width where the stones have shrunk away
 
@@ -37,7 +38,7 @@ var himg: Image
 var htex: ImageTexture
 var hdirty := false
 var cell_dirty := {}
-var moving := {}                  # stone -> [velocity, spin axis * speed, seconds]
+var moving := {}                  # stone -> [velocity, spin axis * speed, seconds, (up the siphon)]
 var carried := {}                 # stone -> [node, local offset, seconds]
 var stone_vol := 0.0              # how much one stone raises its height cell
 var suck_at := Vector3.ZERO       # the siphon's tube, while it runs
@@ -52,6 +53,12 @@ var _rng := RandomNumberGenerator.new()
 var _color: Color
 var _nx := 1
 var _step := 0.01
+
+# the stones underneath: they never move, but sink and rise with the bed (in the shader). Only drawn up close.
+const UNDER_NEAR := 0.75
+var under: MultiMesh
+var under_i: MultiMeshInstance3D
+var under_mat: ShaderMaterial
 
 # stones packed against the front and side glass, seen from the side
 var wall: MultiMesh
@@ -106,6 +113,14 @@ func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: flo
 	_plan_wall(sm)
 	mmi.custom_aabb = AABB(Vector3(-W * 0.5, 0, -D * 0.5), Vector3(W, 0.4, D))
 	add_child(mmi)
+	under_mat = mat.duplicate()
+	under_mat.set_shader_parameter("under", 1.0)
+	under_mat.set_shader_parameter("grow", 1.0)
+	under_i = MultiMeshInstance3D.new()
+	under_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	under_i.custom_aabb = mmi.custom_aabb
+	under_i.visible = false
+	add_child(under_i)
 	pos.resize(count)
 	rad.resize(count)
 	bas.resize(count)
@@ -219,6 +234,49 @@ func _lay(n: int) -> void:
 		hgrid[_hc(p)].append(i)
 	ready_n = last
 	mm.visible_instance_count = ready_n
+
+## The packed layer below the loose stones (sand has its grains in the shader), laid the first time somebody looks this closely.
+func _lay_under() -> void:
+	var um := SphereMesh.new()
+	um.radius = 1.0
+	um.height = 2.0
+	um.radial_segments = 7
+	um.rings = 2
+	um.material = under_mat
+	var rng := RandomNumberGenerator.new()
+	rng.seed = count
+	var st := size * 0.92
+	var row := st * 0.87
+	var ux := maxi(1, int(W / st))
+	var n := ux * maxi(1, int(D / row))
+	under = MultiMesh.new()
+	under.transform_format = MultiMesh.TRANSFORM_3D
+	under.use_colors = true
+	under.use_custom_data = true
+	under.mesh = um
+	under.instance_count = n
+	for i in range(n):
+		@warning_ignore("integer_division")
+		var iz := i / ux
+		var x := clampf(((i % ux) + 0.5 * (iz & 1) + rng.randf_range(0.2, 0.8)) * st - W * 0.5, -W * 0.5 + st * 0.5, W * 0.5 - st * 0.5)
+		var z := clampf((iz + rng.randf_range(0.2, 0.8)) * row - D * 0.5, -D * 0.5 + st * 0.5, D * 0.5 - st * 0.5)
+		var rr := st * rng.randf_range(0.56, 0.72)
+		var sq := rng.randf_range(0.65, 0.85)
+		var sc := Vector3(rr, rr * sq, rr * rng.randf_range(0.8, 1.0))
+		if kind == "coral":
+			sc = Vector3(rr * rng.randf_range(1.0, 1.5), rr * 0.6, rr * rng.randf_range(0.6, 0.85))
+		# upright, so the shader can lift it straight up by the height of the bed
+		under.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(sc),
+			Vector3(x, top - sc.y * rng.randf_range(0.35, 0.75), z)))
+		under.set_instance_color(i, _tone())
+		under.set_instance_custom_data(i, Color(x / W + 0.5, z / D + 0.5, 1.0 / sc.y, 0.0))
+	under_mat.set_shader_parameter("hmap", htex)
+	under_i.multimesh = under
+
+## A look shared by all the stones.
+func look(key: String, v) -> void:
+	mat.set_shader_parameter(key, v)
+	under_mat.set_shader_parameter(key, v)
 
 func _plan_wall(sm: Mesh) -> void:
 	var st := 0.0072 if sandy else size * 0.86
@@ -479,6 +537,12 @@ func _inside(p: Vector3, r: float) -> Vector3:
 var _shown := -1.0
 
 func set_far(d: float) -> void:
+	var close := d < W + UNDER_NEAR
+	if close != under_i.visible:
+		if close and under == null and not sandy:
+			_lay_under()
+		under_i.visible = close
+		tank._sub_mat.set_shader_parameter("deep", 1.0 if close else 0.0)
 	var k := clampf((W + SHOW_FAR - d) / 0.8, 0.0, 1.0)
 	if k == _shown:
 		return
@@ -520,14 +584,14 @@ func _process(delta: float) -> void:
 		var r := rad[i]
 		m[2] += delta
 		var in_tube := false
-		if suck_r > 0.0:
+		if suck_r > 0.0 and m.size() > 3:
 			var dx := p.x - suck_at.x
 			var dz := p.z - suck_at.z
 			var dd := sqrt(dx * dx + dz * dz)
 			if dd < suck_r and p.y < suck_at.y + suck_h * 1.6:
 				# tumbling in the rising water: heavy stones only climb so far, then drop back
 				in_tube = true
-				var lift := 0.34 * (1.0 - (p.y - suck_at.y) / suck_h) + 0.1 * sin(m[2] * 9.0 + i)
+				var lift := 0.27 * (1.0 - (p.y - suck_at.y) / (suck_h * 0.6)) + 0.08 * sin(m[2] * 9.0 + i)
 				v.y += (lift - v.y) * minf(1.0, delta * 9.0)
 				v.x += (-dz * 5.0 + sin(m[2] * 13.0 + i * 1.7) * 0.07 - v.x) * delta * 8.0
 				v.z += (dx * 5.0 + cos(m[2] * 11.0 + i * 2.3) * 0.07 - v.z) * delta * 8.0
@@ -600,13 +664,20 @@ func _process(delta: float) -> void:
 func _suck(delta: float) -> void:
 	if sandy and suck_at.y < ground(suck_at.x, suck_at.z) + 0.02:
 		_heap(suck_at, suck_r * 2.4, _scoop(suck_at, suck_r * 1.3, delta * 0.02), suck_r * 1.2)
+	var tumbling := 0
+	for i in moving:
+		if pos[i].y > suck_at.y + 0.02 and Vector2(pos[i].x - suck_at.x, pos[i].z - suck_at.z).length() < suck_r:
+			tumbling += 1
 	for i in near(suck_at, suck_r + 0.012):
 		var d := pos[i] - suck_at
 		var y := d.y
 		d.y = 0.0
 		var l := d.length()
 		if l < suck_r - rad[i]:
-			if not moving.has(i) and randf() < delta * 7.0:
-				_wake(i, Vector3(0, 0.12, 0))
-		elif y < 0.03 and l < suck_r + rad[i] + 0.004:
+			if not moving.has(i) and tumbling < MAX_IN_TUBE and randf() < delta * 2.0:
+				tumbling += 1
+				_wake(i, Vector3(0, 0.1, 0))
+				if moving.has(i):
+					moving[i].append(true)          # one of the few that go up the tube
+		elif y < 0.03 and l < suck_r + rad[i] + 0.004 and (moving.has(i) or moving.size() < 70 and randf() < delta * 14.0):
 			_wake(i, d.normalized() * 0.035 + Vector3(0, 0.02, 0) if not moving.has(i) else d.normalized() * 0.01)

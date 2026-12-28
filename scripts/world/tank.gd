@@ -15,6 +15,7 @@ var water_h := 0.45
 var water_root: Node3D
 var water_mat: StandardMaterial3D
 var glass_mat: ShaderMaterial
+var front_glass: MeshInstance3D
 var substrate: MeshInstance3D
 var light: SpotLight3D          # the tank light, shining straight down through the water
 var spill: OmniLight3D          # soft glow the lit tank throws on the room around it
@@ -87,7 +88,7 @@ func _build() -> void:
 	glass_mat.shader = GLASS_SHADER
 	glass_mat.set_shader_parameter("half_size", Vector3(W * 0.5, H * 0.5, D * 0.5))
 	glass_mat.set_shader_parameter("center_y", gy)
-	Mk.box(self, Vector3(W, H, 0.008), glass_mat, Vector3(0, gy, D * 0.5))
+	front_glass = Mk.box(self, Vector3(W, H, 0.008), glass_mat, Vector3(0, gy, D * 0.5))
 	Mk.box(self, Vector3(W, H, 0.008), glass_mat, Vector3(0, gy, -D * 0.5))
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(W * 0.5, gy, 0))
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(-W * 0.5, gy, 0))
@@ -1440,6 +1441,7 @@ func _update_substrate(dirt: float) -> void:
 		bed = null
 		_sub_mat.set_shader_parameter("bumpy", 0.0)
 		_sub_mat.set_shader_parameter("loose", 0.0)
+		_sub_mat.set_shader_parameter("deep", 0.0)
 
 var feeding := false            # somebody is holding the food over the water
 var feed_spot := Vector3.ZERO
@@ -1595,7 +1597,7 @@ var bed: GravelBed              # the loose stones on top (made the first time y
 func _sub_set(key: String, v) -> void:
 	_sub_mat.set_shader_parameter(key, v)
 	if bed:
-		bed.mat.set_shader_parameter(key, v)
+		bed.look(key, v)
 
 func get_bed() -> GravelBed:
 	if bed == null and _sub_mat != null:
@@ -1610,7 +1612,7 @@ func get_bed() -> GravelBed:
 		for k in ["dirt", "caustic", "caustic_color", "heat", "heat_pos"]:
 			var v = _sub_mat.get_shader_parameter(k)
 			if v != null:
-				bed.mat.set_shader_parameter(k, v)
+				bed.look(k, v)
 	return bed
 
 const FLOW_SHADER := preload("res://shaders/water_flow.gdshader")

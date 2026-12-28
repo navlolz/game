@@ -9,14 +9,19 @@ uniform vec3 heat_pos = vec3(0.0);
 uniform float heat = 0.0;
 uniform float sandy = 0.0;
 uniform float gloss = 0.0;
+uniform float under = 0.0;           // 1 = the packed layer below: follows the height of the bed
+uniform sampler2D hmap : filter_linear, repeat_disable, hint_default_black;
 #include "res://shaders/caustics.gdshaderinc"
 varying vec3 wp;
 varying vec3 tone;
 
 void vertex() {
 	VERTEX *= grow;
+	if (under > 0.5) {
+		VERTEX.y += textureLod(hmap, INSTANCE_CUSTOM.xy, 0.0).r * INSTANCE_CUSTOM.z;
+	}
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	tone = COLOR.rgb * mix(mix(0.62, 0.97, sandy), 1.0, smoothstep(-0.8, 0.5, (MODEL_NORMAL_MATRIX * NORMAL).y));     // darker down between the stones
+	tone = COLOR.rgb * mix(mix(0.62, 0.97, sandy), 1.0, smoothstep(-0.8, 0.5, (MODEL_NORMAL_MATRIX * NORMAL).y)) * mix(1.0, 0.6, under);     // darker down between the stones
 }
 
 void fragment() {

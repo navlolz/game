@@ -17,6 +17,8 @@ uniform vec2 half_size = vec2(0.5);
 uniform float bumpy = 0.0;
 uniform float loose = 0.0;           // 1 = real stones lie on it and stand against the glass
 
+uniform float deep = 0.0;            // 1 = real stones cover it completely: only shadow shows between them
+
 varying vec3 wp;
 varying vec3 wn;
 
@@ -79,6 +81,38 @@ void fragment() {
 	col = mix(col, vec3(0.25, 0.3, 0.1), dirt * 0.5);
 	if (loose > 0.0) {
 		col = mix(col, mix(max(col, color.rgb * 0.3) * 0.62, col * 0.6, sandy), loose);     // the packed layer under the loose stones
+	}
+	if (deep > 0.5 && wn.y > 0.5) {
+		if (sandy < 0.5) {
+			col = color.rgb * 0.16;
+		} else {
+			// sand seen from very close: every grain a rounded little stone of its own
+			vec2 q = uv / 0.00135;
+			vec2 iq = floor(q);
+			vec2 fq = fract(q);
+			float a1 = 8.0;
+			vec2 to = vec2(0.0);
+			vec2 id = vec2(0.0);
+			for (int y = -1; y <= 1; y++) {
+				for (int x = -1; x <= 1; x++) {
+					vec2 g = vec2(float(x), float(y));
+					vec2 v = g + 0.1 + 0.8 * h2(iq + g) - fq;
+					float d = dot(v, v) / (0.6 + 0.6 * h1(iq + g + 3.0));
+					if (d < a1) { a1 = d; to = v; id = iq + g; }
+				}
+			}
+			float far = clamp(length(fwidth(q)) * 1.1 - 0.35, 0.0, 1.0);      // too small to see: no shimmer
+			float t1 = h1(id);
+			float t2 = h1(id + 31.0);
+			vec3 gc = color.rgb * vec3(1.03, 0.97, 0.87) * (0.62 + 0.5 * t1);
+			gc = mix(gc, vec3(0.42, 0.3, 0.2), step(0.93, t2) * 0.7);
+			gc = mix(gc, vec3(0.95, 0.93, 0.88), step(t2, 0.12) * 0.5);
+			gc *= mix(1.0, 0.45, smoothstep(0.12, 0.75, a1));
+			gc = mix(gc, vec3(0.25, 0.3, 0.1), dirt * 0.5) * 0.7;
+			col = mix(gc, col, far);
+			vec3 up = normalize(wn + vec3(-to.x, 0.0, -to.y) * 1.1 * (1.0 - far));
+			NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+		}
 	}
 	ALBEDO = col;
 	ROUGHNESS = mix(0.55 + 0.4 * (1.0 - stone), 0.9, sandy);

@@ -93,6 +93,7 @@ func setup(t, m) -> void:
 	_reset_view()
 	_move_view(1.0)
 	cam.make_current()
+	tank.front_glass.visible = false        # you are leaning in: nothing hazy in front of the gravel
 	target = Vector3(0, floor_top, 0)
 	# look down into the bucket from just in front of it, in the tank's own frame
 	var wr: Node3D = tank.water_root
@@ -138,31 +139,43 @@ func cleaned_fraction() -> float:
 			s += cells[i]
 	return clampf(1.0 - s / start_sum, 0.0, 1.0)
 
-const CLEAN_AT := 0.25        # a patch below a quarter of its dirt is "clean" (and the rest whisks away)
+const CLEAN_AT := 0.35        # a patch below a third of its dirt is "clean" (and the rest whisks away)
 var start_cells := PackedFloat32Array()
+var sweep := 0.0              # seconds left of the last bits whisking away once it is nearly clean
+var shown := 0.0              # the percentage on screen runs up to the real one
+var bar: ProgressBar
+var sparks: Array[CPUParticles3D] = []
+var _spark_i := 0
+const GOOD_ENOUGH := 0.85     # corners and spots under the decorations can't be reached: the rest comes along
 var _combo := 0               # patches cleared in quick succession: each "pop" a little higher
 var _combo_t := 0.0
 
 const MULM_PER_CELL := 5
-func _update_mulm() -> void:
+func _update_mulm(only := []) -> void:
 	var mm := mulm.multimesh
 	var rng := RandomNumberGenerator.new()
-	for i in range(cells.size()):
-		var ix := i % nx
-		var iz := i / nx
+	for i in (only if not only.is_empty() else range(cells.size())):
+		var ix: int = i % nx
+		@warning_ignore("integer_division")
+		var iz: int = i / nx
 		var d := cells[i]
+		# loosened muck slides towards the siphon before it goes up
+		var pull := Vector3.ZERO
+		if siphon != null and start_cells[i] > 0.0:
+			pull = (siphon.position - _cell_pos(ix, iz)) * Vector3(1, 0, 1)
+			pull = pull.limit_length(CELL * 1.6) * clampf(1.0 - d / start_cells[i], 0.0, 1.0) * 0.8 * float(sweep <= 0.0)
 		for k in range(MULM_PER_CELL):
 			rng.seed = i * 7919 + k * 131
 			# two big fluffy mounds and a scatter of darker debris crumbs per patch: dark brown on the
 			# pale gravel so you can see at a glance what still needs vacuuming
 			var crumb := k >= 2
-			var p := _cell_pos(ix, iz) + Vector3(rng.randf_range(-0.02, 0.02), 0.001 + k * 0.0004, rng.randf_range(-0.02, 0.02))
+			var p := _cell_pos(ix, iz) + Vector3(rng.randf_range(-0.02, 0.02), 0.001 + k * 0.0004, rng.randf_range(-0.02, 0.02)) + pull
 			var r := CELL * (rng.randf_range(0.08, 0.14) if crumb else rng.randf_range(0.32, 0.55)) * sqrt(d)
 			var hgt := (0.002 + 0.003 * d) if crumb else (0.0025 + 0.006 * d)
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(maxf(r, 0.0001), hgt,
 				maxf(r, 0.0001) * rng.randf_range(0.5, 0.95)))
 			mm.set_instance_transform(i * MULM_PER_CELL + k, Transform3D(b, p))
-			var c := Color(0.11, 0.075, 0.035).lerp(Color(0.24, 0.16, 0.06), rng.randf())
+			var c := Color(0.09, 0.07, 0.042).lerp(Color(0.19, 0.145, 0.08), rng.randf())
 			if crumb:
 				c = Color(0.07, 0.06, 0.04).lerp(Color(0.2, 0.17, 0.08), rng.randf())   # leaf bits, waste
 			c.a = clampf(d * 1.9, 0.0, 0.95)
@@ -176,10 +189,8 @@ func _build_scene() -> void:
 	cm.height = 2.0
 	cm.radial_segments = 8
 	cm.rings = 4
-	var mmat := StandardMaterial3D.new()
-	mmat.vertex_color_use_as_albedo = true
-	mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mmat.roughness = 1.0
+	var mmat := ShaderMaterial.new()
+	mmat.shader = preload("res://shaders/mulm.gdshader")
 	cm.material = mmat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -368,6 +379,46 @@ func _build_scene() -> void:
 	sound.volume_db = -20.0
 	sound.stream = Sfx.sounds.get("siphon")
 	add_child(sound)
+
+## A little glint where a patch of gravel comes up clean.
+func _twinkle(at: Vector3) -> void:
+	if sparks.is_empty():
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.014, 0.014)
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/twinkle.gdshader")
+		m.render_priority = 4
+		qm.material = m
+		for k in range(8):
+			var e := CPUParticles3D.new()
+			e.mesh = qm
+			e.amount = 5
+			e.lifetime = 0.55
+			e.one_shot = true
+			e.explosiveness = 0.75
+			e.emitting = false
+			e.local_coords = false
+			e.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			e.emission_box_extents = Vector3(CELL * 0.5, 0.002, CELL * 0.5)
+			e.direction = Vector3.UP
+			e.spread = 25.0
+			e.initial_velocity_min = 0.02
+			e.initial_velocity_max = 0.05
+			e.gravity = Vector3.ZERO
+			e.scale_amount_min = 0.5
+			e.scale_amount_max = 1.1
+			var c := Curve.new()
+			c.add_point(Vector2(0, 0))
+			c.add_point(Vector2(0.25, 1))
+			c.add_point(Vector2(1, 0))
+			e.scale_amount_curve = c
+			add_child(e)
+			sparks.append(e)
+	var e := sparks[_spark_i % sparks.size()]
+	_spark_i += 1
+	e.position = at + Vector3(0, 0.008, 0)
+	e.restart()
+	e.emitting = true
 
 ## Tube path from the top of the gravel tube, over the tank rim, down into the bucket.
 func _hose_points() -> PackedVector3Array:
@@ -579,6 +630,15 @@ func _build_overlay() -> void:
 	info.add_theme_font_size_override("normal_font_size", 17)
 	info.add_theme_font_size_override("bold_font_size", 17)
 	v.add_child(info)
+	bar = ProgressBar.new()
+	bar.custom_minimum_size = Vector2(340, 26)
+	bar.add_theme_font_size_override("font_size", 17)
+	for q in [["background", Color(0.24, 0.15, 0.38)], ["fill", Color(0.05, 0.62, 0.66)]]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = q[1]
+		sb.set_corner_radius_all(4)
+		bar.add_theme_stylebox_override(q[0], sb)
+	v.add_child(bar)
 	# close-up of the bucket so you can watch it fill
 	var svc := SubViewportContainer.new()
 	svc.custom_minimum_size = Vector2(340, 200)
@@ -606,7 +666,9 @@ func _update_overlay() -> void:
 		return
 	var s := "Move the mouse to steer the siphon.\n[b]Hold left mouse[/b] to push it into the gravel and suck up the dirt.\n[b]%s%s%s%s[/b] move the view, [b]wheel[/b] zooms, [b]right mouse[/b] turns it, [b]R[/b] resets.\n\n" % [Game.key_name("move_forward"),
 		Game.key_name("move_left"), Game.key_name("move_back"), Game.key_name("move_right")]
-	s += "Gravel cleaned: [b]%d%%[/b]\n" % int(cleaned_fraction() * 100.0)
+	s += "[b]Sparkling clean![/b]\n" if spotless else "Gravel cleaned: [b]%d%%[/b]\n" % int(shown)
+	bar.value = shown
+	bar.modulate = Color(1, 1, 1).lerp(Color(0.6, 1.35, 1.0), shown / 100.0)
 	s += "Bucket: [b]%d%%[/b] full%s" % [int(bucket_fill * 100.0), "  - nearly full!" if bucket_fill > 0.85 else ""]
 	info.text = s
 
@@ -734,46 +796,51 @@ func _process(delta: float) -> void:
 	_move_view(delta)
 	# steer: follow the mouse, a little sluggish like a real tube in water
 	var p := siphon.position
-	p.x = lerpf(p.x, target.x, clampf(delta * 10.0, 0.0, 1.0))
-	p.z = lerpf(p.z, target.z, clampf(delta * 10.0, 0.0, 1.0))
-	depth = move_toward(depth, 1.0 if pressing else 0.0, delta * 4.0)
+	p.x = lerpf(p.x, target.x, clampf(delta * 15.0, 0.0, 1.0))
+	p.z = lerpf(p.z, target.z, clampf(delta * 15.0, 0.0, 1.0))
+	depth = move_toward(depth, 1.0 if pressing else 0.0, delta * 7.0)
 	p.y = floor_top + 0.035 * (1.0 - depth) - 0.022 * depth
 	siphon.position = p
 	var sucking := pressing and depth > 0.6 and bucket_fill < 1.0
 	_combo_t -= delta
 	var removed := 0.0
+	var touched := []
 	if sucking:
 		var ix := int((p.x + nx * CELL * 0.5) / CELL)
 		var iz := int((p.z + nz * CELL * 0.5) / CELL)
-		for dz in range(-2, 3):
-			for dx in range(-2, 3):
+		for dz in range(-3, 4):
+			for dx in range(-3, 4):
 				var cx := ix + dx
 				var cz := iz + dz
 				if cx < 0 or cz < 0 or cx >= nx or cz >= nz:
 					continue
 				var cp := _cell_pos(cx, cz)
 				var dist := Vector2(cp.x - p.x, cp.z - p.z).length()
-				var reach := 1.0 - smoothstep(TUBE_R + CELL * 0.3, TUBE_R + CELL * 1.5, dist)   # a wide pull
+				var reach := 1.0 - smoothstep(TUBE_R + CELL * 0.5, TUBE_R + CELL * 2.0, dist)   # a wide pull
 				if reach <= 0.0:
 					continue
 				var i := cz * nx + cx
 				if cells[i] <= 0.0:
 					continue
-				var take := minf(cells[i], delta * 5.5 * reach)
+				var take := minf(cells[i], delta * 13.0 * reach)
 				cells[i] -= take
 				removed += take
+				touched.append(i)
 				if cells[i] <= start_cells[i] * CLEAN_AT:
 					# patch done: the last wisps get sucked away at once, with a little rising "pop"
 					removed += cells[i]
 					cells[i] = 0.0
 					_combo = _combo + 1 if _combo_t > 0.0 else 0
 					_combo_t = 1.2
-					Sfx.play("click", -14.0, 0.9 + minf(_combo, 12) * 0.06)
+					if _combo < 3 or _combo % 2 == 0:
+						Sfx.play("click", -14.0, 0.9 + minf(_combo, 24) * 0.035)
+					_twinkle(cp)
 		bucket_fill = minf(1.0, bucket_fill + delta * 0.028)
 		var dirt_now := clampf(removed / maxf(delta, 0.001) * 0.9, 0.0, 1.0)
 		bucket_dirt += dirt_now * delta * 0.028
 		intake = lerpf(intake, dirt_now, clampf(delta * 2.5, 0.0, 1.0))
-		_update_mulm()
+		if not touched.is_empty():
+			_update_mulm(touched)
 		if not sound.playing:
 			sound.play()
 	else:
@@ -814,8 +881,6 @@ func _process(delta: float) -> void:
 			var r := randf()
 			if r < 0.12:
 				_spawn_bit(2)                  # air bubble
-			elif r < 0.2:
-				_spawn_bit(1)                  # stray piece of gravel
 			elif randf() < intake * 1.3:
 				_spawn_bit(0)                  # mulm / debris
 	_update_bits(delta, sucking)
@@ -827,13 +892,26 @@ func _process(delta: float) -> void:
 	bucket_water.position = bucket_pos + Vector3(0, 0.012 + bh * 0.5, 0)
 	var murk := clampf(bucket_dirt / maxf(bucket_fill, 0.01) * 2.2, 0.0, 1.0)
 	bucket_mat.albedo_color = Color(0.62, 0.78, 0.82, 0.25).lerp(Color(0.36, 0.26, 0.1, 0.8), murk)
+	shown = move_toward(shown, cleaned_fraction() * 100.0, delta * 90.0)
 	_update_overlay()
-	if not spotless and start_sum > 0.5 and cleaned_fraction() >= 0.92:
+	if sweep > 0.0:
+		sweep = maxf(0.0, sweep - delta)
+		for i in range(cells.size()):
+			if cells[i] > 0.0:
+				cells[i] = maxf(0.0, cells[i] - delta * 2.4)
+				if cells[i] == 0.0 and randf() < 0.3:
+					@warning_ignore("integer_division")
+					_twinkle(_cell_pos(i % nx, i / nx))
+				if sweep == 0.0:
+					cells[i] = 0.0
+		_update_mulm()
+	if not spotless and start_sum > 0.5 and cleaned_fraction() >= GOOD_ENOUGH:
 		spotless = true
+		sweep = 0.7
 		Sfx.play("achievement", -8.0)
 		Game.reputation = minf(100.0, Game.reputation + 0.5)
 		Game.emit_signal("notify", "Spotless! The gravel is sparkling clean.", Color(0.6, 1, 0.9))
-	if bucket_fill >= 1.0 and not finished:
+	if bucket_fill >= 1.0 and not finished and sweep <= 0.0:
 		Game.emit_signal("notify", "The bucket is full!", Color(0.7, 0.9, 1))
 		main.hud.close_panel()
 
@@ -842,6 +920,7 @@ func finish() -> void:
 	if finished:
 		return
 	finished = true
+	tank.front_glass.visible = true
 	if is_instance_valid(bed):
 		bed.suck_r = 0.0
 	if sound.playing:
