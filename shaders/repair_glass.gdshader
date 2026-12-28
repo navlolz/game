@@ -7,10 +7,10 @@ void fragment() {
 	float ro = rough;
 	vec3 nrm = NORMAL;
 	vec3 shine;
-	vec2 p = paint(col, ro, nrm, VERTEX, VIEW, VIEW_MATRIX * MODEL_MATRIX, INV_VIEW_MATRIX, shine);
+	vec3 p = paint(col, ro, nrm, VERTEX, VIEW, VIEW_MATRIX * MODEL_MATRIX, INV_VIEW_MATRIX, shine);
 	NORMAL = nrm;
 	ALBEDO = col;
 	ROUGHNESS = ro;
 	EMISSION = lights(p.x) + shine;
-	ALPHA = clamp(max((COLOR.a > 0.25 ? 1.0 : COLOR.a) + 0.25 * pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0), max(p.x * 0.96, p.y * 0.9)) + min(EMISSION.r, 1.0) * 0.6, 0.0, 1.0);
+	ALPHA = clamp(max((COLOR.a > 0.25 ? 1.0 : COLOR.a) + 0.25 * pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0), max(p.z, p.y * 0.9)) + min(EMISSION.r, 1.0) * 0.6, 0.0, 1.0);
 }

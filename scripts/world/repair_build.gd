@@ -32,9 +32,9 @@ const TANKS := [
 	{"name": "7 gallon aquarium", "size": Vector3(0.42, 0.26, 0.24), "item": "kit_10", "pay": 60.0, "day": 8},
 	{"name": "20 gallon aquarium", "size": Vector3(0.76, 0.31, 0.31), "item": "kit_29", "pay": 72.0, "day": 10},
 	{"name": "29 gallon aquarium", "size": Vector3(0.76, 0.46, 0.31), "item": "kit_29", "pay": 86.0, "day": 13}]
-## colours of the dirt: [slime, crust]
-const DIRT := {"green": [Color(0.10, 0.17, 0.03), Color(0.26, 0.30, 0.08)], "brown": [Color(0.13, 0.08, 0.03), Color(0.33, 0.22, 0.10)],
-	"lime": [Color(0.60, 0.58, 0.50), Color(0.82, 0.80, 0.74)]}
+## colours of the dirt, dark and light, and which kind it is for the shader
+const DIRT := {"brown": [Color(0.155, 0.125, 0.03), Color(0.37, 0.305, 0.1), 0.0], "green": [Color(0.13, 0.23, 0.05), Color(0.36, 0.43, 0.13), 1.0],
+	"lime": [Color(0.72, 0.73, 0.71), Color(0.90, 0.885, 0.84), 2.0], "dust": [Color(0.27, 0.245, 0.165), Color(0.50, 0.475, 0.36), 3.0]}
 
 ## what a thing is made of, kept in the alpha of its colour (repair_dirt.gdshaderinc draws it)
 const RUBBER := 0.9
@@ -72,7 +72,7 @@ static func parts(gear: String, size := 0) -> Array:
 			{"id": "body", "name": "Canister", "home": Vector3(0, 0.1, 0), "dirt": "green"}]
 		"pump": return [
 			{"id": "stone", "name": "Air stone and hose", "home": Vector3(0.15, 0.02, 0.0), "dirt": "green"},
-			{"id": "cover", "name": "Cover", "home": Vector3(0, 0.055, 0), "dirt": "brown", "screws": [Vector3(-0.055, 0.0785, 0.033), Vector3(0.055, 0.0785, 0.033), Vector3(-0.055, 0.0785, -0.033), Vector3(0.055, 0.0785, -0.033)]},
+			{"id": "cover", "name": "Cover", "home": Vector3(0, 0.055, 0), "dirt": "dust", "screws": [Vector3(-0.055, 0.0785, 0.033), Vector3(0.055, 0.0785, 0.033), Vector3(-0.055, 0.0785, -0.033), Vector3(0.055, 0.0785, -0.033)]},
 			{"id": "diaphragm", "name": "Diaphragm", "home": Vector3(0.03, 0.052, 0), "dirt": "brown"},
 			{"id": "body", "name": "Base", "home": Vector3(0, 0.02, 0), "dirt": "brown"}]
 		"heater": return [
@@ -84,8 +84,8 @@ static func parts(gear: String, size := 0) -> Array:
 			var s: Vector3 = TANKS[size].size
 			var wide := size > 0
 			var out := [
-			{"id": "hood", "name": "Hood", "home": Vector3(0, s.y + 0.027, 0), "dirt": "brown", "slot": Vector3(0.58, 0, -0.17) if wide else Vector3(0.34, 0, -0.17)},
-			{"id": "lamp", "name": "Lamp and reflector", "home": Vector3(0, s.y + 0.01, 0), "dirt": "brown", "slot": Vector3(0.58, 0, 0.05) if wide else Vector3(0.34, 0, 0.04)},
+			{"id": "hood", "name": "Hood", "home": Vector3(0, s.y + 0.027, 0), "dirt": "dust", "slot": Vector3(0.58, 0, -0.17) if wide else Vector3(0.34, 0, -0.17)},
+			{"id": "lamp", "name": "Lamp and reflector", "home": Vector3(0, s.y + 0.01, 0), "dirt": "dust", "slot": Vector3(0.58, 0, 0.05) if wide else Vector3(0.34, 0, 0.04)},
 			{"id": "ornament", "name": "Castle", "home": Vector3(-0.06, 0.0775, 0), "dirt": "green", "slot": Vector3(0.5, 0, 0.2) if wide else Vector3(0.28, 0, 0.2)},
 			{"id": "body", "name": "Aquarium", "home": Vector3(0, s.y * 0.5, 0), "dirt": "lime", "glass": true}]
 			for d in out:
@@ -374,7 +374,7 @@ static func part(gear: String, d: Dictionary, broken: bool) -> MeshInstance3D:
 	m.set_shader_parameter("slime", dirt[0])
 	m.set_shader_parameter("crust", dirt[1])
 	m.set_shader_parameter("rough", 0.12 if d.get("glass", false) else 0.38)
-	m.set_shader_parameter("slimy", 1.0 if d.dirt == "green" else 0.0)
+	m.set_shader_parameter("kind", dirt[2])
 	m.set_shader_parameter("whole", 0.0)
 	# the maker's plate: [which one, middle, size, how far to the front]
 	var pl: Array = {"hob_body": [0, Vector2(-0.03, -0.02), Vector2(0.104, 0.026), 0.055], "canister_body": [1, Vector2(0, 0.022), Vector2(0.116, 0.029), 0.03],
@@ -387,6 +387,8 @@ static func part(gear: String, d: Dictionary, broken: bool) -> MeshInstance3D:
 		m.set_shader_parameter("plate_z", pl[3])
 	var mi := g.commit(null, m)
 	m.set_shader_parameter("span", mi.mesh.get_aabb().size.length())
+	if gear == "tank" and d.id == "body":
+		m.set_shader_parameter("rise", Vector2(-tk.y * 0.5, tk.y * 0.5))
 	return mi
 
 ## An open box: four walls and a floor.

@@ -9,7 +9,8 @@ uniform float cell = 1.0;
 uniform float across = 1.0;
 uniform vec3 slime = vec3(0.10, 0.13, 0.03);
 uniform vec3 crust = vec3(0.30, 0.22, 0.12);
-uniform float slimy = 0.0;         // 1 = wet algae, 0 = dry crust
+uniform float kind = 0.0;          // 0 = slime from a filter, 1 = algae, 2 = limescale, 3 = dust and grime
+uniform vec2 rise = vec2(0.0);     // lowest and highest point, for water marks (the same = no water stood in it)
 uniform float rough = 0.4;
 uniform float metal = 0.0;
 uniform float flash = 0.0;
@@ -164,10 +165,103 @@ vec3 room(vec3 r, float ro) {
 }
 
 // x = how covered with dirt, y = foam
-vec2 paint(inout vec3 col, inout float ro, inout vec3 nrm, vec3 at, vec3 view, mat4 view_model, mat4 inv_view, out vec3 shine) {
+float fbm(vec3 p) {
+	return vn(p) * 0.5 + vn(p * 2.03 + 3.1) * 0.27 + vn(p * 4.1 + 7.7) * 0.15 + vn(p * 8.3 + 1.3) * 0.08;
+}
+
+// What the gunk looks like at this spot: its colour, how thick it lies (0 = you see right through it), how dull it is
+// and how far it stands out.
+void gunk_look(float far, out vec3 col, out float thick, out float ro, out float hgt) {
+	float near = 1.0 - far;
+	float fine = mix(vn(lp * 620.0), 0.5, far);
+	if (kind > 2.5) {
+		// years of dust: a soft grey-brown layer, thicker on top, with greasy smudges and fluff
+		float a = fbm(lp * 34.0);
+		float up = smoothstep(-0.2, 0.9, ln.y);
+		float fluff = smoothstep(0.62, 0.8, vn(lp * vec3(420.0, 160.0, 420.0) + 6.0 * vn(lp * 60.0))) * near;
+		float smear = smoothstep(0.45, 0.75, vn(lp * vec3(18.0, 60.0, 34.0)));
+		thick = clamp(0.5 + 0.35 * up + 0.5 * (a - 0.5) - 0.22 * smear * (1.0 - up), 0.3, 0.97);
+		col = mix(slime, crust, clamp(0.25 + 0.55 * up + 0.7 * (a - 0.5), 0.0, 1.0)) * (0.84 + 0.32 * fine);
+		col = mix(col, crust * 1.35, fluff * 0.5);
+		ro = 0.95;
+		hgt = 0.0003 * a + 0.0004 * fluff + 0.00015 * fine;
+	} else if (kind > 1.5) {
+		// limescale: a cloudy film you can still see through, a chalky crust where the water stood, runs and droplet rings
+		float fog = fbm(lp * vec3(13.0, 9.0, 13.0));
+		vec2 dr = cells(lp * 85.0);
+		float ring = (smoothstep(0.24, 0.3, dr.x) * (1.0 - smoothstep(0.3, 0.38, dr.x)) + 0.35 * (1.0 - smoothstep(0.2, 0.3, dr.x))) * near;
+		ring *= smoothstep(0.45, 0.65, vn(lp * 26.0 + 9.0));
+		float grit = smoothstep(0.35, 0.85, vn(lp * 380.0)) * 0.55 + smoothstep(0.4, 0.8, fine) * 0.45;
+		thick = 0.17 + 0.42 * fog * fog * 1.6 + 0.2 * ring;
+		float hard = 0.0;
+		if (rise.y > rise.x) {
+			float h = (lp.y - rise.x) / (rise.y - rise.x);
+			float side = 1.0 - smoothstep(0.5, 0.8, abs(ln.y));
+			float wob = (vn(lp * vec3(16.0, 0.0, 16.0)) - 0.5) * 0.03 + (vn(lp * vec3(95.0, 30.0, 95.0)) - 0.5) * 0.025;
+			float line = h + wob;
+			// the crust at the waterline: a sharp top edge, crumbling away downwards
+			hard = smoothstep(0.93, 0.9, line) * smoothstep(0.70, 0.88, line + 0.09 * (vn(lp * vec3(60.0, 14.0, 60.0)) - 0.5));
+			hard *= 0.45 + 0.75 * fbm(lp * 90.0);
+			// fainter lines from when it slowly dried out
+			float tide = 0.0;
+			tide = max(tide, exp(-pow((line - 0.66) / 0.006, 2.0)) * 0.8);
+			tide = max(tide, exp(-pow((line - 0.52) / 0.004, 2.0)) * 0.55);
+			tide = max(tide, exp(-pow((line - 0.31) / 0.005, 2.0)) * 0.65);
+			tide *= 0.35 + 0.9 * vn(lp * vec3(40.0, 5.0, 40.0));
+			// runs down from the crust
+			float run = smoothstep(0.52, 0.86, vn(vec3(lp.x * 120.0, lp.y * 5.0, lp.z * 120.0))) * 0.6 + smoothstep(0.6, 0.9, vn(vec3(lp.x * 320.0, lp.y * 9.0, lp.z * 320.0))) * 0.4;
+			run *= smoothstep(0.92, 0.8, line) * smoothstep(-0.1, 0.75, h);
+			thick += side * (0.85 * hard + 0.42 * tide + 0.34 * run);
+			thick *= mix(0.62, 1.0, side) * mix(1.0, 0.55, side * smoothstep(0.93, 0.96, line));      // splashes only above the water
+		} else {
+			hard = smoothstep(0.42, 0.72, fbm(lp * 75.0));       // on a heater it bakes on in scales
+			thick += 0.25 + 0.6 * hard;
+		}
+		thick *= 0.78 + 0.34 * grit;
+		// off-white, a bit yellow and rusty where it lies thick
+		float stain = smoothstep(0.45, 0.75, vn(lp * vec3(22.0, 10.0, 22.0) + 4.0));
+		col = mix(slime, crust, clamp(thick, 0.0, 1.0)) * (0.86 + 0.2 * grit);
+		col *= mix(vec3(1.0), vec3(0.93, 0.80, 0.60), stain * (0.25 + 0.6 * clamp(hard, 0.0, 1.0)));
+		thick = clamp(thick, 0.0, 0.97);
+		ro = 0.85;
+		hgt = 0.0001 * grit + clamp(hard, 0.0, 1.0) * (0.0005 + 0.0007 * grit);
+	} else if (kind > 0.5) {
+		// algae: a thin green film, darker mats with hanging threads, hard little dots, a brown dusting here and there
+		float mat = fbm(lp * 30.0);
+		float lush = smoothstep(0.40, 0.66, mat);
+		vec3 q = lp + vec3(vn(lp * 40.0) - 0.5, 0.0, vn(lp * 40.0 + 5.0) - 0.5) * 0.012;
+		float thread = vn(q * vec3(560.0, 48.0, 560.0)) * 0.6 + vn(q * vec3(1100.0, 80.0, 1100.0)) * 0.4;
+		thread = mix(thread, 0.5, far);
+		vec2 dt = cells(lp * 150.0);
+		float dot_ = (1.0 - smoothstep(0.16, 0.24, dt.x)) * near * step(0.5, vn(lp * 60.0));
+		float brown = smoothstep(0.5, 0.75, vn(lp * 17.0 + 11.0));
+		thick = clamp(0.5 + 0.5 * lush + 0.35 * (mat - 0.5) + 0.3 * dot_ + 0.2 * (fine - 0.5), 0.0, 0.98);
+		vec3 film = mix(crust, crust * vec3(1.15, 0.82, 0.55), brown * 0.7) * (0.8 + 0.4 * fine);
+		col = mix(film, slime * (0.45 + 1.15 * thread), lush);
+		col = mix(col, crust * vec3(1.35, 1.4, 1.1), lush * smoothstep(0.66, 0.85, thread) * 0.5);
+		col = mix(col, slime * 0.75, dot_ * (1.0 - lush));
+		ro = mix(0.42, 0.55 + 0.3 * thread, lush);
+		hgt = lush * (0.0006 + 0.0013 * thread) + dot_ * 0.0003 + 0.0001 * fine;
+	} else {
+		// what grows in a filter: a dark, wet, gooey skin, thin and tea-coloured at the edges, with clots and crumbs in it
+		float a = fbm(lp * 42.0);
+		float goo = smoothstep(0.30, 0.62, a);
+		float clot = smoothstep(0.58, 0.78, vn(lp * 125.0) * 0.65 + vn(lp * 270.0) * 0.35);
+		float bit = smoothstep(0.55, 0.95, vn((lp + 0.004 * vec3(vn(lp * 300.0), vn(lp * 300.0 + 9.0), vn(lp * 300.0 + 23.0))) * 430.0)) * near;
+		float strand = smoothstep(0.55, 0.9, vn((lp + 0.01 * vn(lp * 55.0)) * vec3(90.0, 420.0, 420.0))) * near;
+		thick = clamp(0.62 + 0.36 * goo + 0.2 * clot, 0.0, 0.985);
+		col = mix(crust, slime, goo) * (0.82 + 0.3 * fine);
+		col = mix(col, slime * 0.55, clot * 0.6);
+		col = mix(col, crust * 1.25, bit * 0.3 + strand * 0.25);
+		ro = mix(0.55, 0.3, goo) + 0.2 * bit;
+		hgt = goo * 0.0007 + clot * 0.0011 + strand * 0.0003 + bit * 0.0003;
+	}
+}
+
+// Returns how much gunk is left, foam, and how much of the surface under it is hidden.
+vec3 paint(inout vec3 col, inout float ro, inout vec3 nrm, vec3 at, vec3 view, mat4 view_model, mat4 inv_view, out vec3 shine) {
 	vec2 g = grid();
 	float far = smoothstep(0.7, 1.9, length(at));       // fine detail fades before it can shimmer
-	float fine = mix(vn(lp * 420.0), 0.5, far), mid = vn(lp * 130.0), big = vn(lp * 38.0);
 	float hgt = 0.0, met = 0.0;
 	surface(col, ro, hgt, met, far);
 	if (plate >= 0.0 && ln.z > 0.6 && lp.z > plate_z) {
@@ -178,19 +272,20 @@ vec2 paint(inout vec3 col, inout float ro, inout vec3 nrm, vec3 at, vec3 view, m
 			ro = mix(ro, 0.28, t.a);
 		}
 	}
-	float n = mid * 0.5 + fine * 0.35 + 0.08;
-	float c = smoothstep(n - 0.13, n + 0.11, g.r * 1.25);
-	float lump = vn(lp * 75.0) * 0.6 + mid * 0.4;
-	vec3 dirt = mix(slime, crust, smoothstep(0.35, 0.7, big * 0.65 + fine * 0.35)) * (0.55 + 0.85 * lump);
-	// strands of algae, or the grain of a crust
-	float strand = vn(lp * vec3(260.0, 60.0, 260.0));
-	dirt *= mix(0.8 + 0.4 * fine, 0.65 + 0.7 * strand, slimy);
-	// it is a layer: darker right at its rim
-	dirt *= 1.0 - 0.4 * c * (1.0 - c) * 4.0;
-	col = mix(col, dirt, c * 0.98);
-	float dr = mix(0.78 + 0.2 * fine, 0.3 + 0.35 * strand, slimy);
-	ro = mix(ro, dr, c);
-	hgt = mix(hgt, 0.0, c) + c * (0.0011 + 0.0016 * lump + 0.0006 * mix(fine, strand, slimy)) * (1.0 - far * 0.6);
+	float c = 0.0, cover = 0.0;
+	if (g.r > 0.004) {
+		vec3 dirt;
+		float thick, dr, high;
+		gunk_look(far, dirt, thick, dr, high);
+		// it comes off where it is thinnest first
+		float n = 0.28 + 0.5 * clamp(thick, 0.0, 1.0) * (0.6 + 0.4 * vn(lp * 130.0)) + 0.12 * vn(lp * 420.0);
+		c = smoothstep(0.80 - n * 0.75, 1.02 - n * 0.75, g.r * 1.25 + 0.12);
+		cover = c * thick;
+		dirt *= 1.0 - 0.3 * c * (1.0 - c) * 4.0;          // darker right at its rim
+		col = mix(col, dirt, cover);
+		ro = mix(ro, dr, cover);
+		hgt = mix(hgt, high * (1.0 - far * 0.6), smoothstep(0.1, 0.6, cover));
+	}
 	// where the brush has been it is wet: smooth, a little darker, with beads of water
 	float foam = smoothstep(0.55, 0.95, g.g);
 	float wet = smoothstep(0.02, 0.35, g.g);
@@ -208,11 +303,11 @@ vec2 paint(inout vec3 col, inout float ro, inout vec3 nrm, vec3 at, vec3 view, m
 	vec3 vr = reflect(-view, nrm);
 	vec3 r = (inv_view * vec4(vr, 0.0)).xyz;
 	float fr = 0.045 + 0.95 * pow(1.0 - clamp(dot(nrm, view), 0.0, 1.0), 5.0);
-	met *= 1.0 - max(c, f);
+	met *= 1.0 - max(cover, f);
 	vec3 bare = room(r, ro);
 	shine = bare * fr * (1.0 - ro * 0.75) * 1.15 + (bare + 0.22) * col * met * 1.9;
 	col *= 1.0 - 0.72 * met;
-	return vec2(c, f);
+	return vec3(c, f, cover);
 }
 
 vec3 lights(float c) {

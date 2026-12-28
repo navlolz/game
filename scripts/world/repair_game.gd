@@ -282,7 +282,7 @@ func _make_parts() -> void:
 	_refresh()
 
 func _new_map(p: Dictionary) -> DirtMap:
-	var amount: float = {"green": 0.72, "brown": 0.66, "lime": 0.7}[p.d.dirt]
+	var amount: float = {"green": 0.72, "brown": 0.7, "lime": 0.75, "dust": 0.72}[p.d.dirt]
 	if p.broken:            # you can see what is wrong with it
 		amount = 0.32
 	var m := DirtMap.new(p.node.mesh, 0.0 if p.done else amount, int(job.uid) * 7 + int(p.i), 40 if _is_large(p) else 30)
@@ -708,7 +708,7 @@ func _scrub_to(mp: Vector2) -> void:
 	var n := clampi(int(way.length() / 16.0), 1, 12)
 	var took := 0.0
 	var touched := false
-	var hard: float = {"green": 0.5, "brown": 0.42, "lime": 0.3}[p.d.dirt]
+	var hard: float = {"green": 0.5, "brown": 0.42, "lime": 0.3, "dust": 0.5}[p.d.dirt]
 	for k in range(1, n + 1):
 		var h := _ray(p, _last + way * (float(k) / n))
 		if h == Vector3.INF:
