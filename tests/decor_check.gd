@@ -70,6 +70,29 @@ func _ready() -> void:
 	main.build_decor()
 	main._clear_decor_at(Vector3(-5.5, 0, -5.35), 0.0, 0.6, 0.36)
 	ok = say.call(not Game.decor.items.any(func(q): return q.kind == "plant" and is_equal_approx(float(q.x), -5.4)), "plant inside furniture") and ok
+	# the right wall moves when the store grows: what hangs there goes with it, and the lawn stays outside
+	Game.decor.items.append({"kind": "poster", "id": "plants", "x": 7.988, "y": 2.1, "z": -0.6, "yaw": -PI * 0.5})
+	var lawn0 = main.grass_blades
+	Game.expansion = 1
+	Game.emit_signal("state_changed")
+	ok = say.call(Game.decor.items.all(func(q): return not StoreDecor.on_wall(q.kind) or not is_equal_approx(float(q.yaw), -PI * 0.5) or is_equal_approx(float(q.x), 15.988)), "right wall items after expanding") and ok
+	ok = say.call(is_instance_valid(main.grass_blades) and main.grass_blades != lawn0 and main.grass_from >= 16.0, "lawn not cleared for the bigger store") and ok
+	Game.expansion = 0
+	Game.emit_signal("state_changed")
+	Game.decor.items.pop_back()
+	main.build_decor()
+	# a store that still has the look it used to come with gets the neon look, one that was changed does not
+	Game.money = 5000.0
+	var keep_decor: Dictionary = Game.decor
+	Game.decor = {"wall": "cream", "trim": "teal", "floor": "caramel", "mural": "tide", "items": [{"kind": "rug", "id": "runner", "x": -3.4, "z": -3.75, "yaw": 0.0}, {"kind": "sign", "id": "aqua", "x": -7.988, "y": 3.03, "z": 0.3, "yaw": PI * 0.5}]}
+	main.save_now()
+	Game.load_game()
+	ok = say.call(Game.decor.mural == "arcade" and Game.decor.floor == "carpet" and Game.decor.wall == "grape" and Game.decor.items.filter(func(q): return q.kind == "neon").size() == 3 and not Game.decor.items.any(func(q): return q.kind == "rug"), "old default look: %s" % Game.decor) and ok
+	Game.decor = {"wall": "cream", "trim": "teal", "floor": "oak", "mural": "tide", "items": []}
+	main.save_now()
+	Game.load_game()
+	ok = say.call(Game.decor.mural == "tide" and Game.decor.floor == "oak" and Game.decor.items.is_empty(), "own look kept") and ok
+	Game.decor = keep_decor
 	# can't afford
 	Game.money = 1.0
 	ok = say.call(not Game.set_decor("floor", "walnut"), "bought without money") and ok

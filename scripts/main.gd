@@ -54,6 +54,9 @@ var truck = null
 var spawn_t := 3.0
 var lights_on := true          # false once the day is over
 var ceil_mat: StandardMaterial3D
+var retro := true                # the neon look: dark ceiling, warm downlights, tubes round the walls
+var self_lit := []               # materials that work out the ceiling lamps themselves
+var shop_tv: Node3D
 var report_shown := false
 var exit_point := Vector3(-14, 0, 10)
 var storage_point := Vector3(-3.5, 0, -9.6)
@@ -501,6 +504,8 @@ func _build_cars(g: Node3D) -> void:
 			n += 1
 
 ## Real 3D grass: clumps of blades swaying in the wind on the lawns you can see from the store.
+var grass_blades: MultiMeshInstance3D
+var grass_from := 0.0            # the lawn beside the store starts here
 func _build_grass_blades(g: Node3D) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -520,6 +525,7 @@ func _build_grass_blades(g: Node3D) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = GRASS_BLADE_SHADER
 	mesh.surface_set_material(0, mat)
+	grass_from = right_x() + 0.4
 	var count := int(9000 * clampf(float(Sfx.gfx.get("effects", 1.0)), 0.2, 1.0))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -529,7 +535,7 @@ func _build_grass_blades(g: Node3D) -> void:
 		var p: Vector3
 		var r := rng.randf()
 		if r < 0.55:
-			p = Vector3(rng.randf_range(right_x() + 0.4, 32.6), 0, rng.randf_range(-6.0, 6.9))   # empty lot beside the store
+			p = Vector3(rng.randf_range(grass_from, 32.6), 0, rng.randf_range(-6.0, 6.9))   # empty lot beside the store
 		elif r < 0.8:
 			p = Vector3(rng.randf_range(-8.3, 32.5), 0, rng.randf_range(6.35, 6.95))  # strip along the store front
 			if absf(p.x) < 1.7:
@@ -542,6 +548,7 @@ func _build_grass_blades(g: Node3D) -> void:
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.add_child(mmi)
+	grass_blades = mmi
 
 ## The outside of the store: brick below the windows and up the sides, a parapet with a stone
 ## coping hiding the roof, a striped awning over the windows, and a backlit sign box with
@@ -694,7 +701,12 @@ func _build_shell() -> void:
 	var cx := (rx + lx) * 0.5
 	var wall_col: Color = Data.WALL_PAINTS.get(Game.decor.wall, Data.WALL_PAINTS.cream).color
 	var accent: Color = Data.TRIMS.get(Game.decor.trim, Data.TRIMS.teal).color
+	var facade := accent
 	var h := 3.4
+	self_lit.clear()
+	retro = Data.MURALS.get(Game.decor.get("mural", "none"), Data.MURALS.none).mode == 6
+	if retro:
+		accent = Color(0.1, 0.09, 0.13)
 	# floor
 	var fm := ShaderMaterial.new()
 	fm.shader = FLOOR_SHADER
@@ -703,10 +715,23 @@ func _build_shell() -> void:
 	fm.set_shader_parameter("b", fl.b)
 	fm.set_shader_parameter("tile", fl.tile)
 	fm.set_shader_parameter("mode", fl.mode)
-	Mk.box(shell, Vector3(width, 0.04, 12), fm, Vector3(cx, 0.0, 0))
+	var fmesh := Mk.box(shell, Vector3(width, 0.04, 12), fm, Vector3(cx, 0.0, 0))
+	if fl.mode == 9:
+		fm.shader = preload("res://shaders/carpet.gdshader")
+		fm.set_shader_parameter("ground", fl.a)
+		fm.set_shader_parameter("shop_r", rx)
+		self_lit.append(fm)
+		fmesh.layers = StoreDecor.SELF_LIT
 	Mk.box(shell, Vector3(16, 0.04, 5), Color(0.55, 0.55, 0.56), Vector3(0, 0.0, -8.5))
 	# ceiling + roof
-	Mk.box(shell, Vector3(width - 0.01, 0.1, 12.2), Color(0.86, 0.84, 0.79), Vector3(cx, h, 0))
+	var ceiling := Mk.box(shell, Vector3(width - 0.01, 0.1, 12.2), Color(0.86, 0.84, 0.79), Vector3(cx, h, 0))
+	if retro:
+		var cm := ShaderMaterial.new()
+		cm.shader = preload("res://shaders/ceiling.gdshader")
+		cm.set_shader_parameter("shop_r", rx)
+		self_lit.append(cm)
+		ceiling.material_override = cm
+		ceiling.layers = StoreDecor.SELF_LIT
 	Mk.box(shell, Vector3(width + 0.6, 0.3, 12.8), Color(0.3, 0.3, 0.33), Vector3(cx, h + 0.25, 0))
 	Mk.box(shell, Vector3(16.4, 0.3, 5.6), Color(0.3, 0.3, 0.33), Vector3(0, h + 0.25, -8.5))
 	Mk.box(shell, Vector3(16, 0.1, 4.9), Color(0.8, 0.8, 0.8), Vector3(0, h, -8.55))
@@ -723,8 +748,8 @@ func _build_shell() -> void:
 	# floor trim on both sides of the doorway (not across it)
 	Mk.box(shell, Vector3(-1.012 - lx, 0.3, 0.05), accent, Vector3((lx - 1.012) * 0.5, 0.15, -5.98))
 	Mk.box(shell, Vector3(rx - 1.012, 0.3, 0.05), accent, Vector3((rx + 1.012) * 0.5, 0.15, -5.98))
-	var stripe := Mk.box(shell, Vector3(width, 0.5, 0.03), accent, Vector3(cx, 3.0, -5.99))
-	stripe.name = "Stripe"
+	if not retro:
+		Mk.box(shell, Vector3(width, 0.5, 0.03), accent, Vector3(cx, 3.0, -5.99)).name = "Stripe"
 	Mk.label(shell, "EMPLOYEES ONLY", 40, Vector3(0, 2.62, -5.98), Color(1, 1, 1))
 	_build_staff_doors(shell)
 	# front wall: windows + door at x in [-1.2, 1.2]
@@ -771,7 +796,7 @@ func _build_shell() -> void:
 		var lb := Mk.label(p, "AUTOMATIC DOOR", 18, Vector3(0, 1.2, 0.012), Color(0.95, 0.95, 0.95))
 		lb.rotation.y = PI
 		door_panels.append(p)
-	_build_facade(lx, rx, h, accent)
+	_build_facade(lx, rx, h, facade)
 	# open/closed sign by the door
 	var sign := Node3D.new()
 	sign.set_script(InteractScript)
@@ -804,13 +829,20 @@ func _build_shell() -> void:
 	for i in range(nx):
 		for z in [-3.0, 2.5]:
 			var lp := Vector3(lx + (i + 0.5) * width / nx, h - 0.08, z)
-			Mk.box(shell, Vector3(1.2, 0.04, 0.3), ceil_mat, lp)
+			if retro:
+				_ceiling_lamps(lx + i * 4.0, rx, z, h)
+			else:
+				Mk.box(shell, Vector3(1.2, 0.04, 0.3), ceil_mat, lp)
 			if i % 2 == 0 or nx <= 4:
 				var ol := OmniLight3D.new()
 				ol.position = lp - Vector3(0, 0.3, 0)
 				ol.omni_range = 7.0
 				ol.light_energy = 0.75
-				ol.light_color = Color(1, 0.97, 0.92)
+				ol.light_color = Color(1.0, 0.86, 0.68) if retro else Color(1, 0.97, 0.92)
+				if retro:
+					ol.light_energy = 1.0
+				if not self_lit.is_empty():
+					ol.light_cull_mask = 0xFFFFF & ~StoreDecor.SELF_LIT
 				shell.add_child(ol)
 				interior_lights.append(ol)
 	# expansion: decorative arch where old walls were
@@ -819,14 +851,48 @@ func _build_shell() -> void:
 		Mk.box(shell, Vector3(0.3, 0.4, 12), accent, Vector3(ex, h - 0.2, 0))
 	if Game.upgrade_level("comfy_queue") > 0 and register:
 		register.add_lounge()
-	StoreDecor.mural(shell, rx, wall_col, accent)
+	var mm := StoreDecor.mural(shell, rx, wall_col, accent)
+	if mm:
+		self_lit.append(mm)
+	shop_tv = null
+	if retro:
+		_neon_cove(lx, rx)
+		shop_tv = NeonArt.tv(shell, Vector3(lx + 0.5, 2.5, -5.45), PI * 0.27)
 	# walls, trim, facade, posters... -> a few merged meshes; the doors, sign lamps and sensor light stay
 	var keep: Array = door_panels.duplicate()
 	keep.append(door_sensor_led)
 	for sl in sign_lamps:
 		keep.append(sl[1])
 	keep.append_array(staff_doors)
+	if shop_tv:
+		keep.append(shop_tv)
+	keep.append_array(shell.get_children().filter(func(n): return n is MeshInstance3D and n.layers == StoreDecor.SELF_LIT))
 	StaticBatch.merge(shell, 30.0, keep)
+	_update_daylight()
+
+## A recessed downlight in the middle of each 4 m bay and an old fluorescent panel between them. The pools of
+## light they throw are part of the materials (shoplight.gdshaderinc), so keep the places the same.
+func _ceiling_lamps(x: float, rx: float, row: float, h: float) -> void:
+	var rim := Mk.mat(Color(0.16, 0.16, 0.18), 0.4, 0.5)
+	var z := -3.4 if row < 0.0 else 2.3
+	Mk.cyl(shell, 0.17, 0.17, 0.03, rim, Vector3(x + 2.0, h - 0.06, z), 24)
+	Mk.cyl(shell, 0.12, 0.12, 0.012, ceil_mat, Vector3(x + 2.0, h - 0.082, z), 24)
+	if x + 4.0 < rx - 0.5:
+		z = -0.6 if row < 0.0 else 4.4
+		Mk.box(shell, Vector3(1.22, 0.02, 0.42), rim, Vector3(x + 4.0, h - 0.055, z))
+		Mk.box(shell, Vector3(1.12, 0.012, 0.32), ceil_mat, Vector3(x + 4.0, h - 0.068, z))
+
+## Two neon tubes round the top of the walls.
+func _neon_cove(lx: float, rx: float) -> void:
+	for w in [[Vector3(lx + 0.012, 0, 0), PI * 0.5, -5.9, 5.9], [Vector3(0, 0, -5.988), 0.0, lx + 0.1, rx - 0.1], [Vector3(rx - 0.012, 0, 0), -PI * 0.5, -5.9, 5.9]]:
+		var n := Node3D.new()
+		shell.add_child(n)
+		n.position = w[0]
+		n.rotation.y = w[1]
+		var lines := []
+		for t in [[3.27, Color(0.5, 0.3, 1.0)], [3.18, Color(1.0, 0.16, 0.62)]]:
+			lines.append([[Vector3(w[2], t[0], 0.03), Vector3(w[3], t[0], 0.03)], t[1], 0.012])
+		NeonArt.draw(n, lines)
 
 ## Rugs, plants, benches, posters and signs, wherever the player put them.
 func build_decor() -> void:
@@ -836,6 +902,8 @@ func build_decor() -> void:
 	_decor_name = Game.store_name
 	var rugs := 0
 	for it in Game.decor.items:
+		if StoreDecor.on_wall(it.kind) and is_equal_approx(wrapf(float(it.yaw), -PI, PI), -PI * 0.5):
+			it.x = right_x() - 0.012        # hangs on the right wall, which moves when the store grows
 		var n := Node3D.new()
 		n.set_script(DecorItemScript)
 		decor_root.add_child(n)
@@ -843,6 +911,7 @@ func build_decor() -> void:
 		if it.kind == "rug":
 			n.position.y = 0.037 + 0.002 * (rugs % 8)      # a rug laid over another one lies on top
 			rugs += 1
+	_light_signs()
 	var solid := []
 	for it in Game.decor.items:
 		if StoreDecor.solid(it.kind):
@@ -851,6 +920,19 @@ func build_decor() -> void:
 		_decor_solid = solid
 		if world_ready:
 			rebake_nav()      # people walk around plants and benches
+
+var _signs_dark := false
+## The neon store name goes out in a power cut.
+func _light_signs() -> void:
+	_signs_dark = Game.power_out
+	for n in decor_root.get_children():
+		if n.item.kind == "sign":
+			for l in n.find_children("*", "Label3D", true, false):
+				if not l.has_meta("lit"):
+					l.set_meta("lit", [l.modulate, l.outline_modulate])
+				var c: Array = l.get_meta("lit")
+				l.modulate = c[0].darkened(0.75) if Game.power_out else c[0]
+				l.outline_modulate = (c[1].darkened(0.6) if c[1].a > 0.5 else Color(c[1], 0.0)) if Game.power_out else c[1]
 
 var _decor_solid := []
 var _decor_name := ""
@@ -1945,7 +2027,22 @@ func _update_daylight() -> void:
 	var on := lights_on and Game.store_lights and not Game.power_out
 	if ceil_mat:
 		ceil_mat.emission_energy_multiplier = 2.5 if on else 0.0
-		ceil_mat.albedo_color = Color(1, 1, 0.97) if on else Color(0.7, 0.71, 0.7)
+		ceil_mat.albedo_color = (Color(1, 0.9, 0.74) if retro else Color(1, 1, 0.97)) if on else Color(0.7, 0.71, 0.7)
+		ceil_mat.emission = ceil_mat.albedo_color
+	for sm in self_lit:
+		sm.set_shader_parameter("lamps", 1.0 if on else 0.0)
+		sm.set_shader_parameter("neon", 0.0 if Game.power_out or not retro else (1.0 if on else 0.7))
+	NeonArt.set_on(not Game.power_out)
+	Mk.power(not Game.power_out)
+	if _signs_dark != Game.power_out:
+		_light_signs()
+	if shop_tv and is_instance_valid(shop_tv):
+		shop_tv.get_child(-1).material_override.set_shader_parameter("power", 0.0 if Game.power_out else 1.0)
+	if retro:
+		env.ambient_light_color = Color(1.0, 0.9, 0.86)
+		env.ambient_light_energy = env.ambient_light_energy * 0.45 + 0.17
+	else:
+		env.ambient_light_color = Color(0.92, 0.9, 0.86)
 	if not on:
 		env.ambient_light_energy *= 0.6 if Game.store_lights else 0.45      # no light bouncing round the shop
 	var all_lights := bool(Sfx.gfx.lights)   # low graphics: every other ceiling light, a bit brighter
@@ -1976,6 +2073,10 @@ func _on_state_changed() -> void:
 		return
 	if Game.expansion != _last_exp:
 		_last_exp = Game.expansion
+		if grass_blades:             # the lawn makes way for the new floor
+			var lawn := grass_blades.get_parent()
+			grass_blades.free()
+			_build_grass_blades(lawn)
 		_build_shell()
 		build_decor()
 		_rebuild_markers()

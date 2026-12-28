@@ -7,7 +7,7 @@ const RUG := preload("res://shaders/rug.gdshader")
 const LOBSTER := preload("res://assets/lobster.woff2")
 
 static func on_wall(kind: String) -> bool:
-	return kind in ["poster", "sign"]
+	return kind in ["poster", "sign", "neon"]
 
 static func solid(kind: String) -> bool:
 	return kind in ["plant", "bench"]
@@ -20,6 +20,7 @@ static func half(kind: String, id: String) -> Vector3:
 			return Vector3(r.x, 0.02, r.y)
 		"plant": return Vector3(0.21, 0.45, 0.21)
 		"bench": return Vector3(0.74 if id == "short" else 1.1, 0.25, 0.26)
+		"neon": return NeonArt.half(id)
 		"poster": return Vector3(0.43, 0.59, 0.03)
 		"sign": return Vector3(minf(1.85, sign_px() * sign_w() * 0.5) + 0.06, 0.2, 0.03)
 	return Vector3.ONE * 0.2
@@ -31,6 +32,7 @@ static func make(at: Node3D, kind: String, id: String) -> void:
 		"bench": _bench(at, id)
 		"poster": _poster(at, id)
 		"sign": _sign(at, id)
+		"neon": NeonArt.make(at, id)
 
 static func _pane(g: Pen, p0: Vector3, p1: Vector3, y0: float, y1: float, nn: Vector3, u0: float, u1: float) -> void:
 	var a := [Vector3(p0.x, y0, p0.z), nn, Vector2(u0, y0)]
@@ -40,10 +42,11 @@ static func _pane(g: Pen, p0: Vector3, p1: Vector3, y0: float, y1: float, nn: Ve
 	g.tri(a, b, c, Color.WHITE)
 	g.tri(a, c, d, Color.WHITE)
 
-static func mural(shell: Node3D, rx: float, wall: Color, trim: Color) -> void:
+## Returns the material if the walls light themselves (the neon look).
+static func mural(shell: Node3D, rx: float, wall: Color, trim: Color) -> ShaderMaterial:
 	var k: int = Data.MURALS.get(Game.decor.get("mural", "none"), Data.MURALS.none).mode
 	if k == 0:
-		return
+		return null
 	var m := ShaderMaterial.new()
 	m.shader = MURAL
 	m.set_shader_parameter("mode", k)
@@ -57,7 +60,15 @@ static func mural(shell: Node3D, rx: float, wall: Color, trim: Color) -> void:
 	_pane(g, Vector3(rx - o, 0, -6), Vector3(rx - o, 0, 6), 0.02, 3.35, Vector3.LEFT, 20.0 + rx, 32.0 + rx)
 	for q in [[-8.0, -1.27], [1.27, rx]]:       # and under the front windows
 		_pane(g, Vector3(q[1], 0, 6 - o), Vector3(q[0], 0, 6 - o), 0.02, 0.9, Vector3.FORWARD, 40.0 + q[1], 40.0 + q[0])
-	g.commit(shell, m).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := g.commit(shell, m)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if k != 6:
+		return null
+	m.set_shader_parameter("shop_r", rx)
+	mi.layers = SELF_LIT
+	return m
+
+const SELF_LIT := 2           # render layer of surfaces that work out the ceiling lamps themselves
 
 static var _rug_mats := {}
 

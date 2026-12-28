@@ -1,4 +1,7 @@
 class_name Mk
+
+## The stripes that run through the whole store: hot pink, purple, teal.
+const STRIPES := [Color(1.0, 0.16, 0.55), Color(0.5, 0.2, 0.95), Color(0.05, 0.72, 0.74)]
 ## Small helpers to build primitive meshes / materials / colliders from code.
 
 static var _mats := {}
@@ -19,6 +22,39 @@ static func mat(color: Color, rough := 0.8, metal := 0.0, emit := 0.0) -> Standa
 		m.emission_energy_multiplier = emit
 	_mats[key] = m
 	return m
+
+## A lit sign or strip: like mat(), but it goes dark in a power cut.
+static var _lit := {}
+static var _powered := true
+
+static func lit_mat(color: Color, emit: float) -> StandardMaterial3D:
+	var key := "%s_%.2f" % [color.to_html(), emit]
+	if not _lit.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 0.4
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emit if _powered else 0.0
+		_lit[key] = [m, emit]
+	return _lit[key][0]
+
+## Glowing lettering for a lit sign.
+static func lit_label(parent: Node, text: String, size: int, pos: Vector3, px := 0.002) -> Label3D:
+	var l := label(parent, text, size, pos, Color(1.35, 1.0, 0.4) if _powered else Color(0.3, 0.24, 0.14))
+	l.font = preload("res://assets/righteous.woff2")
+	l.outline_size = 0
+	l.pixel_size = px
+	l.add_to_group("lit_sign")
+	return l
+
+static func power(on: bool) -> void:
+	if on == _powered:
+		return
+	_powered = on
+	for k in _lit:
+		_lit[k][0].emission_energy_multiplier = _lit[k][1] if on else 0.0
+	Engine.get_main_loop().call_group("lit_sign", "set_modulate", Color(1.35, 1.0, 0.4) if on else Color(0.3, 0.24, 0.14))
 
 static func clear_mat(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

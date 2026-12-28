@@ -2,7 +2,14 @@ shader_type spatial;
 // Painted wall graphics. UV = metres along the walls (left wall, back wall, right wall in one go) and height.
 uniform vec4 wall : source_color = vec4(0.86, 0.9, 0.92, 1.0);
 uniform vec4 trim : source_color = vec4(0.1, 0.42, 0.62, 1.0);
-uniform int mode = 1;          // 1 retro stripes, 2 waves, 3 reef, 4 wood panelling, 5 panelling with a wave border
+#include "res://shaders/shoplight.gdshaderinc"
+varying vec3 wp;
+varying vec3 wn;
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+uniform int mode = 1;          // 1 retro stripes, 2 waves, 3 reef, 4 wood panelling, 5 panelling with a wave border, 6 neon arcade
 
 float hash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 float noise(vec2 p) {
@@ -115,10 +122,20 @@ void fragment() {
 	} else if (mode == 5) {
 		tide_line(x, y, aa, wall.rgb, trim.rgb, col);
 		rough = mix(rough, 0.45, panelling(x, y, 0.88, aa, col));
+	} else if (mode == 6) {
+		// wood behind the till up to the neon, then midnight blue, then deep teal on the far wall
+		bool boards = x < 12.0;
+		if (!boards && x < 20.0 + shop_r) { col = vec3(0.03, 0.05, 0.25); }
+		else if (!boards && x < 33.0 + shop_r) { col = vec3(0.015, 0.2, 0.215); }
+		col *= 0.9 + 0.35 * noise(vec2(x, y) * 30.0) * noise(vec2(x, y) * 3.0);      // rolled paint
+		rough = mix(rough, 0.5, panelling(x, y, boards ? 3.04 : 1.02, aa, col));
+		if (boards && y < 3.04) { col *= 0.8; }
+		col = mix(col, vec3(0.03, 0.03, 0.04), cover(y - 0.13, aa));              // black skirting
 	} else {
 		rough = mix(rough, 0.45, panelling(x, y, 1.12, aa, col));
 	}
 	ALBEDO = col;
+	if (mode == 6) { EMISSION = col * (shop_light(wp, wn) * 1.5 + cove_light(wp) * 2.1) + cove_light(wp) * 0.02; }
 	ROUGHNESS = rough;
 	SPECULAR = 0.3;
 }

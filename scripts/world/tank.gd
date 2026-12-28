@@ -50,14 +50,37 @@ func setup(p_main, p_fdata: Dictionary) -> void:
 	_build()
 	rebuild_contents()
 
+## The cabinet under the tank: glossy laminate with the store's stripes, a lit sign with the kind of
+## water, and a dark board for the names and prices.
+func _build_stand() -> void:
+	var st := Node3D.new()
+	add_child(st)
+	var salt := is_salt()
+	var body_col := Color(0.15, 0.055, 0.27) if not salt else Color(0.03, 0.09, 0.24)
+	var black := Mk.mat(Color(0.04, 0.035, 0.05), 0.5)
+	var fz := D * 0.5 + 0.04
+	Mk.box(st, Vector3(W + 0.03, 0.08, D + 0.03), black, Vector3(0, 0.04, 0))                         # toe kick
+	Mk.box(st, Vector3(W + 0.08, STAND_H - 0.08, D + 0.08), Mk.mat(body_col, 0.32), Vector3(0, STAND_H * 0.5 + 0.04, 0))
+	for k in range(3):
+		Mk.box(st, Vector3(W + 0.084, 0.022, D + 0.084), Mk.mat(Mk.STRIPES[k], 0.4, 0.0, 0.25), Vector3(0, 0.19 - k * 0.03, 0))
+	Mk.box(st, Vector3(W + 0.086, 0.014, D + 0.086), Mk.lit_mat(Mk.STRIPES[2] if salt else Mk.STRIPES[0], 1.3),
+		Vector3(0, STAND_H - 0.02, 0))                                                                # glowing edge
+	var bw := minf(W * 0.94, 1.5)
+	Mk.box(st, Vector3(bw, 0.27, 0.002), Mk.mat(Color(0.75, 0.5, 0.16), 0.4, 0.3), Vector3(0, 0.38, fz + 0.001))   # price board
+	Mk.box(st, Vector3(bw - 0.016, 0.254, 0.002), black, Vector3(0, 0.38, fz + 0.0022))
+	var sw := minf(W * 0.8, 0.8)
+	Mk.box(st, Vector3(sw, 0.13, 0.012), Mk.lit_mat(Mk.STRIPES[2] if salt else Mk.STRIPES[0], 0.5), Vector3(0, 0.64, fz + 0.004))
+	Mk.box(st, Vector3(sw - 0.02, 0.11, 0.012), Mk.mat(Color(0.06, 0.03, 0.12), 0.4), Vector3(0, 0.64, fz + 0.006))
+	var font := preload("res://assets/righteous.woff2")
+	var text := "SALTWATER" if salt else "FRESHWATER"
+	Mk.lit_label(st, text, 52, Vector3(0, 0.64, fz + 0.014), minf(0.0016, (sw - 0.08) / font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 52).x))
+	StaticBatch.fuse(st)      # a dozen little boxes, drawn as a few
+
 func is_salt() -> bool:
 	return spec.water == "salt"
 
 func _build() -> void:
-	var wood := Color(0.22, 0.15, 0.1) if not is_salt() else Color(0.12, 0.13, 0.16)
-	Mk.box(self, Vector3(W + 0.08, STAND_H, D + 0.08), wood, Vector3(0, STAND_H * 0.5, 0)).material_override = \
-		AquaBuild.wood_mat(wood.lightened(0.15) if not is_salt() else wood, 1, 1.0 if not is_salt() else 0.4)
-	Mk.box(self, Vector3(W + 0.02, 0.02, 0.01), Color(0.7, 0.6, 0.3), Vector3(0, STAND_H - 0.08, D * 0.5 + 0.041))
+	_build_stand()
 	# glass
 	var gy := STAND_H + H * 0.5 + 0.01
 	glass_mat = ShaderMaterial.new()
@@ -140,8 +163,10 @@ func _build() -> void:
 		rays.append(mi)
 	equip_root = Node3D.new()
 	add_child(equip_root)
-	info_label = Mk.label(self, "", 13, Vector3(0, STAND_H * 0.62, D * 0.5 + 0.045))
-	info_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	info_label = Mk.label(self, "", 48, Vector3(0, 0.38, D * 0.5 + 0.045))
+	info_label.font = preload("res://assets/vt323.woff2")
+	info_label.outline_size = 0
+	info_label.modulate = Color(1.0, 0.86, 0.5)
 	warn_label = Mk.label(self, "", 40, Vector3(0, STAND_H + H + 0.25, 0), Color(1, 0.5, 0.3), true)
 	body = Mk.collider(self, Vector3(W + 0.1, STAND_H + H + 0.06, D + 0.1), Vector3(0, (STAND_H + H) * 0.5, 0))
 	body.set_meta("interact", self)
@@ -2306,6 +2331,11 @@ func _update_labels() -> void:
 	if lines.is_empty():
 		lines.append("(empty %s)" % ("reef tank" if is_salt() else "tank"))
 	info_label.text = "\n".join(lines)
+	# as large as the board allows
+	var wide := 1.0
+	for q in lines:
+		wide = maxf(wide, info_label.font.get_string_size(q, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x)
+	info_label.pixel_size = minf(minf(0.0013, 0.235 / (lines.size() * info_label.font.get_height(48))), (minf(W * 0.94, 1.5) - 0.05) / wide)
 	var nd := needs()
 	warn_label.text = "\n".join(nd)
 	warn_label.visible = not nd.is_empty()

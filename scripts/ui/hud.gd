@@ -6,6 +6,8 @@ var root: Control
 var theme_res: Theme
 var top_label: Label
 var sub_label: Label
+var warn_label: Label
+const PIXEL_FONT := preload("res://assets/vt323.woff2")
 var prompt_label: Label
 var crosshair: Label
 var notif_box: VBoxContainer
@@ -54,22 +56,22 @@ func _make_theme() -> void:
 	theme_res = Theme.new()
 	theme_res.default_font_size = 17
 	var pb := StyleBoxFlat.new()
-	pb.bg_color = Color(0.05, 0.1, 0.16, 0.95)
-	pb.border_color = Color(0.2, 0.6, 0.8)
+	pb.bg_color = Color(0.075, 0.045, 0.12, 0.95)
+	pb.border_color = Color(0.93, 0.66, 0.22)
 	pb.set_border_width_all(2)
-	pb.set_corner_radius_all(10)
+	pb.set_corner_radius_all(4)
 	pb.set_content_margin_all(16)
 	theme_res.set_stylebox("panel", "PanelContainer", pb)
 	var bn := StyleBoxFlat.new()
-	bn.bg_color = Color(0.12, 0.35, 0.5)
+	bn.bg_color = Color(0.27, 0.13, 0.46)
 	bn.set_corner_radius_all(6)
 	bn.set_content_margin_all(6)
 	bn.content_margin_left = 12
 	bn.content_margin_right = 12
 	var bh := bn.duplicate()
-	bh.bg_color = Color(0.18, 0.5, 0.68)
+	bh.bg_color = Color(0.72, 0.16, 0.46)
 	var bp := bn.duplicate()
-	bp.bg_color = Color(0.1, 0.25, 0.35)
+	bp.bg_color = Color(0.17, 0.07, 0.3)
 	var bd := bn.duplicate()
 	bd.bg_color = Color(0.2, 0.22, 0.25)
 	theme_res.set_stylebox("normal", "Button", bn)
@@ -84,6 +86,14 @@ func _lbl(text: String, size := 17, col := Color.WHITE) -> Label:
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
+	return l
+
+## Text like on an old computer, outlined so it reads over the store.
+func _pixel(text: String, size: int, col: Color) -> Label:
+	var l := _lbl(text, size, col)
+	l.add_theme_font_override("font", PIXEL_FONT)
+	l.add_theme_color_override("font_outline_color", Color(0.03, 0.01, 0.05, 0.9))
+	l.add_theme_constant_override("outline_size", 6)
 	return l
 
 func _btn(text: String, cb: Callable, disabled := false) -> Button:
@@ -175,39 +185,47 @@ func close_panel(recapture := true) -> void:
 # ================================================================= HUD
 func _build_hud() -> void:
 	var top := PanelContainer.new()
-	top.position = Vector2(12, 10)
+	top.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.anchor_left = 1.0
+	top.anchor_right = 1.0
+	top.offset_left = -440
+	top.offset_right = -16
+	top.offset_top = 6
 	game_ui.add_child(top)
 	var tv := VBoxContainer.new()
 	top.add_child(tv)
-	top_label = _lbl("", 20)
-	sub_label = _lbl("", 15, Color(0.75, 0.85, 0.95))
-	tv.add_child(top_label)
-	tv.add_child(sub_label)
+	top_label = _pixel("", 40, Color(1.0, 0.77, 0.25))
+	sub_label = _pixel("", 24, Color(0.97, 0.95, 0.9))
+	warn_label = _pixel("", 24, Color(1.0, 0.5, 0.38))
+	for l in [top_label, sub_label, warn_label]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tv.add_child(l)
+	tv.add_theme_constant_override("separation", -8)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crosshair = _lbl("+", 24)
 	crosshair.set_anchors_preset(Control.PRESET_CENTER)
 	crosshair.position = Vector2(-6, -16)
 	crosshair.anchor_left = 0.5
 	crosshair.anchor_top = 0.5
 	game_ui.add_child(crosshair)
-	prompt_label = _lbl("", 20)
+	prompt_label = _pixel("", 28, Color(1.0, 0.9, 0.62))
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_label.anchor_left = 0.0
 	prompt_label.anchor_right = 1.0
 	prompt_label.anchor_top = 0.62
 	prompt_label.anchor_bottom = 0.62
-	prompt_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	prompt_label.add_theme_constant_override("outline_size", 6)
 	game_ui.add_child(prompt_label)
 	notif_box = VBoxContainer.new()
 	notif_box.anchor_left = 1.0
 	notif_box.anchor_right = 1.0
 	notif_box.offset_left = -520
 	notif_box.offset_right = -12
-	notif_box.offset_top = 12
+	notif_box.offset_top = 104
 	notif_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	notif_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game_ui.add_child(notif_box)
-	var hint := _lbl("", 14, Color(0.8, 0.85, 0.9))
+	var hint := _pixel("", 21, Color(1.0, 0.86, 0.55))
 	var set_hint := func():
 		hint.text = "%s: Help   %s: Interact   %s: Secondary   %s: Drop   %s: Pack up   %s: Crouch   %s: Phone   Esc: Menu" % [
 			Game.key_name("help"), Game.key_name("interact"), Game.key_name("secondary"), Game.key_name("drop"),
@@ -218,15 +236,13 @@ func _build_hud() -> void:
 	hint.anchor_bottom = 1.0
 	hint.offset_top = -28
 	hint.offset_left = 12
-	hint.add_theme_color_override("font_outline_color", Color.BLACK)
-	hint.add_theme_constant_override("outline_size", 4)
 	game_ui.add_child(hint)
 	help_panel = _build_help()
 	help_panel.visible = false
 	game_ui.add_child(help_panel)
 	# first-day checklist under the money panel (hides itself once everything is done)
 	steps_box = PanelContainer.new()
-	steps_box.position = Vector2(12, 92)
+	steps_box.position = Vector2(12, 12)
 	steps_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	steps_box.modulate.a = 0.92
 	steps_label = RichTextLabel.new()
@@ -288,7 +304,7 @@ func _refresh_steps() -> void:
 		steps_box.visible = false
 		return
 	# one goal at a time; the one just finished stays ticked off for a moment
-	var s := "[color=#7fd8ff][b]Next  %d / %d[/b][/color]  [color=#889]%s: help[/color]\n" % [done + 1, steps.size(), Game.key_name("help")]
+	var s := "[color=#ffc440][b]Next  %d / %d[/b][/color]  [color=#889]%s: help[/color]\n" % [done + 1, steps.size(), Game.key_name("help")]
 	if _step_done_t > 0.0:
 		_step_done_t -= 0.5
 		s += "[color=#6c6][s]%s[/s][/color]\n" % _step_done
@@ -573,7 +589,7 @@ func _process(delta: float) -> void:
 		if t <= 0.0:
 			l.queue_free()
 	var status := "OPEN" if Game.store_open else ("CLOSING" if Game.closing else "CLOSED")
-	top_label.text = "%s   |   Day %d  %s   |   %s" % [Mk.money(Game.money), Game.day, Game.fmt_time(Game.minutes), status]
+	top_label.text = Mk.money(Game.money)
 	var unpaid := Game.unpaid_bills().size()
 	var warn := ""
 	if Game.power_out:
@@ -582,8 +598,12 @@ func _process(delta: float) -> void:
 		warn += "  WATER OFF!"
 	if Game.locked_out:
 		warn += "  LOCKED OUT!"
-	sub_label.text = "Level %d (%d / %d XP)   Reputation %d%%   Customers %d   Bills due: %d%s" % [
-		Game.level(), int(Game.xp), int(Game.next_level_xp()), int(Game.reputation), main.customers.size(), unpaid, warn]
+	sub_label.text = "Day %d  %s\n%s   Level %d   Rep %d%%" % [Game.day, Game.fmt_time(Game.minutes), status, Game.level(), int(Game.reputation)]
+	if unpaid > 0:
+		warn = "%d bill%s due%s" % [unpaid, "" if unpaid == 1 else "s", warn]
+	if warn_label.text != warn.strip_edges():
+		warn_label.text = warn.strip_edges()
+	warn_label.visible = warn != ""
 	if main.player and current_panel == null:
 		prompt_label.text = Game.localize_keys(main.player.prompt_text())
 	else:
@@ -1874,7 +1894,7 @@ func _tab_decorate(tab: Control) -> void:
 	v.add_child(_lbl("Pick something, then walk into the store and choose the spot. Each design is bought once and can be used as often as you like. Look at anything you placed and press %s to move it or put it away." % Game.key_name("pack"),
 		15, Color(0.75, 0.8, 0.85)))
 	v.get_child(-1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for sec in [["Rugs", "rug"], ["Potted plants", "plant"], ["Benches", "bench"], ["Neon store name", "sign"], ["Posters", "poster"]]:
+	for sec in [["Rugs", "rug"], ["Potted plants", "plant"], ["Benches", "bench"], ["Neon store name", "sign"], ["Neon pictures", "neon"], ["Posters", "poster"]]:
 		v.add_child(_lbl(sec[0], 17, Color(0.85, 0.92, 1)))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 10)

@@ -861,6 +861,8 @@ func load_game() -> bool:
 	for k in Data.DECOR_KINDS:
 		if not k in Data.DECOR_PLACED and Data.DECOR_KINDS[k].has(str(dd.get(k, ""))):
 			decor[k] = String(dd[k])
+	if not dd.is_empty() and not dd.has("mural"):
+		decor.mural = "tide"          # they picked their own colours: keep to the plain border
 	if dd.has("items"):
 		decor.items = []
 		for it in dd.items:
@@ -885,8 +887,31 @@ func load_game() -> bool:
 			decor.items.append(it)
 		# still the plain look it came with: gets the new one (the old colours stay free to pick)
 		if decor.wall == "white" and decor.trim == "marine" and decor.floor == "gray":
-			for k in ["wall", "trim", "floor"]:
+			for k in ["wall", "trim", "floor", "mural"]:
 				decor[k] = Data.DECOR_START[k]
+	# a store that still looks the way it came gets the neon look (the old one stays free to pick)
+	if decor.wall == "cream" and decor.trim == "teal" and decor.floor == "caramel" and decor.mural == "tide" and not dd.has("look"):
+		for k in ["wall", "floor", "mural"]:
+			decor[k] = Data.DECOR_START[k]
+		decor.items = decor.items.filter(func(it): return not (it.kind == "rug" and Vector2(float(it.x) + 3.4, float(it.z) + 3.75).length() < 0.02 or it.kind == "rug" and Vector2(float(it.x) - 0.1, float(it.z) - 3.0).length() < 0.02))
+		for it in decor.items:
+			if it.kind == "bench" and it.id == "sunset" and Vector2(float(it.x) - 4.9, float(it.z) - 5.62).length() < 0.02:
+				it.id = "neon"
+		for nw in Data.DECOR_START.items:          # and its neon pictures, where the wall is free
+			var free: bool = nw.kind == "neon"
+			for it in decor.items:
+				if StoreDecor.on_wall(it.kind) and is_equal_approx(float(it.yaw), float(nw.yaw)):
+					var along: float = float(it.x) - float(nw.x) if float(nw.yaw) == 0.0 else float(it.z) - float(nw.z)
+					free = free and Vector2(along, float(it.y) - float(nw.y)).length() > 1.1
+			if free:
+				var it2: Dictionary = nw.duplicate()
+				if nw.yaw != 0.0:
+					it2.x = 8.0 + 8.0 * int(d.get("expansion", 0)) - 0.012
+				decor.items.append(it2)
+	for it in decor.items:
+		if it.kind == "sign" and decor.mural == "arcade":
+			it.y = minf(float(it.y), 2.88)       # clear of the neon tubes
+	decor.look = 2
 	decor_owned = Array(d.get("decor_owned", []))
 	money = float(d.money)
 	day = int(d.day)
@@ -1001,11 +1026,11 @@ func set_decor(kind: String, id: String) -> bool:
 ## 0..10: how nicely the store is decorated (custom paint, trim, floor and posters).
 func decor_score() -> int:
 	var sc := 0
-	if not decor.wall in ["white", "cream"]:
+	if int(Data.WALL_PAINTS[decor.wall].cost) > 0:
 		sc += 2
 	if not decor.trim in ["marine", "teal"]:
 		sc += 1
-	if not decor.floor in ["gray", "caramel"]:
+	if int(Data.FLOORS[decor.floor].cost) > 0:
 		sc += 2
 	if Data.MURALS.get(decor.get("mural", "none"), Data.MURALS.none).cost > 0:
 		sc += 1

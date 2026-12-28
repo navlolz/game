@@ -66,7 +66,7 @@ func _where() -> bool:
 			if t > 0.0 and t < best:
 				best = t
 				var p := o + d * t
-				p.y = clampf(p.y, 0.45 + h.y, 3.32 - h.y)
+				p.y = clampf(p.y, 0.45 + h.y, (3.1 if main.retro else 3.32) - h.y)      # under the neon tubes
 				if w[2] == 0.0:
 					p.x = clampf(p.x, -7.95 + h.x, rx - 0.05 - h.x)
 				else:
@@ -82,7 +82,7 @@ func _where() -> bool:
 			why = "That's the back-room door"
 			return false
 		for it in Game.decor.items:
-			if it.kind in ["poster", "sign"] and (origin == null or not is_same(it, origin.item)) and is_equal_approx(float(it.yaw), float(item.yaw)):
+			if StoreDecor.on_wall(it.kind) and (origin == null or not is_same(it, origin.item)) and is_equal_approx(float(it.yaw), float(item.yaw)):
 				var h2 := StoreDecor.half(it.kind, it.id)
 				var along := absf(float(it.x) - item.x) if item.yaw == 0.0 else absf(float(it.z) - item.z)
 				if along < h.x + h2.x and absf(float(it.y) - item.y) < h.y + h2.y:

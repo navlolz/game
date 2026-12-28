@@ -29,19 +29,20 @@ func setup(p_main, p_fdata: Dictionary) -> void:
 		refresh_slot(i)
 
 func _build() -> void:
-	var metal := Mk.mat(Color(0.8, 0.76, 0.68), 0.4, 0.3)
+	var metal := Mk.mat(Color(0.1, 0.09, 0.14), 0.4, 0.4)
 	var top := 0.12 + levels * LEVEL_H
 	# gondola shelving: pegboard back, slotted steel uprights, shelves with a lip, kick plate
 	var pb := ShaderMaterial.new()
 	pb.shader = PEG
+	pb.set_shader_parameter("color", Color(0.2, 0.17, 0.34))
 	Mk.box(self, Vector3(W - 0.032, top, 0.02), pb, Vector3(0, top * 0.5, -DEPTH * 0.5 + 0.012))   # fits between the side panels
-	# the back faces the aisle behind: warm wood with the store's three stripes instead of a bare white sheet
+	# the back faces the aisle behind: grape with the store's three stripes instead of a bare white sheet
 	var bz := -DEPTH * 0.5
-	Mk.box(self, Vector3(W - 0.032, top - 0.002, 0.004), Mk.mat(Color(0.47, 0.29, 0.16), 0.55), Vector3(0, top * 0.5, bz))
+	Mk.box(self, Vector3(W - 0.032, top - 0.002, 0.004), Mk.mat(Color(0.17, 0.065, 0.3), 0.45), Vector3(0, top * 0.5, bz))
 	for k in range(3):
-		Mk.box(self, Vector3(W - 0.032, 0.05, 0.003), Mk.mat([Color(0.95, 0.68, 0.2), Color(0.88, 0.4, 0.14), Color(0.68, 0.17, 0.12)][k], 0.5),
+		Mk.box(self, Vector3(W - 0.032, 0.05, 0.003), Mk.mat(Mk.STRIPES[k], 0.5),
 				Vector3(0, top - 0.2 - k * 0.062, bz - 0.0025))
-	Mk.box(self, Vector3(W - 0.032, 0.12, 0.003), Mk.mat(Color(0.07, 0.36, 0.36), 0.5), Vector3(0, 0.06, bz - 0.0025))
+	Mk.box(self, Vector3(W - 0.032, 0.12, 0.003), Mk.mat(Color(0.05, 0.04, 0.07), 0.5), Vector3(0, 0.06, bz - 0.0025))
 	var slot_mat := Mk.mat(Color(0.12, 0.12, 0.13), 0.8)
 	for sx in [-1, 1]:
 		var x: float = sx * (W * 0.5 - 0.038)   # just inside the end panel: flush faces would flicker
@@ -49,8 +50,8 @@ func _build() -> void:
 		for k in range(int(top / 0.05)):
 			Mk.box(self, Vector3(0.008, 0.022, 0.002), slot_mat, Vector3(x, 0.05 + k * 0.05, -DEPTH * 0.5 + 0.056)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# triangular end panel
-		Mk.box(self, Vector3(0.015, top, DEPTH), Mk.mat(Color(0.4, 0.24, 0.13), 0.5), Vector3(sx * (W * 0.5 - 0.0075), top * 0.5, 0))
-	var shelf_mat := Mk.mat(Color(0.92, 0.88, 0.79), 0.45, 0.1)
+		Mk.box(self, Vector3(0.015, top, DEPTH), Mk.mat(Color(0.19, 0.065, 0.32), 0.4), Vector3(sx * (W * 0.5 - 0.0075), top * 0.5, 0))
+	var shelf_mat := Mk.mat(Color(0.17, 0.08, 0.3), 0.4, 0.1)
 	for l in range(levels + 1):
 		var y := 0.1 + l * LEVEL_H
 		Mk.box(self, Vector3(W - 0.03, 0.02, DEPTH - 0.02), shelf_mat, Vector3(0, y, 0))
@@ -59,9 +60,14 @@ func _build() -> void:
 		# brackets
 		for sx in [-1, 1]:
 			Mk.box(self, Vector3(0.012, 0.035, DEPTH - 0.08), metal, Vector3(sx * (W * 0.5 - 0.05), y - 0.027, -0.02))
-	# store-blue kick plate with a ventilated toe recess
-	Mk.box(self, Vector3(W - 0.004, 0.1, 0.012), Mk.mat(Color(0.85, 0.36, 0.13), 0.4, 0.1), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
+	# hot pink kick plate with a ventilated toe recess
+	Mk.box(self, Vector3(W - 0.004, 0.1, 0.012), Mk.mat(Color(0.72, 0.1, 0.4), 0.4, 0.1), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
 	Mk.box(self, Vector3(W - 0.02, 0.012, 0.03), Mk.mat(Color(0.05, 0.05, 0.05), 0.9), Vector3(0, 0.006, DEPTH * 0.5 - 0.03))
+	# a warm strip light under the front edge of each shelf
+	var strip := Mk.lit_mat(Color(1.0, 0.85, 0.6), 1.6)
+	for l in range(1, levels + 1):
+		Mk.box(self, Vector3(W - 0.1, 0.008, 0.02), strip, Vector3(0, 0.1 + l * LEVEL_H - 0.016, DEPTH * 0.5 - 0.04))
+	_build_header(top)
 	StaticBatch.fuse(self)
 	for i in range(levels * cols):
 		var n := Node3D.new()
@@ -75,6 +81,42 @@ func _build() -> void:
 		Mk.box(self, Vector3(W / cols - 0.06, 0.006, 0.0045), Mk.mat(Color(0.85, 0.15, 0.1), 0.4), slot_pos(i) + Vector3(0, -0.017, DEPTH * 0.5 + 0.0035))
 	var body := Mk.collider(self, Vector3(W, top, DEPTH), Vector3(0, top * 0.5, 0))
 	body.set_meta("interact", self)
+
+const HEADER_FONT := preload("res://assets/righteous.woff2")
+const HEADERS := {"Food": "FISH FOOD", "Filters": "FILTERS", "Heaters": "HEATERS", "Care": "TANK CARE", "Reef": "REEF KEEPING",
+	"Substrate": "GRAVEL & SAND", "Lighting": "TANK LIGHTS", "Decor": "DECORATIONS", "Plants": "LIVE PLANTS", "Accessories": "ACCESSORIES"}
+var header_labels := []
+
+## The sign on top names whatever you put on the shelf.
+func _build_header(top: float) -> void:
+	var y := top + 0.17
+	Mk.box(self, Vector3(W - 0.06, 0.2, 0.05), Mk.mat(Color(0.05, 0.03, 0.08), 0.4), Vector3(0, y, 0.0))
+	for s in [-1, 1]:
+		Mk.box(self, Vector3(0.03, 0.1, 0.03), Mk.mat(Color(0.1, 0.1, 0.11), 0.4, 0.5), Vector3(s * (W * 0.5 - 0.1), top + 0.04, 0.0))
+		Mk.box(self, Vector3(W - 0.09, 0.17, 0.004), Mk.lit_mat(Color(0.8, 0.12, 0.46), 0.55), Vector3(0, y, s * 0.0265))
+		Mk.box(self, Vector3(W - 0.115, 0.145, 0.004), Mk.mat(Color(0.07, 0.03, 0.13), 0.4), Vector3(0, y, s * 0.029))
+		var l := Mk.lit_label(self, "", 52, Vector3(0, y, s * 0.033))
+		l.rotation.y = 0.0 if s > 0 else PI
+		header_labels.append(l)
+
+func _refresh_header() -> void:
+	if header_labels.is_empty():
+		return
+	var count := {}
+	var best := ""
+	for s in sd.slots:
+		if s.pid != "" and Data.PRODUCTS.has(s.pid):
+			var c: String = Data.PRODUCTS[s.pid].cat
+			count[c] = count.get(c, 0) + 1
+			if best == "" or count[c] > count[best]:
+				best = c
+	var text: String = Game.store_name.to_upper() if best == "" else HEADERS.get(best, best.to_upper())
+	if header_labels[0].text == text:
+		return
+	var wide := HEADER_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 52).x
+	for l in header_labels:
+		l.text = text
+		l.pixel_size = minf(0.002, (W - 0.24) / maxf(wide, 1.0))
 
 func is_vending() -> bool:
 	return false
@@ -150,6 +192,7 @@ func refresh_slot(i: int) -> void:
 	if n.get_meta("sig", "") == sig:
 		return
 	n.set_meta("sig", sig)
+	_refresh_header()
 	for c in n.get_children():
 		c.queue_free()
 	if s.pid == "":
