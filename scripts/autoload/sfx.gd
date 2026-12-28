@@ -366,6 +366,11 @@ func _build_sounds() -> void:
 		_tone(b, randf_range(0.0, 0.2), 0.05, 1200, 1800, 0.08, 40.0)
 	sounds.feed = _wav(b)
 	await _breathe()
+	b = _buf(0.09)      # a flake touching the water
+	_tone(b, 0, 0.09, 900, 1700, 0.22, 55.0)
+	_noise(b, 0, 0.02, 0.1, 160.0, 0.3, 0.001)
+	sounds.plip = _wav(b)
+	await _breathe()
 	# receipt printer: a buzzy thermal-printer whirr in little steps, then the paper tear
 	b = _buf(1.1)
 	for k in range(16):

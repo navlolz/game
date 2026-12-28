@@ -3,7 +3,7 @@ extends Node
 ## Posts live in Game.posts (newest first) and are saved; photos are PNGs in user://finfeed/.
 
 const PHOTO_DIR := "user://finfeed/"
-const PHOTO_SIZE := Vector2i(480, 270)
+const PHOTO_SIZE := Vector2i(960, 540)
 const MAX_POSTS := 40
 
 var main
@@ -390,9 +390,10 @@ func snap_player_view(id: int) -> String:
 	var cw := mini(w, int(h * 16.0 / 9.0))
 	var ch := mini(h, int(cw * 9.0 / 16.0))
 	img = img.get_region(Rect2i((w - cw) / 2, (h - ch) / 2, cw, ch))
-	img.resize(PHOTO_SIZE.x, PHOTO_SIZE.y, Image.INTERPOLATE_BILINEAR)
+	img.resize(PHOTO_SIZE.x, PHOTO_SIZE.y, Image.INTERPOLATE_LANCZOS)
 	var path := PHOTO_DIR + "own_%d.png" % id
 	img.save_png(path)
+	img.generate_mipmaps()         # stays smooth when it's shown small
 	photo_cache[path] = ImageTexture.create_from_image(img)
 	return path
 
@@ -432,6 +433,7 @@ func _take_photo(tank, id: int) -> String:
 	if _vp == null:
 		_vp = SubViewport.new()
 		_vp.size = PHOTO_SIZE
+		_vp.msaa_3d = Viewport.MSAA_4X
 		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		_cam = Camera3D.new()
 		_cam.fov = 62
@@ -455,6 +457,7 @@ func _take_photo(tank, id: int) -> String:
 		return ""
 	var path := PHOTO_DIR + "post_%d.png" % id
 	img.save_png(path)
+	img.generate_mipmaps()         # stays smooth when it's shown small
 	photo_cache[path] = ImageTexture.create_from_image(img)
 	return path
 
@@ -468,6 +471,7 @@ func photo_texture(path: String) -> Texture2D:
 	var img := Image.load_from_file(path)
 	if img == null:
 		return null
+	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
 	photo_cache[path] = tex
 	return tex

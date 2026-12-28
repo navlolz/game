@@ -1,20 +1,23 @@
 extends Control
-## The player's smartphone (press P): a lock-screen clock, app icons with badges, and apps:
+## The player's phone (press P), a chunky 90s handset with real keys and a sharp colour screen: a clock, a menu, and apps:
 ## FinFeed, Camera, Messages, Weather, Tank Monitor, Bank and Orders.
 
-const W := 400.0
-const H := 800.0
-const BEZEL := 13.0
-const SW := W - BEZEL * 2.0          # screen size
-const SH := H - BEZEL * 2.0
-const RADIUS := 44.0
+const W := 440.0
+const H := 812.0
+const SX := 24.0                      # where the screen sits in the body
+const SY := 84.0
+const SW := 392.0                     # screen size
+const SH := 544.0
+const TOP := 34.0                     # status line on the screen
+const WALL := preload("res://assets/phone_wall.jpg")
+const PLASTIC := Color(0.15, 0.42, 0.45)
 
 const APPS := [
 	{"id": "finfeed", "name": "FinFeed", "c0": Color(0.16, 0.7, 0.85), "c1": Color(0.08, 0.36, 0.7)},
 	{"id": "camera", "name": "Camera", "c0": Color(0.42, 0.44, 0.48), "c1": Color(0.2, 0.21, 0.24)},
 	{"id": "messages", "name": "Messages", "c0": Color(0.36, 0.88, 0.42), "c1": Color(0.12, 0.62, 0.25)},
 	{"id": "weather", "name": "Weather", "c0": Color(0.38, 0.72, 1.0), "c1": Color(0.12, 0.38, 0.85)},
-	{"id": "monitor", "name": "Tank Monitor", "c0": Color(0.25, 0.86, 0.78), "c1": Color(0.05, 0.45, 0.48)},
+	{"id": "monitor", "name": "Tanks", "c0": Color(0.25, 0.86, 0.78), "c1": Color(0.05, 0.45, 0.48)},
 	{"id": "bank", "name": "Bank", "c0": Color(0.98, 0.78, 0.3), "c1": Color(0.85, 0.45, 0.08)},
 	{"id": "orders", "name": "Orders", "c0": Color(1.0, 0.45, 0.45), "c1": Color(0.75, 0.15, 0.3)},
 ]
@@ -38,8 +41,8 @@ func setup(p_hud, start_app := "") -> void:
 	anchor_bottom = 0.5
 	offset_left = -W * 0.5
 	offset_right = W * 0.5
-	offset_top = -H * 0.5
-	offset_bottom = H * 0.5
+	offset_top = -H * 0.5 + 22.0           # room for the antenna
+	offset_bottom = H * 0.5 + 22.0
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_body()
 	Game.message_received.connect(_on_message)
@@ -60,83 +63,58 @@ func _exit_tree() -> void:
 		Game.message_received.disconnect(_on_message)
 	if Game.state_changed.is_connected(_on_state):
 		Game.state_changed.disconnect(_on_state)
+	if get_tree().node_added.is_connected(_screen_style):
+		get_tree().node_added.disconnect(_screen_style)
 
 # ------------------------------------------------------------------ body
 class Frame extends Control:
-	## Phone body: metal rim, black bezel, side buttons and the drop shadow.
+	## A chunky plastic handset: stubby antenna, moulded body, earpiece slots and the dark window round the screen.
+	func _box(r: Rect2, c: Color, rad: int, line := Color.TRANSPARENT, w := 0) -> void:
+		var b := StyleBoxFlat.new()
+		b.bg_color = c
+		b.set_corner_radius_all(rad)
+		b.border_color = line
+		b.set_border_width_all(w)
+		draw_style_box(b, r)
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
+		var c := PLASTIC
+		# antenna: a rubber stub on a collar
+		_box(Rect2(size.x - 96, -46, 34, 110), Color(0.1, 0.1, 0.12), 15)
+		for i in range(6):
+			draw_rect(Rect2(size.x - 94, -26 + i * 7, 30, 2), Color(0.22, 0.22, 0.25))
+		draw_rect(Rect2(size.x - 90, -36, 5, 50), Color(1, 1, 1, 0.1))
+		_box(Rect2(size.x - 102, -4, 46, 30), c.darkened(0.3), 8)
+		# volume rocker
+		_box(Rect2(-6, 150, 14, 92), c.darkened(0.45), 5)
+		draw_rect(Rect2(-6, 194, 8, 3), c.darkened(0.65))
+		# body: dark underside, then the shell, then a lighter moulded edge
 		var sh := StyleBoxFlat.new()
-		sh.bg_color = Color(0, 0, 0, 0.0)
+		sh.bg_color = c.darkened(0.55)
+		sh.set_corner_radius_all(58)
 		sh.shadow_color = Color(0, 0, 0, 0.45)
-		sh.shadow_size = 26
+		sh.shadow_size = 24
 		sh.shadow_offset = Vector2(0, 10)
-		sh.set_corner_radius_all(56)
-		draw_style_box(sh, r)
-		# side buttons first, so the rim overlaps them
-		draw_rect(Rect2(size.x - 2, 150, 5, 80), Color(0.32, 0.33, 0.36))
-		draw_rect(Rect2(-3, 130, 5, 36), Color(0.32, 0.33, 0.36))
-		draw_rect(Rect2(-3, 185, 5, 60), Color(0.32, 0.33, 0.36))
-		draw_rect(Rect2(-3, 255, 5, 60), Color(0.32, 0.33, 0.36))
-		var rim := StyleBoxFlat.new()
-		rim.bg_color = Color(0.03, 0.03, 0.035)
-		rim.set_corner_radius_all(56)
-		rim.border_color = Color(0.45, 0.47, 0.5)
-		rim.set_border_width_all(3)
-		draw_style_box(rim, r)
-		var inner := StyleBoxFlat.new()
-		inner.bg_color = Color(0, 0, 0, 0)
-		inner.set_corner_radius_all(53)
-		inner.border_color = Color(0.16, 0.17, 0.19)
-		inner.set_border_width_all(2)
-		draw_style_box(inner, r.grow(-3))
-
-class Wallpaper extends Control:
-	## Deep-water gradient with light rays, bubbles and a few fish, clipped to the screen's round corners.
-	var radius := 44.0
-	var t := 0.0
-	func _process(d: float) -> void:
-		t += d
-		queue_redraw()
-	func _inset(y: float) -> float:
-		var r := radius
-		if y < r:
-			return r - sqrt(maxf(0.0, r * r - (r - y) * (r - y)))
-		if y > size.y - r:
-			var yy := size.y - y
-			return r - sqrt(maxf(0.0, r * r - (r - yy) * (r - yy)))
-		return 0.0
-	func _draw() -> void:
-		var top := Color(0.1, 0.55, 0.7)
-		var bot := Color(0.02, 0.1, 0.24)
-		var y := 0.0
-		while y < size.y:
-			var k := y / size.y
-			var ins := _inset(y + 1.0)
-			draw_rect(Rect2(ins, y, size.x - ins * 2.0, 2.0), top.lerp(bot, pow(k, 0.8)))
-			y += 2.0
-		# soft light rays from the top
-		for i in range(4):
-			var x0 := size.x * (0.15 + i * 0.22) + sin(t * 0.3 + i) * 10.0
-			var pts := PackedVector2Array([Vector2(x0, 0), Vector2(x0 + 26, 0), Vector2(x0 + 90, size.y * 0.6), Vector2(x0 + 30, size.y * 0.6)])
-			draw_colored_polygon(pts, Color(0.7, 0.95, 1.0, 0.05))
-		# bubbles drifting up
-		for i in range(14):
-			var bx := fmod(i * 73.0, size.x - 60.0) + 30.0 + sin(t + i) * 6.0
-			var by := size.y - fmod(t * (18.0 + i * 3.0) + i * 97.0, size.y - 60.0) - 30.0
-			var br := 2.0 + float(i % 4) * 1.6
-			draw_arc(Vector2(bx, by), br, 0, TAU, 14, Color(0.85, 0.97, 1.0, 0.35), 1.2)
-		# silhouettes of a few fish
+		draw_style_box(sh, Rect2(Vector2(0, 5), size))
+		_box(Rect2(Vector2.ZERO, size - Vector2(0, 3)), c, 58, c.lightened(0.22), 3)
+		_box(Rect2(Vector2(9, 9), size - Vector2(18, 21)), Color(0, 0, 0, 0), 50, c.darkened(0.14), 2)
+		# the light catching the plastic along the left and the top
+		_box(Rect2(14, 60, 5, 380), Color(1, 1, 1, 0.13), 3)
+		_box(Rect2(70, 11, 180, 4), Color(1, 1, 1, 0.2), 2)
+		# earpiece
+		for i in range(5):
+			_box(Rect2(size.x * 0.5 - 44 + i * 20, 24, 8, 16), Color(0.03, 0.08, 0.09), 4)
+		# window
+		_box(Rect2(SX - 17, SY - 32, SW + 34, SH + 50), Color(0.05, 0.05, 0.07), 24, Color(0.55, 0.62, 0.62), 2)
+		var f := preload("res://assets/righteous.woff2")
+		draw_string(f, Vector2(SX, SY - 11), "FINTEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.95, 0.95, 0.9))
+		draw_string(f, Vector2(SX + 72, SY - 11), "90", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.35, 0.62))
+		draw_circle(Vector2(SX + SW - 8, SY - 17), 4.0, Color(0.3, 1.0, 0.45))
+		# the store's three stripes, printed under the window
 		for i in range(3):
-			var fx := fmod(t * (14.0 + i * 6.0) + i * 140.0, size.x + 80.0) - 40.0
-			var fy := size.y * (0.52 + i * 0.12)
-			var s := 10.0 + i * 3.0
-			var body := PackedVector2Array()
-			for k in range(16):
-				var a := TAU * k / 16.0
-				body.append(Vector2(fx + cos(a) * s * 1.6, fy + sin(a) * s * 0.6))
-			draw_colored_polygon(body, Color(0.0, 0.05, 0.12, 0.35))
-			draw_colored_polygon(PackedVector2Array([Vector2(fx - s * 1.4, fy), Vector2(fx - s * 2.5, fy - s * 0.8), Vector2(fx - s * 2.5, fy + s * 0.8)]), Color(0.0, 0.05, 0.12, 0.35))
+			draw_rect(Rect2(26, SY + SH + 24 + i * 5, size.x - 52, 3), [Color(1.0, 0.27, 0.62), Color(0.55, 0.28, 0.85), Color(0.2, 0.8, 0.75)][i])
+		# microphone
+		for i in range(3):
+			draw_circle(Vector2(size.x * 0.5 - 12 + i * 12, size.y - 19), 2.5, Color(0.03, 0.08, 0.09))
 
 class StatusIcons extends Control:
 	## Signal bars, wifi and battery in the status bar.
@@ -234,63 +212,218 @@ class AppIcon extends Control:
 			var tw := f2.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 			draw_string(f2, bc + Vector2(-tw * 0.5, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 
+class Key extends Button:
+	## A rubber key that goes down when pressed.
+	var face := Color(0.88, 0.86, 0.78)
+	var ink := Color(0.12, 0.12, 0.16)
+	var label := ""
+	var small := ""
+	var arrow := 0              # 1 up, -1 down
+	func _init() -> void:
+		flat = true
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		for sg in [mouse_entered, mouse_exited, button_down, button_up]:
+			sg.connect(queue_redraw)
+	func _draw() -> void:
+		var dn := 3.0 if button_pressed else 0.0
+		var b := StyleBoxFlat.new()
+		b.set_corner_radius_all(int(minf(size.x, size.y) * 0.42))
+		b.bg_color = PLASTIC.darkened(0.6)
+		draw_style_box(b, Rect2(-2, -1, size.x + 4, size.y + 5))
+		b = b.duplicate()
+		b.bg_color = face.darkened(0.3)
+		draw_style_box(b, Rect2(0, 3, size.x, size.y - 1))
+		b = b.duplicate()
+		b.bg_color = face.lightened(0.12 if is_hovered() else 0.0)
+		draw_style_box(b, Rect2(0, dn, size.x, size.y - 3))
+		var f := preload("res://assets/righteous.woff2")
+		var m := Vector2(size.x * 0.5, size.y * 0.5 + dn - 1.5)
+		if arrow != 0:
+			draw_colored_polygon(PackedVector2Array([m + Vector2(-9, 5 * arrow), m + Vector2(9, 5 * arrow), m + Vector2(0, -7 * arrow)]), ink)
+			return
+		var fs := 21 if label.length() < 2 else 16
+		var wd := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var ws := f.get_string_size(small, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var x := m.x - (wd + (ws + 5.0 if small != "" else 0.0)) * 0.5
+		draw_string(f, Vector2(x, m.y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+		if small != "":
+			draw_string(f, Vector2(x + wd + 5.0, m.y + 4), small, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink.lightened(0.25))
+
+var wallpaper: TextureRect
+
 func _build_body() -> void:
 	var frame := Frame.new()
 	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(frame)
 	screen = Control.new()
-	screen.position = Vector2(BEZEL, BEZEL)
+	screen.position = Vector2(SX, SY)
 	screen.size = Vector2(SW, SH)
 	screen.clip_contents = true
 	add_child(screen)
-	var wp := Wallpaper.new()
-	wp.radius = RADIUS
-	wp.size = screen.size
-	wp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(wp)
+	screen.theme = _screen_theme()
+	get_tree().node_added.connect(_screen_style)
+	var bg := ColorRect.new()
+	bg.color = Color(0.06, 0.08, 0.11)
+	bg.size = screen.size
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(bg)
+	wallpaper = TextureRect.new()
+	wallpaper.texture = WALL
+	wallpaper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wallpaper.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	wallpaper.size = screen.size
+	wallpaper.modulate = Color(0.72, 0.76, 0.82)      # calm enough to read the names on
+	wallpaper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(wallpaper)
 	content = Control.new()
-	content.position = Vector2(0, 46)
-	content.size = Vector2(SW, SH - 46 - 26)
+	content.position = Vector2(0, TOP)
+	content.size = Vector2(SW, SH - TOP)
 	screen.add_child(content)
-	# status bar with the camera "island"
 	status_time = hud._lbl("", 17, Color.WHITE)
-	status_time.position = Vector2(34, 12)
+	status_time.position = Vector2(14, 4)
 	screen.add_child(status_time)
-	var island := Panel.new()
-	var isb := StyleBoxFlat.new()
-	isb.bg_color = Color(0, 0, 0)
-	isb.set_corner_radius_all(16)
-	island.add_theme_stylebox_override("panel", isb)
-	island.position = Vector2(SW * 0.5 - 52, 10)
-	island.size = Vector2(104, 30)
-	island.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(island)
 	var icons := StatusIcons.new()
-	icons.position = Vector2(SW - 110, 16)
-	icons.size = Vector2(80, 18)
+	icons.position = Vector2(SW - 88, 8)
+	icons.size = Vector2(84, 20)
 	icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(icons)
-	# home indicator: click it (or press Home) to go back to the home screen
-	var home := Button.new()
-	home.flat = true
-	home.focus_mode = Control.FOCUS_NONE
-	home.position = Vector2(SW * 0.5 - 70, SH - 22)
-	home.size = Vector2(140, 18)
-	home.tooltip_text = "Home"
-	var hb := StyleBoxFlat.new()
-	hb.bg_color = Color(1, 1, 1, 0.85)
-	hb.set_corner_radius_all(3)
-	hb.content_margin_top = 0
-	var bar := Panel.new()
-	bar.add_theme_stylebox_override("panel", hb)
-	bar.position = Vector2(20, 7)
-	bar.size = Vector2(100, 5)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	home.add_child(bar)
-	home.pressed.connect(go_home)
-	screen.add_child(home)
+	# a hint of light on the glass
+	var glass := TextureRect.new()
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.015), Color(1, 1, 1, 0.0)])
+	g.offsets = PackedFloat32Array([0.0, 0.32, 0.34])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill_to = Vector2(1, 1)
+	glass.texture = gt
+	glass.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glass.size = screen.size
+	glass.z_index = 1
+	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(glass)
+	# keys: menu, up and down on the left, the number pad on the right, hang up at the bottom
+	var ky := SY + SH + 42.0
+	_key(Rect2(32, ky, 128, 34), "MENU", "", go_home, Color(0.24, 0.74, 0.7))
+	_key(Rect2(32, ky + 44, 60, 34), "", "", func(): _scroll_by(-120), Color(0.88, 0.86, 0.78), 1)
+	_key(Rect2(100, ky + 44, 60, 34), "", "", func(): _scroll_by(120), Color(0.88, 0.86, 0.78), -1)
+	_key(Rect2(32, ky + 88, 128, 34), "HANG UP", "", func(): hud.close_panel(), Color(0.93, 0.27, 0.42))
+	for i in range(9):
+		var n := i + 1
+		var nm: String = ["", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"][i]
+		@warning_ignore("integer_division")
+		_key(Rect2(182 + (i % 3) * 76, ky + (i / 3) * 44, 68, 34), str(n), nm, func(): _press(n), Color(0.88, 0.86, 0.78))
 	_update_status()
+
+func _key(r: Rect2, label: String, small: String, cb: Callable, face: Color, arrow := 0) -> void:
+	var k := Key.new()
+	k.position = r.position
+	k.size = r.size
+	k.label = label
+	k.small = small
+	k.face = face
+	k.arrow = arrow
+	k.pressed.connect(func(): Sfx.play("click", -12.0, 1.6))
+	k.pressed.connect(cb)
+	add_child(k)
+
+## Number keys open the apps, on the phone or on the keyboard.
+func _press(n: int) -> void:
+	if n >= 1 and n <= APPS.size():
+		open_app(APPS[n - 1].id)
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not e.pressed or e.echo or get_viewport().gui_get_focus_owner() is LineEdit:
+		return
+	var n: int = e.keycode - KEY_0
+	if n >= 0 and n <= 9:
+		Sfx.play("click", -12.0, 1.6)
+		if n == 0:
+			go_home()
+		else:
+			_press(n)
+		get_viewport().set_input_as_handled()
+
+func _scroll_by(d: int) -> void:
+	for sc in content.find_children("*", "ScrollContainer", true, false):
+		if not sc.is_queued_for_deletion():
+			sc.scroll_vertical += d
+
+## Smooth letters and soft round buttons on this screen; the pixel look is for the shop computer.
+func _screen_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font = ThemeDB.fallback_font
+	t.default_font_size = 16
+	for st in [["normal", Color(0.13, 0.42, 0.72)], ["hover", Color(0.2, 0.54, 0.88)], ["pressed", Color(0.09, 0.3, 0.54)], ["disabled", Color(0.2, 0.23, 0.28)]]:
+		var b := StyleBoxFlat.new()
+		b.bg_color = st[1]
+		b.set_corner_radius_all(9)
+		b.set_content_margin_all(6)
+		b.content_margin_left = 12
+		b.content_margin_right = 12
+		t.set_stylebox(st[0], "Button", b)
+	t.set_color("font_hover_color", "Button", Color.WHITE)
+	t.set_color("font_disabled_color", "Button", Color(0.6, 0.64, 0.7))
+	var le := StyleBoxFlat.new()
+	le.bg_color = Color(1, 1, 1, 0.1)
+	le.set_corner_radius_all(10)
+	le.set_content_margin_all(8)
+	t.set_stylebox("normal", "LineEdit", le)
+	t.set_stylebox("focus", "LineEdit", StyleBoxEmpty.new())
+	for st in ["scroll", "grabber", "grabber_highlight", "grabber_pressed"]:
+		var b := StyleBoxFlat.new()
+		b.bg_color = Color(1, 1, 1, 0.04 if st == "scroll" else (0.3 if st == "grabber" else 0.5))
+		b.set_corner_radius_all(3)
+		b.content_margin_left = 3
+		b.content_margin_right = 3
+		t.set_stylebox(st, "VScrollBar", b)
+	return t
+
+## The windows' text sizes are made for the pixel letters; these letters are bigger.
+func _screen_style(n: Node) -> void:
+	if n is TextureRect and n.has_meta("photo") and is_instance_valid(screen) and screen.is_ancestor_of(n):
+		var tex: Texture2D = n.texture
+		n.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		n.gui_input.connect(func(e):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				show_photo(tex))
+		return
+	if n is Label and is_instance_valid(screen) and screen.is_ancestor_of(n) and not n.has_meta("sized"):
+		n.set_meta("sized", true)
+		n.add_theme_font_size_override("font_size", roundi(n.get_theme_font_size("font_size") / Retro.PX))
+
+var big_photo: Panel
+## A photo from the feed, large, next to the phone. Click it to put it away.
+func show_photo(tex: Texture2D) -> void:
+	if is_instance_valid(big_photo):
+		big_photo.queue_free()
+	big_photo = Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.97, 0.96, 0.92)
+	sb.set_corner_radius_all(4)
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 18
+	big_photo.add_theme_stylebox_override("panel", sb)
+	var room := maxf(global_position.x - 60.0, 420.0)
+	var w := minf(room, 980.0)
+	big_photo.size = Vector2(w, (w - 28.0) * 9.0 / 16.0 + 28.0)
+	big_photo.position = Vector2(-room - 20.0 + (room - w) * 0.5, (H - big_photo.size.y) * 0.5 - 20.0)
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.position = Vector2(14, 14)
+	tr.size = big_photo.size - Vector2(28, 28)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	big_photo.add_child(tr)
+	big_photo.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	big_photo.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed:
+			big_photo.queue_free())
+	add_child(big_photo)
 
 func _process(_d: float) -> void:
 	_update_status()
@@ -303,6 +436,8 @@ func _update_status() -> void:
 		home_clock.text = tm
 
 func _clear() -> void:
+	if is_instance_valid(big_photo):
+		big_photo.queue_free()
 	for c in content.get_children():
 		c.queue_free()
 
@@ -323,35 +458,39 @@ func _refresh() -> void:
 # ------------------------------------------------------------------ home screen
 func go_home() -> void:
 	app = ""
+	wallpaper.visible = true
 	_clear()
 	var v := VBoxContainer.new()
-	v.position = Vector2(22, 10)
-	v.size = Vector2(SW - 44, content.size.y - 10)
+	v.position = Vector2(16, 0)
+	v.size = Vector2(SW - 32, content.size.y)
 	v.add_theme_constant_override("separation", 6)
 	content.add_child(v)
 	# big lock-screen style clock
-	var clock: Label = hud._lbl(Game.fmt_time(Game.minutes).replace(" AM", "").replace(" PM", ""), 72, Color(1, 1, 1))
+	var clock: Label = hud._lbl(Game.fmt_time(Game.minutes).replace(" AM", "").replace(" PM", ""), 58, Color(1, 1, 1))
 	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clock.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
-	clock.add_theme_constant_override("shadow_offset_y", 3)
+	for l: Label in [clock]:
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+		l.add_theme_constant_override("shadow_offset_y", 3)
 	v.add_child(clock)
 	home_clock = clock
 	var wx: Dictionary = Game.WEATHER.get(Game.weather, Game.WEATHER.sunny)
 	var date: Label = hud._lbl("Day %d  -  %s %d°" % [Game.day, wx.name, int(wx.temp)], 18, Color(0.9, 0.97, 1))
+	clock.custom_minimum_size.y = 62
+	date.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	date.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(date)
 	# a notification card for the latest unread text
 	var unread := Game.unread_count()
 	if unread > 0:
 		var m: Dictionary = Game.messages[0]
-		var card := _card(Color(1, 1, 1, 0.16))
+		var card := _card(Color(0.05, 0.1, 0.16, 0.62))
 		var cv := VBoxContainer.new()
 		card.add_child(cv)
 		cv.add_child(hud._lbl("MESSAGES  -  %d new" % unread, 13, Color(0.85, 0.95, 1)))
 		var tl: Label = hud._lbl("%s: %s" % [m.from, m.text], 15, Color.WHITE)
-		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tl.custom_minimum_size.x = SW - 80
-		tl.max_lines_visible = 2
+		tl.clip_text = true
+		tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		cv.add_child(tl)
 		var b := Button.new()
 		b.flat = true
@@ -361,12 +500,12 @@ func go_home() -> void:
 		card.add_child(b)
 		v.add_child(card)
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 16
+	gap.custom_minimum_size.y = 10
 	v.add_child(gap)
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 22)
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("h_separation", 32)
+	grid.add_theme_constant_override("v_separation", 12)
 	v.add_child(grid)
 	for a in APPS:
 		var cell := VBoxContainer.new()
@@ -383,9 +522,10 @@ func go_home() -> void:
 				Sfx.play("click", -10.0, 1.3)
 				open_app(id))
 		cell.add_child(ic)
-		var nl: Label = hud._lbl(a.name if a.name.length() < 11 else a.name.split(" ")[1], 12, Color.WHITE)
+		var nl: Label = hud._lbl(a.name, 13, Color.WHITE)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nl.custom_minimum_size.x = 66
+		nl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 		cell.add_child(nl)
 		grid.add_child(cell)
 
@@ -421,21 +561,14 @@ func _card(col: Color) -> PanelContainer:
 ## App screen: a header with a back arrow, and the body returned for the app to fill.
 func _app_frame(title: String, scroll := true) -> VBoxContainer:
 	_clear()
-	var bg := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.08, 0.11, 0.96)
-	bg.add_theme_stylebox_override("panel", sb)
-	bg.position = Vector2(0, -46)
-	bg.size = Vector2(SW, content.size.y + 46)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(bg)
+	wallpaper.visible = false
 	var outer := VBoxContainer.new()
 	outer.position = Vector2(12, 2)
 	outer.size = Vector2(SW - 24, content.size.y - 6)
 	outer.add_theme_constant_override("separation", 8)
 	content.add_child(outer)
 	var head := HBoxContainer.new()
-	var back: Button = hud._btn("<  Home", go_home)
+	var back: Button = hud._btn("< Menu", go_home)
 	back.flat = true
 	back.add_theme_color_override("font_color", Color(0.45, 0.8, 1.0))
 	head.add_child(back)

@@ -89,6 +89,13 @@ static func _new_state(b: MeshInstance3D) -> Dictionary:
 	var st := {"mode": "fall", "v": Vector3.ZERO, "t": randf() * 100.0, "r": clampf((s.x + s.z) * 0.2, 0.002, 0.009), "thick": s.y * 0.42 if chunk else 0.0,
 		"chunk": chunk, "axis": Vector3(cos(a), 0, sin(a)), "yaw": randf() * TAU, "swing": randf_range(0.35, 0.95), "w": randf_range(2.4, 3.8),
 		"tumble": not chunk and randf() < 0.14, "check": 0.0, "at": b.position, "n": Vector3.UP, "hold": 1.0, "u": Vector3.ZERO, "look": randi() % 4, "hops": 0, "quiet": 0}
+	if b.has_meta("surf") and not chunk:           # it slipped under edge first: that is how it starts to glide
+		var f: Dictionary = b.get_meta("surf")
+		st.axis = Vector3(sin(f.dip), 0, -cos(f.dip))
+		st.yaw = f.yaw
+		st.swing = 0.75
+		st.t = PI * 0.5 / float(st.w)
+		st.tumble = false
 	b.set_meta("phys", st)
 	return st
 

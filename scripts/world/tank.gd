@@ -32,6 +32,9 @@ var plant_nodes := []
 var decor_nodes := []
 var food_bits := []
 var _food_turn := 0
+const WATER_LAYER := 1 << 11
+var rings := []              # [where, when, how strong] the last touches of the surface, for what floats on it
+var skin: MultiMeshInstance3D
 var water_t := 0.0           # seconds, for the gusts of the current
 var wiggles := {}
 var body: StaticBody3D
@@ -105,9 +108,10 @@ func _build() -> void:
 	water_mat = StandardMaterial3D.new()
 	water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	water_mat.roughness = 0.05
-	water_mat.metallic_specular = 0.9
+	water_mat.metallic_specular = 0.0       # the surface has its own reflections
 	var water := Mk.box(water_root, Vector3(W - 0.012, water_h, D - 0.012), water_mat, Vector3(0, water_h * 0.5, 0))
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.layers = WATER_LAYER            # the lamp hangs a finger above it: it would burn a white patch into the surface
 	var bm := BoxMesh.new()        # finely divided on top, so it can sink and pile up
 	bm.size = Vector3(W - 0.014, 0.05, D - 0.014)
 	bm.subdivide_width = int(W / 0.013)
@@ -139,6 +143,7 @@ func _build() -> void:
 	light.spot_angle_attenuation = 0.6
 	light.spot_attenuation = 0.6
 	light.shadow_enabled = false
+	light.light_cull_mask = 0xFFFFF & ~WATER_LAYER
 	add_child(light)
 	spill = OmniLight3D.new()
 	spill.position = Vector3(0, STAND_H + H * 0.5, D * 0.5 + 0.15)
@@ -178,7 +183,7 @@ func _build() -> void:
 ## underneath is the light_strip.
 func _build_hood() -> void:
 	var y0 := STAND_H + H + 0.01
-	var shell := Mk.mat(Color(0.07, 0.07, 0.08), 0.45, 0.15)
+	var shell := _matte(Color(0.07, 0.07, 0.08))        # satin plastic: no glaring white patch under the shop lights
 	var trim := Mk.mat(Color(0.03, 0.03, 0.035), 0.6)
 	Mk.box(self, Vector3(W + 0.036, 0.02, D + 0.036), shell, Vector3(0, y0 + 0.01, 0))            # lip over the rim
 	Mk.box(self, Vector3(W + 0.012, 0.03, D - 0.012), shell, Vector3(0, y0 + 0.032, 0))         # body
@@ -189,7 +194,7 @@ func _build_hood() -> void:
 	# hinged feeding flap at the front, with its seam and a little pull handle
 	var fw := minf(W * 0.38, 0.32)
 	var fz := D * 0.18
-	Mk.box(self, Vector3(fw, 0.003, D * 0.3), Mk.mat(Color(0.09, 0.09, 0.1), 0.35, 0.15), Vector3(0, y0 + 0.048, fz))
+	Mk.box(self, Vector3(fw, 0.003, D * 0.3), _matte(Color(0.09, 0.09, 0.1)), Vector3(0, y0 + 0.048, fz))
 	for sx in [-1.0, 1.0]:
 		Mk.box(self, Vector3(0.002, 0.004, D * 0.3), trim, Vector3(sx * fw * 0.5, y0 + 0.048, fz))
 	Mk.box(self, Vector3(fw, 0.004, 0.002), trim, Vector3(0, y0 + 0.048, fz - D * 0.15))
@@ -205,6 +210,16 @@ func _build_hood() -> void:
 	var cord := Mk.cyl(self, 0.003, 0.003, H * 0.9, Color(0.05, 0.05, 0.05), Vector3(cord_x, y0 - H * 0.45, -D * 0.5 - 0.02), 6)
 	cord.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cord.set_meta("hood_part", false)     # the cord stays put when the lid opens
+
+static var _matte_mats := {}
+static func _matte(c: Color) -> StandardMaterial3D:
+	if not _matte_mats.has(c):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 0.78
+		m.metallic_specular = 0.22
+		_matte_mats[c] = m
+	return _matte_mats[c]
 
 ## Flips the lid up on its back hinge (feeding) or lowers it again.
 var _lid_open := false
@@ -963,6 +978,18 @@ static func _flake_mats() -> Array:
 			_flake_mat_cache.append(m)
 	return _flake_mat_cache
 
+## The same flake once it has soaked: darker, and shiny with water.
+static var _wet_mats := {}
+static func wet_mat(m: Material) -> Material:
+	if not m is StandardMaterial3D:
+		return m
+	if not _wet_mats.has(m):
+		var w: StandardMaterial3D = m.duplicate()
+		w.albedo_color = Color(m.albedo_color.r * 0.72, m.albedo_color.g * 0.7, m.albedo_color.b * 0.68, 0.97)
+		w.roughness = 0.5
+		_wet_mats[m] = w
+	return _wet_mats[m]
+
 ## One flake (or chunk of meat) landing on the water at `at` (water_root space).
 func drop_flake(at: Vector3, chunky := false, hand := false) -> MeshInstance3D:
 	var b: MeshInstance3D
@@ -981,7 +1008,7 @@ func drop_flake(at: Vector3, chunky := false, hand := false) -> MeshInstance3D:
 	if at.y > water_h - 0.02:
 		splash(at, 0.014, 0.12 if chunky else 0.045)
 	b.set_meta("life", randf_range(55.0, 70.0))
-	b.set_meta("float", randf_range(0.3, 3.5))     # flakes sit on the surface a moment before sinking
+	b.set_meta("float", randf_range(0.5, 1.4) if chunky else (randf_range(2.0, 6.0) if randf() < 0.35 else randf_range(6.0, 15.0)))     # some are soaked sooner than others
 	b.set_meta("sink", randf_range(0.04, 0.06) if chunky else randf_range(0.012, 0.024))   # m/s: flakes flutter, chunks drop
 	b.set_meta("landed", false)
 	if hand:
@@ -1404,7 +1431,13 @@ func refresh_visuals() -> void:
 	_sub_set("caustic", (lt.energy * 0.85 * clarity * (1.0 - 0.6 * pale)) if on else 0.0)
 	_sub_set("caustic_color", lt.color)
 	# frosted diffuser panel under the hood: milky when off, glowing in the light's colour when on
-	light_strip.material_override = Mk.mat(lt.color if on else Color(0.8, 0.82, 0.85), 0.5, 0.0, 2.0 if on else 0.0)
+	if not light_strip.material_override is ShaderMaterial:
+		var pm := ShaderMaterial.new()
+		pm.shader = preload("res://shaders/lamp_panel.gdshader")
+		pm.set_shader_parameter("half_size", Vector2(W * 0.43, D * 0.25))
+		light_strip.material_override = pm
+	light_strip.material_override.set_shader_parameter("color", lt.color)
+	light_strip.material_override.set_shader_parameter("on", 1.0 if on else 0.0)
 	_update_labels()
 	_update_mirrors(true)
 
@@ -1791,6 +1824,10 @@ func _light_surface() -> void:
 
 ## Something touches the surface: real ripples if this is the tank in front of you.
 func splash(p: Vector3, r: float, power: float) -> bool:
+	if absf(power) > 0.004:
+		if rings.size() > 12:
+			rings.pop_front()
+		rings.append([Vector2(p.x, p.z), water_t, power])
 	if main == null or main.water == null or main.water.tank != self:
 		return false
 	main.water.splash(self, p, r, power)
@@ -2663,6 +2700,7 @@ func _process(delta: float) -> void:
 	var far_off := cam_d > 5.0                  # nobody is watching closely: a quarter of the steps will do
 	_food_turn = (_food_turn + 1) % 4
 	var food_k := -1
+	var afloat := []
 	for b in food_bits.duplicate():
 		food_k += 1
 		if not is_instance_valid(b):
@@ -2690,8 +2728,9 @@ func _process(delta: float) -> void:
 				b.queue_free()
 				continue
 		elif fl > 0.0:
-			b.set_meta("float", fl - delta)
-			b.position.y = water_h - 0.004 + sin(life * 3.0 + b.position.x * 40.0) * 0.001
+			fl -= delta * (3.0 if flow_power > 0.0 and b.position.distance_squared_to(flow_src) < 0.004 else 1.0)     # the filter's stream dunks it
+			b.set_meta("float", fl)
+			afloat.append(b)
 		elif b.has_meta("taken") and is_instance_valid(b.get_meta("taken")):
 			pass                              # on its way into a mouth
 		elif bed != null and bed.suck_r > 0.0 and b.position.distance_to(bed.suck_at) < 0.045:
@@ -2717,6 +2756,8 @@ func _process(delta: float) -> void:
 			food_bits.erase(b)
 			b.queue_free()
 			td.dirt = minf(100.0, td.dirt + 0.3)
+	if not afloat.is_empty() or (is_instance_valid(skin) and skin.visible):
+		FlakeFloat.step(self, afloat, delta)
 	for pl in wiggles.keys():
 		if not is_instance_valid(pl):
 			wiggles.erase(pl)

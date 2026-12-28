@@ -53,45 +53,21 @@ func setup(p_main) -> void:
 	Game.new_post.connect(_on_new_post)
 
 func _make_theme() -> void:
-	theme_res = Theme.new()
-	theme_res.default_font_size = 17
-	var pb := StyleBoxFlat.new()
-	pb.bg_color = Color(0.075, 0.045, 0.12, 0.95)
-	pb.border_color = Color(0.93, 0.66, 0.22)
-	pb.set_border_width_all(2)
-	pb.set_corner_radius_all(4)
-	pb.set_content_margin_all(16)
-	theme_res.set_stylebox("panel", "PanelContainer", pb)
-	var bn := StyleBoxFlat.new()
-	bn.bg_color = Color(0.27, 0.13, 0.46)
-	bn.set_corner_radius_all(6)
-	bn.set_content_margin_all(6)
-	bn.content_margin_left = 12
-	bn.content_margin_right = 12
-	var bh := bn.duplicate()
-	bh.bg_color = Color(0.72, 0.16, 0.46)
-	var bp := bn.duplicate()
-	bp.bg_color = Color(0.17, 0.07, 0.3)
-	var bd := bn.duplicate()
-	bd.bg_color = Color(0.2, 0.22, 0.25)
-	theme_res.set_stylebox("normal", "Button", bn)
-	theme_res.set_stylebox("hover", "Button", bh)
-	theme_res.set_stylebox("pressed", "Button", bp)
-	theme_res.set_stylebox("disabled", "Button", bd)
-	theme_res.set_color("font_disabled_color", "Button", Color(0.55, 0.55, 0.55))
+	theme_res = Retro.theme()
 
 # ================================================================= helpers
 func _lbl(text: String, size := 17, col := Color.WHITE) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", roundi(size * Retro.PX))
 	l.add_theme_color_override("font_color", col)
 	return l
 
 ## Text like on an old computer, outlined so it reads over the store.
 func _pixel(text: String, size: int, col: Color) -> Label:
 	var l := _lbl(text, size, col)
-	l.add_theme_font_override("font", PIXEL_FONT)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_override("font", Retro.mono())
 	l.add_theme_color_override("font_outline_color", Color(0.03, 0.01, 0.05, 0.9))
 	l.add_theme_constant_override("outline_size", 6)
 	return l
@@ -136,15 +112,23 @@ func _make_panel(title: String, size: Vector2) -> Array:
 	pc.offset_top = -size.y * 0.5
 	pc.offset_right = size.x * 0.5
 	pc.offset_bottom = size.y * 0.5
+	pc.add_theme_stylebox_override("panel", Retro.box(Retro.FACE, true, 4, 5.0))
+	pc.get_theme_stylebox("panel").content_margin_left = 5
+	pc.get_theme_stylebox("panel").content_margin_right = 5
+	var all := VBoxContainer.new()
+	all.add_theme_constant_override("separation", 0)
+	pc.add_child(all)
+	var bar := Retro.title_bar(title, close_panel)
+	all.add_child(bar)
+	pc.set_meta("close", bar.get_meta("close"))
+	var pad := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 16)
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	all.add_child(pad)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	pc.add_child(v)
-	var head := _hbox([_lbl(title, 26, Color(0.6, 0.9, 1.0))])
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
-	head.add_child(_btn("Close [Esc]", close_panel))
-	v.add_child(head)
+	v.add_theme_constant_override("separation", 10)
+	pad.add_child(v)
 	return [pc, v]
 
 func _scroll(min_h := 300.0) -> Array:
@@ -221,21 +205,20 @@ func _build_hud() -> void:
 	notif_box.anchor_right = 1.0
 	notif_box.offset_left = -520
 	notif_box.offset_right = -12
-	notif_box.offset_top = 104
+	notif_box.offset_top = 88
 	notif_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	notif_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game_ui.add_child(notif_box)
 	var hint := _pixel("", 21, Color(1.0, 0.86, 0.55))
 	var set_hint := func():
-		hint.text = "%s: Help   %s: Interact   %s: Secondary   %s: Drop   %s: Pack up   %s: Crouch   %s: Phone   Esc: Menu" % [
-			Game.key_name("help"), Game.key_name("interact"), Game.key_name("secondary"), Game.key_name("drop"),
-			Game.key_name("pack"), Game.key_name("crouch"), Game.key_name("phone")]
+		hint.text = "%s Help   %s Phone" % [Game.key_name("help"), Game.key_name("phone")]
 	set_hint.call()
 	Game.keybinds_changed.connect(set_hint)
 	hint.anchor_top = 1.0
 	hint.anchor_bottom = 1.0
 	hint.offset_top = -28
-	hint.offset_left = 12
+	hint.offset_left = 14
+	hint.modulate.a = 0.75
 	game_ui.add_child(hint)
 	help_panel = _build_help()
 	help_panel.visible = false
@@ -250,8 +233,8 @@ func _build_hud() -> void:
 	steps_label.fit_content = true
 	steps_label.scroll_active = false
 	steps_label.custom_minimum_size = Vector2(270, 0)
-	steps_label.add_theme_font_size_override("normal_font_size", 15)
-	steps_label.add_theme_font_size_override("bold_font_size", 15)
+	steps_label.add_theme_font_size_override("normal_font_size", 21)
+	steps_label.add_theme_font_size_override("bold_font_size", 21)
 	steps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	steps_box.add_child(steps_label)
 	game_ui.add_child(steps_box)
@@ -314,55 +297,85 @@ func _refresh_steps() -> void:
 		steps_box.size.y = 0.0
 	steps_box.visible = current_panel == null and not help_panel.visible
 
+const HELP := {
+	"Controls": """[b]W A S D[/b]  walk
+[b]Shift[/b]  run
+[b]{interact}[/b] or left click  use, pick up, talk
+[b]{secondary}[/b] or right click  the other way to use it
+[b]{drop}[/b]  put down what you carry
+[b]{pack}[/b]  pack up a shelf or an empty tank
+[b]{crouch}[/b]  crouch (Ctrl while held)
+[b]Space[/b]  jump
+[b]{phone}[/b]  phone
+[b]{help}[/b]  this help
+[b]Esc[/b]  menu""",
+	"First day": """[b]Order stock[/b] at the [color=#9fe]computer in the back room[/color]. A delivery truck drops boxes in the back room soon after.
+
+[b]Stock shelves:[/b] pick up a product box and press {interact} on a shelf slot to put items out. Customers buy what's on the shelves. {secondary} takes one back. A [b]Snack Vending Machine[/b] (Furniture tab) sells snacks (Snacks tab) by itself: fill its rows the same way.
+
+[b]Live fish:[/b] carry a fish box to a tank and press {interact} to release one fish ({secondary} releases all). Saltwater fish need a saltwater tank, sharks need the 300 gal Shark Tank. Corals need a reef light or they bleach.
+
+[b]Open the store:[/b] flip the sign by the front door. Check customers out at the register (scan items, then charge the card or count out the change).
+
+[b]Night:[/b] you close up yourself: from 5 PM, turn the front door sign to CLOSED to end the day (it closes by itself at midnight). You get a report of earnings. Bills (electricity, water, rent) arrive every 3 days. Pay them on the computer or face late fees, power cuts and lock-outs! Short of money? The Bills app offers an emergency bank loan.""",
+	"Tanks": """[b]Decorate:[/b] carry plants or decorations to a tank and press {interact}. Fish hide inside skulls, castles, caves and logs, and peck and play with live plants.
+
+[b]Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank ({interact} while carrying the box). {secondary} on a tank switches its light; the wall switch by the back-room doors does the store lights and all the tanks. Plants and corals need their light on to stay healthy.
+
+[b]Tank care:[/b] look at a tank and press {interact}. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!""",
+	"Growing": """[b]Grow:[/b] buy more tanks and shelves (Furniture tab), then place them on the green markers. Buy upgrades, licenses, store expansions, and hire staff any time from the Staff tab.
+
+[b]Jobs only you can do:[/b] once a cashier works for you, shoppers with a yellow [b]?[/b] want advice: talk to them ({interact}) and pick the right answer, and they buy it. From day 3 people text you [b]special orders[/b], and from day 5 they ask for [b]aquariums built to order[/b]. Both are on the [color=#9fe]jobs board[/color] on the right-hand wall of the back room. They come in, pick it up and pay at the till.
+
+[b]Hand truck:[/b] the red platform truck in the back room carries [b]8 boxes in one trip[/b]. {interact} takes the handle, {interact} on a box loads it (hold it down to load everything nearby), {drop} lets go. Then take boxes off it right by the shelf, or press {secondary} at the storage rack to store them all.
+
+Unused stock can be put in the [b]storage rack[/b] (back room). Stockers carry delivery boxes to storage and refill shelves from it, and aquarists use medicine from storage. With empty hands, {interact} / {secondary} on a shelf slot takes one / all of its items out.""",
+}
+var help_page := "Controls"
+
 func _build_help() -> Control:
-	var pc := PanelContainer.new()
-	pc.anchor_left = 0.5
-	pc.anchor_right = 0.5
-	pc.anchor_top = 0.5
-	pc.anchor_bottom = 0.5
-	pc.anchor_top = 0.04
-	pc.anchor_bottom = 0.96
-	pc.offset_left = -430
-	pc.offset_right = 430
-	pc.offset_top = 0
-	pc.offset_bottom = 0
-	# small windows: the text scrolls (mouse wheel) instead of running off the screen
+	var r := _make_panel("How to run your fish store", Vector2(900, 700))
+	var pc: PanelContainer = r[0]
+	r[0].get_meta("close").pressed.disconnect(close_panel)
+	r[0].get_meta("close").pressed.connect(func():
+		help_panel.visible = false
+		if current_panel == null:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
+	var v: VBoxContainer = r[1]
+	var tabs := VBoxContainer.new()
+	v.add_child(tabs)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	pc.add_child(sc)
-	var r := RichTextLabel.new()
-	r.bbcode_enabled = true
-	r.fit_content = true
-	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	r.custom_minimum_size = Vector2(820, 0)
-	var help_text := """[font_size=26][color=#7fd8ff]How to run your fish store[/color][/font_size]
-
-[b]Controls:[/b] WASD move, Shift sprint, [b]{crouch}[/b] crouch (Ctrl hold), Space jump / stand up, Mouse look, [b]{interact}[/b]/Left click interact, [b]{secondary}[/b]/Right click secondary, [b]{drop}[/b] drop box, [b]{pack}[/b] pack up a shelf (stock gets boxed) or an empty tank, [b]{phone}[/b] phone (FinFeed, camera, texts, weather, tank monitor, bank, mobile orders), [b]{help}[/b] help, [b]Esc[/b] menu.
-
-[b]1. Order stock[/b] at the [color=#9fe]computer in the back room[/color]. A delivery truck drops boxes in the back room soon after.
-[b]Hand truck:[/b] the red platform truck in the back room carries [b]8 boxes in one trip[/b]. {interact} takes the handle, {interact} on a box loads it (hold it down to load everything nearby), {drop} lets go. Then take boxes off it right by the shelf, or press {secondary} at the storage rack to store them all.
-[b]2. Stock shelves:[/b] pick up a product box and press {interact} on a shelf slot to put items out. Customers buy what's on the shelves. {secondary} takes one back. A [b]Snack Vending Machine[/b] (Furniture tab) sells snacks (Snacks tab) by itself: fill its rows the same way.
-[b]3. Live fish:[/b] carry a fish box to a tank and press {interact} to release one fish ({secondary} releases all). Saltwater fish need a saltwater tank, sharks need the 300 gal Shark Tank. Corals need a reef light or they bleach.
-[b]4. Decorate:[/b] carry plants or decorations to a tank and press {interact}. Fish hide inside skulls, castles, caves and logs, and peck and play with live plants.
-[b]5. Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank ({interact} while carrying the box). {secondary} on a tank switches its light; the wall switch by the back-room doors does the store lights and all the tanks. Plants and corals need their light on to stay healthy.
-[b]6. Tank care:[/b] look at a tank and press {interact}. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!
-[b]7. Open the store:[/b] flip the sign by the front door. Check customers out at the register (scan items, then charge the card or count out the change).
-[b]8. Night:[/b] you close up yourself: from 5 PM, turn the front door sign to CLOSED to end the day (it closes by itself at midnight). You get a report of earnings. Bills (electricity, water, rent) arrive every 3 days. Pay them on the computer or face late fees, power cuts and lock-outs! Short of money? The Bills app offers an emergency bank loan.
-[b]9. Grow:[/b] buy more tanks and shelves (Furniture tab), then place them on the green markers. Buy upgrades, licenses, store expansions, and hire staff any time from the Staff tab.
-[b]10. Jobs only you can do:[/b] once a cashier works for you, shoppers with a yellow [b]?[/b] want advice: talk to them ({interact}) and pick the right answer, and they buy it. From day 3 people text you [b]special orders[/b], and from day 5 they ask for [b]aquariums built to order[/b]. Both are on the [color=#9fe]jobs board[/color] on the right-hand wall of the back room. They come in, pick it up and pay at the till.
-
-Unused stock can be put in the [b]storage rack[/b] (back room). Stockers carry delivery boxes to storage and refill shelves from it, and aquarists use medicine from storage. With empty hands, {interact} / {secondary} on a shelf slot takes one / all of its items out.
-
-[color=#aaa]Press {help} to close. Scroll with the mouse wheel if it doesn't all fit.[/color]"""
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sc)
+	var txt := RichTextLabel.new()
+	txt.bbcode_enabled = true
+	txt.fit_content = true
+	txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	txt.add_theme_font_size_override("normal_font_size", 25)
+	txt.add_theme_font_size_override("bold_font_size", 25)
+	txt.add_theme_color_override("default_color", Color(0.88, 0.85, 0.95))
+	sc.add_child(txt)
+	v.add_child(_lbl("Left and right arrow turn the page", 15, Color(0.66, 0.62, 0.76)))
 	var fill := func():
 		var k := {}
 		for a in ["interact", "secondary", "drop", "pack", "crouch", "phone", "help"]:
 			k[a] = Game.key_name(a)
-		r.text = help_text.format(k)
+		txt.text = String(HELP[help_page]).format(k).replace("[b]", "[color=#ffc64d]").replace("[/b]", "[/color]")
+		_clear(tabs)
+		tabs.add_child(_segments(HELP.keys(), help_page, func(nm):
+			help_page = nm
+			pc.get_meta("fill").call()))
+	pc.set_meta("fill", fill)
 	fill.call()
 	Game.keybinds_changed.connect(fill)
-	sc.add_child(r)
 	return pc
+
+## The arrow keys turn the pages: the mouse is still busy looking around.
+func _turn_help(by: int) -> void:
+	var ks: Array = HELP.keys()
+	help_page = ks[posmod(ks.find(help_page) + by, ks.size())]
+	help_panel.get_meta("fill").call()
 
 func show_main_menu() -> void:
 	game_ui.visible = false
@@ -566,10 +579,12 @@ func _on_notify(text: String, col: Color) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 500
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 5)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_constant_override("line_spacing", -4)
 	l.set_meta("t", 6.0)
 	notif_box.add_child(l)
-	while notif_box.get_child_count() > 7:
+	while notif_box.get_child_count() > 4:
 		notif_box.get_child(0).queue_free()
 		notif_box.remove_child(notif_box.get_child(0))
 
@@ -598,7 +613,7 @@ func _process(delta: float) -> void:
 		warn += "  WATER OFF!"
 	if Game.locked_out:
 		warn += "  LOCKED OUT!"
-	sub_label.text = "Day %d  %s\n%s   Level %d   Rep %d%%" % [Game.day, Game.fmt_time(Game.minutes), status, Game.level(), int(Game.reputation)]
+	sub_label.text = "Day %d  %s  %s" % [Game.day, Game.fmt_time(Game.minutes), status]
 	if unpaid > 0:
 		warn = "%d bill%s due%s" % [unpaid, "" if unpaid == 1 else "s", warn]
 	if warn_label.text != warn.strip_edges():
@@ -609,6 +624,11 @@ func _process(delta: float) -> void:
 	else:
 		prompt_label.text = ""
 	crosshair.visible = current_panel == null
+	var comp: bool = current_panel is Retro.Monitor
+	top_label.get_parent().visible = not comp
+	notif_box.offset_top = 10.0 if comp else (116.0 if warn_label.visible else 90.0)
+	if comp and comp_bar_left:
+		_comp_status()
 	if tank_ref != null and is_instance_valid(tank_ref):
 		tank_t -= delta
 		if tank_t <= 0.0:
@@ -642,14 +662,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif current_panel == null:
 			open_phone()
 		get_viewport().set_input_as_handled()
+	elif help_panel.visible and event is InputEventKey and event.pressed and event.keycode in [KEY_LEFT, KEY_RIGHT]:
+		_turn_help(1 if event.keycode == KEY_RIGHT else -1)
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("help") and current_panel == null:
 		help_panel.visible = not help_panel.visible
 
 # ================================================================= pause
 func _open_pause() -> void:
-	var r := _make_panel("Paused", Vector2(480, 660))
+	var r := _make_panel("Paused", Vector2(470, 440))
 	var v: VBoxContainer = r[1]
-	v.add_child(_btn("Resume", close_panel))
+	var go := _btn("Back to the store", close_panel)
+	go.custom_minimum_size.y = 52
+	v.add_child(go)
 	for row in [["Music", Sfx.music_volume, true], ["Sound effects", Sfx.sfx_volume, false]]:
 		var sl := HSlider.new()
 		sl.min_value = 0.0
@@ -682,18 +707,25 @@ func _open_pause() -> void:
 	var ml := _lbl("Mouse sensitivity")
 	ml.custom_minimum_size.x = 150
 	v.add_child(_hbox([ml, ms, ms_val]))
-	v.add_child(_hbox([_btn("Graphics Settings...", _open_graphics), _btn("Controls / Keybinds...", _open_keybinds)]))
-	v.add_child(_btn("Save Game", func(): main.save_now()))
-	v.add_child(_hbox([_btn("Download Save File", export_save_file), _btn("Load Save File...", import_save_file)]))
-	v.add_child(_btn("Help", func():
-		close_panel()
-		help_panel.visible = true))
-	v.add_child(_btn("Save & Quit to Main Menu", save_and_quit_to_menu))
+	for pair in [[_btn("Graphics", _open_graphics), _btn("Controls", _open_keybinds)],
+			[_btn("Save game", func(): main.save_now()), _btn("Help", func():
+				close_panel()
+				help_panel.visible = true)],
+			[_btn("Export save", export_save_file), _btn("Import save", import_save_file)]]:
+		for b in pair:
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.custom_minimum_size.y = 42
+		v.add_child(_hbox(pair))
+	var out := [_btn("Main menu", save_and_quit_to_menu)]
 	if not OS.has_feature("web"):
-		v.add_child(_btn("Save & Quit Game", func():
+		out.append(_btn("Quit game", func():
 			main.save_now()
 			get_tree().quit()))
-	v.add_child(_lbl("Tip: the game auto-saves every night.", 14, Color(0.7, 0.8, 0.9)))
+	for b in out:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 42
+	v.add_child(_hbox(out))
+	v.add_child(_lbl("Leaving always saves first.", 14, Color(0.72, 0.68, 0.84)))
 	_open(r[0])
 	get_tree().paused = true
 
@@ -875,21 +907,64 @@ var comp_body: VBoxContainer
 var shop_section := "Live Fish"
 var shop_search := ""
 var shop_list: VBoxContainer
-var upg_section := "Upgrades"
+var upg_section := "Licenses"
+
+var comp_screen: Control        # inside the monitor's tube
+var comp_bar_left: Label
+const TUBE := Vector2(1290, 742)
 
 func open_computer(app := "") -> void:
-	var r := _make_panel("Store Computer - " + Game.store_name, Vector2(1300, 800))
-	var v: VBoxContainer = r[1]
+	var pc := Retro.Monitor.new()
+	var sz := TUBE + Vector2(Retro.Monitor.RIM * 2.0, Retro.Monitor.RIM + Retro.Monitor.CHIN)
+	pc.custom_minimum_size = sz
+	for k in ["anchor_left", "anchor_right", "anchor_top", "anchor_bottom"]:
+		pc.set(k, 0.5)
+	pc.offset_left = -sz.x * 0.5
+	pc.offset_right = sz.x * 0.5
+	pc.offset_top = -sz.y * 0.5
+	pc.offset_bottom = sz.y * 0.5
+	comp_screen = Control.new()
+	comp_screen.position = Vector2.ONE * Retro.Monitor.RIM
+	comp_screen.size = TUBE
+	comp_screen.clip_contents = true
+	pc.add_child(comp_screen)
+	var wall := ColorRect.new()
+	wall.size = TUBE
+	wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wall.material = ShaderMaterial.new()
+	wall.material.shader = preload("res://shaders/desktop.gdshader")
+	comp_screen.add_child(wall)
 	comp_body = VBoxContainer.new()
-	comp_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	comp_body.add_theme_constant_override("separation", 10)
-	v.add_child(comp_body)
+	comp_body.size = TUBE - Vector2(0, 46)
+	comp_body.add_theme_constant_override("separation", 0)
+	comp_screen.add_child(comp_body)
+	# the strip along the bottom: always there, whatever program is open
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override("panel", Retro.box(Retro.FACE, true, 3, 4.0))
+	strip.position = Vector2(0, TUBE.y - 46)
+	strip.size = Vector2(TUBE.x, 46)
+	comp_screen.add_child(strip)
+	var home := _btn("Desktop", func(): comp_open(""))
+	comp_bar_left = _lbl("", 17, Color(0.85, 0.8, 0.95))
+	comp_bar_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	comp_cash = _lbl("", 20, Retro.GOLD)
+	strip.add_child(_hbox([home, comp_bar_left, comp_cash, _btn("Shut down", close_panel)], 18))
+	var glass := ColorRect.new()
+	glass.size = TUBE
+	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glass.material = ShaderMaterial.new()
+	glass.material.shader = preload("res://shaders/tube_glass.gdshader")
+	comp_screen.add_child(glass)
 	comp_app = app
-	_open(r[0])
+	_open(pc)
 	var cb := func(): _refresh_computer()
 	Game.state_changed.connect(cb)
-	r[0].set_meta("on_close", func(): Game.state_changed.disconnect(cb))
+	pc.set_meta("on_close", func(): Game.state_changed.disconnect(cb))
 	_refresh_computer()
+
+func _comp_status() -> void:
+	comp_bar_left.text = "Day %d   %s      Level %d      Reputation %d%%" % [Game.day, Game.fmt_time(Game.minutes), Game.level(), int(Game.reputation)]
+	comp_cash.text = Mk.money(Game.money)
 
 var comp_cash: Label
 func comp_open(app: String) -> void:
@@ -912,46 +987,47 @@ func _bills_due() -> int:
 func _refresh_computer() -> void:
 	if comp_body == null or not is_instance_valid(comp_body):
 		return
+	_comp_status()
 	if comp_app == "Staff" and is_instance_valid(staff_page) and staff_page.is_inside_tree() and not staff_page.is_queued_for_deletion():
-		if comp_cash and is_instance_valid(comp_cash):
-			comp_cash.text = "Cash: " + Mk.money(Game.money)
 		return       # keeps itself up to date
 	_clear(comp_body)
 	if comp_app == "":
 		_computer_desktop()
 		return
-	# app title bar
-	var bar := _hbox([_btn("<  Desktop", func(): comp_open("")), _lbl(comp_app, 24, Color(0.85, 0.95, 1.0))], 16)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(sp)
-	comp_cash = _lbl("Cash: " + Mk.money(Game.money), 18, Color(0.6, 1.0, 0.6))
-	bar.add_child(comp_cash)
-	comp_body.add_child(bar)
-	comp_body.add_child(HSeparator.new())
+	# every program is one window over the whole screen
+	var win := PanelContainer.new()
+	win.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var wb := Retro.box(Retro.FACE, true, 3, 4.0)
+	wb.content_margin_left = 4
+	wb.content_margin_right = 4
+	win.add_theme_stylebox_override("panel", wb)
+	comp_body.add_child(win)
+	var wv := VBoxContainer.new()
+	wv.add_theme_constant_override("separation", 0)
+	win.add_child(wv)
+	wv.add_child(Retro.title_bar(comp_app, func(): comp_open("")))
+	var pad := MarginContainer.new()
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var m := 4 if comp_app == "Staff" else 20
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, m)
+	wv.add_child(pad)
 	var tab := VBoxContainer.new()
-	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	comp_body.add_child(tab)
+	tab.add_theme_constant_override("separation", 10)
+	pad.add_child(tab)
 	match comp_app:
 		"Shop":
 			_shop_app(tab)
 		"Prices":
 			_tab_prices(tab)
 		"Upgrades":
-			var seg := HBoxContainer.new()
-			for nm in ["Upgrades", "Expansion"]:
-				var n2: String = nm
-				var b := _btn(nm, func():
-					upg_section = n2
-					_refresh_computer())
-				if nm == upg_section:
-					b.modulate = Color(1.3, 1.3, 0.8)
-				seg.add_child(b)
-			tab.add_child(seg)
+			tab.add_child(_segments(["Licenses", "Upgrades", "Expansion"], upg_section, func(nm):
+				upg_section = nm
+				_refresh_computer()))
 			var inner := VBoxContainer.new()
 			inner.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			tab.add_child(inner)
-			if upg_section == "Upgrades":
+			if upg_section != "Expansion":
 				_tab_upgrades(inner)
 			else:
 				_tab_expansion(inner)
@@ -964,126 +1040,198 @@ func _refresh_computer() -> void:
 		"Decorate":
 			_tab_decorate(tab)
 		"FinFeed":
-			_feed_view(tab, 1220)
+			_feed_view(tab, 1200)
 		"Achievements":
 			_tab_achievements(tab)
 
+## A row of big buttons to pick one of a few things; the one you're on is pushed in.
+func _segments(names: Array, on: String, pick: Callable, icons := {}) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for nm in names:
+		var b := _btn(nm, func(): pick.call(nm))
+		b.custom_minimum_size = Vector2(130, 40)
+		if nm == on:
+			for st in ["normal", "hover"]:
+				b.add_theme_stylebox_override(st, Retro.box(Color(0.62, 0.14, 0.42), false, 3, 4.0))
+			b.add_theme_color_override("font_color", Color.WHITE)
+		row.add_child(b)
+	return row
+
 func _computer_desktop() -> void:
-	var top := _hbox([_lbl("Day %d   -   %s" % [Game.day, Game.fmt_time(Game.minutes)], 18, Color(0.75, 0.85, 0.95)),
-		_lbl("Cash: " + Mk.money(Game.money), 18, Color(0.6, 1.0, 0.6))], 30)
-	comp_body.add_child(top)
-	if cart.size() > 0:
-		comp_body.add_child(_lbl("You have %d item(s) waiting in your shopping cart." % cart.size(), 15, Color(1.0, 0.85, 0.5)))
+	var pad := MarginContainer.new()
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 130)
+	pad.add_theme_constant_override("margin_top", 74)
+	comp_body.add_child(pad)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 30)
+	pad.add_child(v)
+	var nm := Label.new()
+	nm.text = Game.store_name
+	nm.add_theme_font_override("font", preload("res://assets/lobster.woff2"))
+	nm.add_theme_font_size_override("font_size", 50)
+	nm.add_theme_color_override("font_color", Color(1.0, 0.93, 0.78))
+	nm.add_theme_color_override("font_shadow_color", Color(0.75, 0.12, 0.42))
+	nm.add_theme_constant_override("shadow_offset_x", 3)
+	nm.add_theme_constant_override("shadow_offset_y", 3)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(nm)
 	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 18)
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	comp_body.add_child(grid)
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 26)
+	grid.add_theme_constant_override("v_separation", 34)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(grid)
 	for a in APPS:
 		var app: String = a[0]
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(390, 150)
+		b.custom_minimum_size = Vector2(184, 158)
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_stylebox_override("normal", _tile_style(a[2]))
-		b.add_theme_stylebox_override("hover", _tile_style(a[2].lightened(0.15)))
-		b.add_theme_stylebox_override("pressed", _tile_style(a[2].darkened(0.15)))
+		b.tooltip_text = a[1]
+		b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		var hv := StyleBoxFlat.new()
+		hv.bg_color = Color(1, 1, 1, 0.13)
+		hv.border_color = Color(1, 1, 1, 0.5)
+		hv.set_border_width_all(2)
+		b.add_theme_stylebox_override("hover", hv)
+		b.add_theme_stylebox_override("pressed", hv)
 		b.pressed.connect(func():
 			Sfx.play("click", -10.0)
 			comp_open(app))
-		var vb := VBoxContainer.new()
-		vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		vb.offset_left = 22
-		vb.offset_top = 22
-		vb.offset_right = -22
-		vb.offset_bottom = -18
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var title := app
-		if app == "Bills" and _bills_due() > 0:
-			title += "   (%d due)" % _bills_due()
-		var t := _lbl(title, 30, Color.WHITE)
+		var tile := Panel.new()
+		tile.add_theme_stylebox_override("panel", Retro.box(a[2], true, 4))
+		tile.position = Vector2(42, 12)
+		tile.size = Vector2(100, 88)
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tile)
+		var ic := Retro.Icon.new(app, 5.0)
+		ic.position = Vector2(10, 17)
+		tile.add_child(ic)
+		var t := _lbl(app, 20, Color.WHITE)
+		t.position = Vector2(0, 108)
+		t.size = Vector2(184, 30)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+		t.add_theme_constant_override("shadow_offset_x", 2)
+		t.add_theme_constant_override("shadow_offset_y", 2)
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(t)
-		var sub := _lbl(a[1], 16, Color(1, 1, 1, 0.85))
-		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		vb.add_child(sub)
-		b.add_child(vb)
+		b.add_child(t)
+		# a red tag only when something is waiting
+		var n: int = _bills_due() if app == "Bills" else (cart.size() if app == "Shop" else 0)
+		if n > 0:
+			var tag := PanelContainer.new()
+			var ts := Retro.box(Color(0.86, 0.14, 0.2), true, 2, 0.0)
+			tag.add_theme_stylebox_override("panel", ts)
+			tag.position = Vector2(118, 0)
+			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tag.add_child(_lbl("%d due" % n if app == "Bills" else "%d in cart" % n, 15, Color.WHITE))
+			b.add_child(tag)
 		grid.add_child(b)
 
-# ---- Shop app: sections on the left, item cards in the middle, cart on the right
+# ---- Shop app: five departments on the left, their shelves on top, the goods in the middle, the cart on the right
+const DEPARTMENTS := {
+	"Fish": ["Live Fish", "Saltwater Fish"],
+	"Equipment": ["Aquariums", "Filters", "Heaters", "Lighting"],
+	"Supplies": ["Food", "Care", "Accessories", "Snacks"],
+	"Scenery": ["Plants", "Decor", "Substrate", "Reef"],
+	"Furniture": ["Furniture"],
+}
+var shop_locked := false          # also show what still needs a license
+
 func _shop_sections() -> Array:
-	var out := ["Live Fish", "Saltwater Fish", "Furniture"]
+	var out := []
+	for d in DEPARTMENTS:
+		out.append_array(DEPARTMENTS[d])
 	for c in Data.CATEGORIES:
-		out.append(c)
+		if not c in out:
+			out.append(c)
 	return out
 
 func _shop_app(tab: Control) -> void:
 	var h := HBoxContainer.new()
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	h.add_theme_constant_override("separation", 14)
+	h.add_theme_constant_override("separation", 22)
 	tab.add_child(h)
-	# sidebar
 	var side := VBoxContainer.new()
-	side.custom_minimum_size.x = 190
-	side.add_theme_constant_override("separation", 4)
+	side.add_theme_constant_override("separation", 10)
 	h.add_child(side)
-	var ss := _scroll(560)
-	ss[0].custom_minimum_size.x = 190
-	side.add_child(ss[0])
-	for sec in _shop_sections():
-		var sn: String = sec
-		var b := _btn(sn, func():
-			shop_section = sn
+	var here := "Fish"
+	for d in DEPARTMENTS:
+		if shop_section in DEPARTMENTS[d]:
+			here = d
+	for d in DEPARTMENTS:
+		var dn: String = d
+		var b := _btn("", func():
+			shop_section = DEPARTMENTS[dn][0]
 			shop_search = ""
 			_refresh_computer())
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(170, 36)
-		if sn == shop_section:
-			var sel := _tile_style(Color(0.16, 0.5, 0.78))
-			sel.set_corner_radius_all(4)
-			sel.content_margin_top = 4
-			sel.content_margin_bottom = 4
-			sel.content_margin_left = 8
-			b.add_theme_stylebox_override("normal", sel)
-		ss[1].add_child(b)
-	# middle: search + list
+		b.custom_minimum_size = Vector2(150, 96)
+		if dn == here:
+			for st in ["normal", "hover"]:
+				b.add_theme_stylebox_override(st, Retro.box(Color(0.62, 0.14, 0.42), false, 3, 4.0))
+		var ic := Retro.Icon.new(dn, 3.6, Color.WHITE if dn == here else Retro.TEAL)
+		ic.position = Vector2(46, 12)
+		b.add_child(ic)
+		var l := _lbl(dn, 17, Color.WHITE)
+		l.position = Vector2(0, 60)
+		l.size.x = 150
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(l)
+		side.add_child(b)
+	# middle: shelves, search and list
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 12)
 	h.add_child(mid)
 	var search := LineEdit.new()
-	search.placeholder_text = "Search everything..."
+	search.placeholder_text = "Search..."
 	search.text = shop_search
-	search.custom_minimum_size.y = 38
+	search.custom_minimum_size = Vector2(170, 40)
+	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	search.clear_button_enabled = true
 	search.text_changed.connect(func(t):
 		shop_search = t
 		_fill_shop_list())
-	mid.add_child(search)
-	var ls := _scroll(520)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	if DEPARTMENTS[here].size() > 1:
+		var seg := _segments(DEPARTMENTS[here], shop_section, func(nm):
+			shop_section = nm
+			shop_search = ""
+			_refresh_computer())
+		for b in seg.get_children():
+			b.custom_minimum_size.x = 104
+		top.add_child(seg)
+	top.add_child(search)
+	mid.add_child(top)
+	var ls := _scroll(300)
 	mid.add_child(ls[0])
 	shop_list = ls[1]
-	shop_list.add_theme_constant_override("separation", 6)
+	shop_list.add_theme_constant_override("separation", 8)
 	_fill_shop_list()
 	# cart
+	var cp := PanelContainer.new()
+	cp.custom_minimum_size.x = 330
+	cp.add_theme_stylebox_override("panel", Retro.box(Color(0.09, 0.055, 0.155), false, 3, 12.0))
+	h.add_child(cp)
 	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = 330
-	h.add_child(right)
-	right.add_child(_lbl("Shopping Cart", 22, Color(0.6, 0.9, 1.0)))
-	var cs := _scroll(400)
+	right.add_theme_constant_override("separation", 10)
+	cp.add_child(right)
+	right.add_child(_lbl("Your order", 21, Retro.GOLD))
+	var cs := _scroll(200)
 	right.add_child(cs[0])
 	cart_box = cs[1]
-	cart_total = _lbl("", 17)
-	cart_total.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cart_total = _lbl("", 21)
 	right.add_child(cart_total)
-	right.add_child(_lbl("Truck arrives ~%d game minutes after ordering" % int(Game.delivery_minutes()), 14, Color(0.7, 0.8, 0.9)))
-	var po := _btn("Place Order", _place_order)
+	var po := _btn("Place order", _place_order)
 	cart_btn = po
-	po.custom_minimum_size.y = 44
+	po.custom_minimum_size.y = 52
+	for st in [["normal", 0.0], ["hover", 0.15]]:
+		po.add_theme_stylebox_override(st[0], Retro.box(Color(0.1, 0.5, 0.42).lightened(st[1]), true, 3, 4.0))
 	right.add_child(po)
-	right.add_child(_btn("Clear cart", func():
-		cart.clear()
-		_refresh_cart()))
 	_refresh_cart()
 
 func _shop_entries() -> Array:
@@ -1111,7 +1259,12 @@ func _fill_shop_list() -> void:
 	var entries := _shop_entries()
 	if entries.is_empty():
 		shop_list.add_child(_lbl("Nothing found.", 16, Color(0.7, 0.75, 0.8)))
-	for e in entries:
+	# what you can order comes first; the rest stays folded away until you ask for it
+	var need := func(e) -> String:
+		return (Data.PRODUCTS if e[0] == "product" else (Data.FISH if e[0] == "fish" else Data.FIXTURES))[e[1]].lic
+	var open := entries.filter(func(e): return Game.is_unlocked(need.call(e)))
+	var shut := entries.filter(func(e): return not Game.is_unlocked(need.call(e)))
+	for e in open + (shut if shop_locked else []):
 		var type: String = e[0]
 		var id: String = e[1]
 		var lic := ""
@@ -1121,23 +1274,20 @@ func _fill_shop_list() -> void:
 		if type == "product":
 			var p: Dictionary = Data.PRODUCTS[id]
 			lic = p.lic
-			per = "%d per box" % p.box
-			sells = "sells for " + Mk.money(p.price)
+			per = "Box of %d" % p.box
+			sells = "you sell them for %s each" % Mk.money(p.price)
 		elif type == "fish":
 			var f: Dictionary = Data.FISH[id]
 			lic = f.lic
-			per = "%d fish per bag" % f.batch
-			sells = "sells for %s each" % Mk.money(f.price)
-			extra = "Saltwater" if f.water == "salt" else "Freshwater"
+			per = "Bag of %d" % f.batch
+			sells = "you sell them for %s each" % Mk.money(f.price)
+			extra = "" if shop_search == "" else ("saltwater" if f.water == "salt" else "freshwater")
 		else:
 			lic = Data.FIXTURES[id].lic
-			per = "furniture"
+			per = "For your store"
 		var unlocked := Game.is_unlocked(lic)
 		var card := PanelContainer.new()
-		var sb := _tile_style(Color(0.13, 0.17, 0.23) if unlocked else Color(0.11, 0.12, 0.15))
-		sb.set_corner_radius_all(8)
-		sb.content_margin_top = 8
-		sb.content_margin_bottom = 8
+		var sb := Retro.box(Color(0.2, 0.14, 0.32) if unlocked else Color(0.13, 0.11, 0.17), true, 2, 8.0)
 		card.add_theme_stylebox_override("panel", sb)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
@@ -1145,13 +1295,22 @@ func _fill_shop_list() -> void:
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 0)
+		var tex := item_icon(id)
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(74, 50)
+			tr.modulate.a = 1.0 if unlocked else 0.4
+			row.add_child(tr)
 		row.add_child(info)
-		info.add_child(_lbl(Data.item_name(id), 18, Color.WHITE if unlocked else Color(0.55, 0.55, 0.6)))
+		info.add_child(_lbl(Data.item_name(id), 19, Color.WHITE if unlocked else Color(0.55, 0.55, 0.6)))
 		var details := per
 		if sells != "":
-			details += "   |   " + sells
+			details += ", " + sells
 		if extra != "":
-			details += "   |   " + extra
+			details += ", " + extra
 		if not unlocked:
 			details = "Needs the %s" % Data.LICENSES[lic].name
 		info.add_child(_lbl(details, 14, Color(0.68, 0.76, 0.85) if unlocked else Color(1.0, 0.6, 0.45)))
@@ -1163,6 +1322,10 @@ func _fill_shop_list() -> void:
 		add.custom_minimum_size = Vector2(80, 36)
 		row.add_child(add)
 		shop_list.add_child(card)
+	if not shut.is_empty():
+		shop_list.add_child(_btn("Hide what needs a license" if shop_locked else "%d more with a license..." % shut.size(), func():
+			shop_locked = not shop_locked
+			_fill_shop_list()))
 
 func _cart_add(type: String, id: String) -> void:
 	for c in cart:
@@ -1187,32 +1350,45 @@ func _refresh_cart() -> void:
 		var plus := _btn("+", func():
 			cc.count += 1
 			_refresh_cart())
-		cart_box.add_child(_hbox([_fixed(_lbl("%dx %s" % [c.count, Data.item_name(c.id)], 14), 178), _fixed(_lbl(Mk.money(Game.order_cost([c])), 14, Color(0.6, 1, 0.65)), 66), minus, plus], 4))
+		for b in [minus, plus]:
+			b.custom_minimum_size = Vector2(34, 32)
+		var nm := _lbl("%d x %s" % [c.count, Data.item_name(c.id)], 15)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cart_box.add_child(_hbox([_fixed(nm, 180), minus, plus], 5))
+	if cart.is_empty():
+		cart_box.add_child(_lbl("Nothing yet.", 16, Color(0.6, 0.55, 0.7)))
 	var total := Game.order_cost(cart)
-	cart_total.text = "Total: %s   (You have %s)" % [Mk.money(total), Mk.money(Game.money)]
+	cart_total.text = "Total  %s" % Mk.money(total)
 	cart_total.add_theme_color_override("font_color", Color.WHITE if Game.can_afford(total) else Color(1, 0.4, 0.4))
 	if is_instance_valid(cart_btn):
 		cart_btn.disabled = cart.is_empty() or not Game.can_afford(total)
-		cart_btn.text = "Place Order" if Game.can_afford(total) else "Not enough money"
+		cart_btn.text = "Place order" if Game.can_afford(total) else "Not enough money"
 
 var cart_btn: Button
 
 func _place_order() -> void:
 	if Game.place_order(cart):
+		Game.emit_signal("notify", "Ordered! The truck comes in about %d minutes." % int(Game.delivery_minutes()), Color(0.6, 1, 0.7))
 		cart.clear()
 		_refresh_computer()
 
 func _tab_prices(tab: Control) -> void:
-	var cats := HFlowContainer.new()
-	for c in ["Fish"] + Data.CATEGORIES:
-		var cc: String = c
-		var b := _btn(c, func():
-			price_cat = cc
-			_refresh_computer())
-		if c == price_cat:
-			b.modulate = Color(1.3, 1.3, 0.8)
-		cats.add_child(b)
-	tab.add_child(cats)
+	# the same departments as in the shop, without what you don't sell on
+	var groups := {}
+	for d in DEPARTMENTS:
+		var own: Array = ["Fish"] if d == "Fish" else DEPARTMENTS[d].filter(func(c): return c in Data.CATEGORIES)
+		if not own.is_empty():
+			groups[d] = own
+	var here: String = groups.keys()[0]
+	for d in groups:
+		if price_cat in groups[d]:
+			here = d
+	var pick := func(nm):
+		price_cat = nm
+		_refresh_computer()
+	tab.add_child(_segments(groups.keys(), here, func(nm): pick.call(groups[nm][0])))
+	if groups[here].size() > 1:
+		tab.add_child(_segments(groups[here], price_cat, pick))
 	tab.add_child(_lbl("Customers compare your price to the market price. Up to ~10-40% above market is usually OK.", 15,
 		Color(0.75, 0.85, 0.95)))
 	var ids := []
@@ -1234,7 +1410,7 @@ func _tab_prices(tab: Control) -> void:
 	tab.add_child(_hbox([_fixed(_lbl("Item", 15, Color(0.7, 0.8, 0.9)), 330), _fixed(_lbl("Your cost", 15, Color(0.7, 0.8, 0.9)), 110),
 		_fixed(_lbl("Market", 15, Color(0.7, 0.8, 0.9)), 110), _fixed(_lbl("Your price", 15, Color(0.7, 0.8, 0.9)), 160),
 		_lbl("Profit", 15, Color(0.7, 0.8, 0.9))]))
-	var s := _scroll(480)
+	var s := _scroll(300)
 	tab.add_child(s[0])
 	for id in ids:
 		var unit: float = Data.FISH[id].cost if Data.FISH.has(id) else Data.PRODUCTS[id].cost
@@ -1258,93 +1434,114 @@ func _tab_prices(tab: Control) -> void:
 			_fixed(_lbl(Mk.money(Data.market_price(id))), 110), _fixed(sb, 160), profit]))
 
 func _tab_upgrades(tab: Control) -> void:
-	var s := _scroll(600)
+	var s := _scroll(300)
 	tab.add_child(s[0])
 	var v: VBoxContainer = s[1]
-	v.add_child(_lbl("Your store level: %d" % Game.level(), 20, Color(0.6, 0.9, 1)))
-	v.add_child(_lbl("LICENSES (unlock new fish & products)", 20, Color(1, 0.85, 0.4)))
-	for id in Data.LICENSES:
-		var l: Dictionary = Data.LICENSES[id]
-		var owned := Game.licenses.has(id)
-		var iid: String = id
-		var b := _btn("Owned" if owned else ("Need level %d" % l.level if Game.level() < l.level else "Buy %s" % Mk.money(l.cost)), func(): Game.buy_license(iid),
-			owned or Game.level() < l.level or not Game.can_afford(l.cost))
-		var lv := "" if Game.level() >= l.level else "  (requires level %d)" % l.level
-		var desc := _lbl(l.desc + lv, 14, Color(0.75, 0.8, 0.85))
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_child(_hbox([_fixed(_lbl(l.name), 280), desc, _fixed(b, 160)]))
-	v.add_child(_lbl("UPGRADES", 20, Color(1, 0.85, 0.4)))
-	for id in Data.UPGRADES:
-		var u: Dictionary = Data.UPGRADES[id]
-		var lvl := Game.upgrade_level(id)
-		var maxed: bool = lvl >= u.max
-		var cost := Game.upgrade_cost(id)
-		var iid2: String = id
-		var b2 := _btn("Maxed" if maxed else ("Need level %d" % u.level if Game.level() < u.level else "Buy %s" % Mk.money(cost)), func(): Game.buy_upgrade(iid2),
-			maxed or Game.level() < u.level or not Game.can_afford(cost))
-		var nm: String = u.name + ("  (%d/%d)" % [lvl, u.max] if u.max > 1 else "")
-		var lv2 := "" if Game.level() >= u.level else "  (requires level %d)" % u.level
-		var desc2 := _lbl(u.desc + lv2, 14, Color(0.75, 0.8, 0.85))
-		desc2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_child(_hbox([_fixed(_lbl(nm), 280), desc2, _fixed(b2, 160)]))
+	v.add_theme_constant_override("separation", 8)
+	var rows := []          # [order, card]
+	if upg_section == "Licenses":
+		for id in Data.LICENSES:
+			var l: Dictionary = Data.LICENSES[id]
+			var iid: String = id
+			rows.append(_offer(l.name, l.desc, l.level, l.cost, Game.licenses.has(id), "Owned", func(): Game.buy_license(iid)))
+	else:
+		for id in Data.UPGRADES:
+			var u: Dictionary = Data.UPGRADES[id]
+			var lvl := Game.upgrade_level(id)
+			var iid: String = id
+			rows.append(_offer(u.name + ("  (%d/%d)" % [lvl, u.max] if u.max > 1 else ""), u.desc, u.level, Game.upgrade_cost(id), lvl >= u.max, "Maxed",
+				func(): Game.buy_upgrade(iid)))
+	for group in range(3):       # can have it now, higher level first, already owned
+		for q in rows:
+			if q[0] == group:
+				v.add_child(q[1])
+
+func _offer(nm: String, desc: String, level: int, cost: float, have: bool, have_text: String, buy: Callable) -> Array:
+	var low := Game.level() < level
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Retro.box(Color(0.13, 0.11, 0.17) if have or low else Color(0.2, 0.14, 0.32), true, 2, 8.0))
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", -2)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_child(_lbl(nm, 19, Color(0.6, 0.56, 0.68) if have or low else Color.WHITE))
+	if not have:
+		var d := _lbl(desc, 15, Color(0.74, 0.7, 0.84))
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(d)
+	var right: Control
+	if have:
+		right = _lbl(have_text, 17, Color(0.5, 0.9, 0.6))
+	else:
+		right = _btn("Level %d" % level if low else "Buy  " + Mk.money(cost), buy, low or not Game.can_afford(cost))
+		right.custom_minimum_size.y = 42
+	right.custom_minimum_size.x = 170
+	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.add_child(_hbox([info, right], 16))
+	return [2 if have else (1 if low else 0), card]
 
 func _tab_expansion(tab: Control) -> void:
-	tab.add_child(_lbl("Current store size: %d sections (%d furniture spots)" % [2 + Game.expansion,
-		Data.get_slots(Game.expansion).size()], 20))
+	tab.add_theme_constant_override("separation", 8)
 	for i in range(Data.EXPANSIONS.size()):
 		var e: Dictionary = Data.EXPANSIONS[i]
-		var done := i < Game.expansion
-		var next := i == Game.expansion
-		var txt := "%s - %s (requires level %d) - adds 6 furniture spots, rent %s/day" % [e.name, Mk.money(e.cost), e.level, Mk.money(Game.rent_for(i + 1))]
-		var col := Color(0.5, 1, 0.5) if done else (Color.WHITE if next else Color(0.6, 0.6, 0.6))
-		var row := _hbox([_fixed(_lbl(txt, 17, col), 820)])
-		if done:
-			row.add_child(_lbl("BUILT", 17, Color(0.5, 1, 0.5)))
-		elif next:
-			row.add_child(_btn("Expand!" if Game.level() >= e.level else "Need level %d" % e.level, func(): Game.buy_expansion(),
-				Game.level() < e.level or not Game.can_afford(e.cost)))
-		tab.add_child(row)
-	tab.add_child(_lbl("\nExpansions knock out the east wall and add floor space. Rent, electricity and staff wages go up with each expansion.", 15,
-		Color(0.75, 0.85, 0.95)))
+		var q := _offer(e.name, "Six more furniture spots. Rent goes up to %s a day." % Mk.money(Game.rent_for(i + 1)), e.level, e.cost,
+			i < Game.expansion, "Built", func(): Game.buy_expansion())
+		if i > Game.expansion:           # one after the other
+			for b in q[1].find_children("*", "Button", true, false):
+				b.disabled = true
+				if Game.level() >= e.level:
+					b.text = "Later"
+		tab.add_child(q[1])
+	tab.add_child(_lbl("Your store has %d furniture spots now. Power and wages also cost more in a bigger store." % Data.get_slots(Game.expansion).size(),
+		15, Color(0.74, 0.7, 0.84)))
 
 func _tab_staff(tab: Control) -> void:
 	staff_page = StaffPage.new()
 	tab.add_child(staff_page)
+	staff_page.scale = Vector2.ONE * 0.97        # room for the edge of the notepad
+	staff_page.pivot_offset.x = StaffPage.W * 0.5
 
 var staff_page: StaffPage
 
 func _tab_bills(tab: Control) -> void:
-	tab.add_child(_lbl("Bills are issued every %d days and are due %d days later. Late bills get fees; very late ones cut your power/water or lock the store." % [Game.BILL_PERIOD, Game.BILL_PERIOD], 15, Color(0.75, 0.85, 0.95)))
+	tab.add_theme_constant_override("separation", 8)
 	var un := Game.unpaid_bills()
 	if un.is_empty():
-		tab.add_child(_lbl("No unpaid bills.", 18, Color(0.5, 1, 0.5)))
+		tab.add_child(_lbl("Everything is paid.", 21, Color(0.5, 1, 0.6)))
 	for b in un:
 		var bb: Dictionary = b
 		var late: bool = Game.day > int(b.due)
-		var txt := "%s bill: %s  (issued day %d, due day %d)%s" % [b.kind, Mk.money(b.amount), int(b.issued), int(b.due),
-			"  OVERDUE!" if late else ""]
-		tab.add_child(_hbox([_fixed(_lbl(txt, 17, Color(1, 0.5, 0.4) if late else Color.WHITE), 760),
-			_btn("Pay", func(): Game.pay_bill(bb), not Game.can_afford(b.amount))]))
-	tab.add_child(_lbl("\nAccrued since last bill (estimate):", 18, Color(0.6, 0.9, 1)))
+		tab.add_child(_bill_card(b.kind, "LATE! It was due on day %d." % int(b.due) if late else "Due by day %d" % int(b.due), Mk.money(b.amount),
+			_btn("Pay", func(): Game.pay_bill(bb), not Game.can_afford(b.amount)), late))
+	var so_far := []
 	for k in Game.accrued:
-		tab.add_child(_lbl("  %s: %s" % [k, Mk.money(Game.accrued[k])]))
-	var paid := 0
-	for b in Game.bills:
-		if b.paid:
-			paid += 1
-	paid = maxi(paid, int(Game.stats.get("bills_paid", 0)))
-	tab.add_child(_lbl("\nBills paid so far: %d" % paid, 15, Color(0.7, 0.7, 0.7)))
+		so_far.append("%s %s" % [k, Mk.money(Game.accrued[k])])
+	tab.add_child(_lbl("Building up for the next bill:  " + "    ".join(so_far), 16, Color(0.8, 0.76, 0.9)))
+	var note := _lbl("Bills come every %d days, with %d days to pay. Late ones cost extra, and in the end they cut your power or lock the store." % [Game.BILL_PERIOD, Game.BILL_PERIOD],
+		15, Color(0.66, 0.62, 0.76))
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tab.add_child(note)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab.add_child(gap)
 	# emergency loan, so being broke and locked out is never a dead end
-	tab.add_child(_lbl("\nEmergency loan", 18, Color(0.6, 0.9, 1)))
 	if Game.loan > 0.0:
-		tab.add_child(_hbox([_fixed(_lbl("You owe the bank %s. 20%% of each day's takings goes to it." % Mk.money(Game.loan), 16), 760),
-			_btn("Pay off", func(): Game.repay_loan(), not Game.can_afford(Game.loan))]))
+		tab.add_child(_bill_card("Bank loan", "20% of each day's takings goes to it.", Mk.money(Game.loan),
+			_btn("Pay off", func(): Game.repay_loan(), not Game.can_afford(Game.loan)), false))
 	else:
-		tab.add_child(_hbox([_fixed(_lbl("Short of money? Borrow %s now and repay %s from your takings each night." % [
-			Mk.money(Game.loan_amount()), Mk.money(Game.loan_amount() * 1.15)], 16, Color(0.8, 0.8, 0.8)), 760),
-			_btn("Borrow", func(): Game.take_loan())]))
+		tab.add_child(_bill_card("Bank loan", "Short of money? You pay back %s from your takings." % Mk.money(Game.loan_amount() * 1.15), Mk.money(Game.loan_amount()),
+			_btn("Borrow", func(): Game.take_loan()), false))
+
+func _bill_card(nm: String, info: String, amount: String, b: Button, late: bool) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Retro.box(Color(0.38, 0.1, 0.16) if late else Color(0.2, 0.14, 0.32), true, 2, 8.0))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(_lbl(nm, 19, Color.WHITE))
+	v.add_child(_lbl(info, 15, Color(1, 0.75, 0.65) if late else Color(0.74, 0.7, 0.84)))
+	b.custom_minimum_size = Vector2(130, 42)
+	card.add_child(_hbox([v, _lbl(amount, 22, Retro.GOLD), b], 24))
+	return card
 
 # ================================================================= FinFeed & achievements
 ## Five little stars, drawn so no special font glyphs are needed.
@@ -1368,12 +1565,12 @@ class StarRow extends Control:
 
 const PhoneScript := preload("res://scripts/ui/phone.gd")
 var feed_min_h := 560.0
-## The smartphone (P). start_app opens straight into an app, e.g. "finfeed" or "messages".
+## The phone (P). start_app opens straight into an app, e.g. "finfeed" or "messages".
 func open_phone(start_app := "") -> void:
 	var ph := Control.new()
 	ph.set_script(PhoneScript)
 	ph.set_meta("phone", true)
-	feed_min_h = 420.0
+	feed_min_h = 270.0
 	ph.set_meta("on_close", func(): feed_min_h = 560.0)
 	_open(ph)
 	ph.setup(self, start_app)
@@ -1418,7 +1615,7 @@ func _feed_view(parent: Control, width: float) -> void:
 	var b_feed := _btn("Feed", func(): show_tab.call("feed"))
 	var b_me := _btn("Me" if narrow else "My Store", func(): show_tab.call("profile"))
 	var b_people := _btn("Fans" if narrow else "Customers", func(): show_tab.call("people"))
-	var b_new := _btn("+ Pic" if narrow else "New Photo Post", start_photo_mode)
+	var b_new := _btn("+Pic" if narrow else "New Photo Post", start_photo_mode)
 	b_new.add_theme_color_override("font_color", Color(1, 0.9, 0.5))
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1436,7 +1633,7 @@ func _feed_list(parent: Control, width: float) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
 	head.add_child(StarRow.new(soc.average_rating(), 18))
-	var stats_l := _lbl("%.1f avg from %d reviews   %d followers" % [soc.average_rating(), soc.review_count(), Game.followers],
+	var stats_l := _lbl(("%.1f avg from %d reviews   %d followers" if width >= 420.0 else "%.1f (%d reviews)\n%d followers") % [soc.average_rating(), soc.review_count(), Game.followers],
 		16 if width >= 420.0 else 13, Color(0.85, 0.85, 0.9))
 	stats_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stats_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1478,12 +1675,14 @@ func _profile_view(parent: Control, width: float) -> void:
 	var soc = main.social
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
-	top.add_child(_avatar(soc.store_handle(), soc.STORE_COLOR, 72))
+	top.add_child(_avatar(soc.store_handle(), soc.STORE_COLOR, 72 if width >= 420.0 else 52))
 	var who := VBoxContainer.new()
 	who.add_child(_lbl("@" + soc.store_handle(), 22, Color(0.95, 0.97, 1)))
-	who.add_child(_lbl(Game.store_name + "  -  aquarium & fish store", 15, Color(0.7, 0.8, 0.9)))
+	var narrow := width < 420.0          # on the phone
+	if not narrow:
+		who.add_child(_lbl(Game.store_name + "  -  aquarium & fish store", 15, Color(0.7, 0.8, 0.9)))
 	var stats := HBoxContainer.new()
-	stats.add_theme_constant_override("separation", 22)
+	stats.add_theme_constant_override("separation", 22 if not narrow else 12)
 	for st in [[str(Game.followers), "followers"], [str(soc.own_posts().size()), "posts"],
 			[str(soc.total_own_likes()), "likes"], ["%.1f" % soc.average_rating(), "rating"]]:
 		var col := VBoxContainer.new()
@@ -1493,6 +1692,9 @@ func _profile_view(parent: Control, width: float) -> void:
 	who.add_child(stats)
 	top.add_child(who)
 	parent.add_child(top)
+	if narrow:
+		_post_list(parent, width, soc.own_posts(), "Nothing posted yet. Press +Pic, aim at a nice tank and click.", 250)
+		return
 	var tip := _lbl("Post photos of your best tanks. Clean, decorated tanks full of fish get the most likes and followers. "
 		+ "Posting too often wears people out.", 14, Color(0.65, 0.75, 0.85))
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1588,6 +1790,7 @@ func _avatar(nm: String, color: String, size := 40) -> Control:
 	avs.set_corner_radius_all(size / 2)
 	av.add_theme_stylebox_override("panel", avs)
 	av.custom_minimum_size = Vector2(size, size)
+	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var ini := _lbl(nm.left(1).to_upper(), int(size * 0.5), Color.WHITE)
 	ini.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ini.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1683,6 +1886,7 @@ func open_post_composer(path: String, score: float) -> void:
 	if tex != null:
 		var tr := TextureRect.new()
 		tr.texture = tex
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.custom_minimum_size = Vector2(560, 315)
@@ -1737,6 +1941,7 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	avs.set_corner_radius_all(20)
 	av.add_theme_stylebox_override("panel", avs)
 	av.custom_minimum_size = Vector2(40, 40)
+	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var ini := _lbl(String(post.user).left(1).to_upper(), 20, Color.WHITE)
 	ini.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ini.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1765,9 +1970,12 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	if tex != null:
 		var tr := TextureRect.new()
 		tr.texture = tex
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.custom_minimum_size = Vector2(width - 30, (width - 30) * 9.0 / 16.0)
+		var pw := width - 24.0
+		tr.custom_minimum_size = Vector2(pw, pw * 9.0 / 16.0)
+		tr.set_meta("photo", true)
 		v.add_child(tr)
 	var txt := _lbl(String(post.text), 16, Color(0.9, 0.92, 0.95))
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1791,7 +1999,7 @@ func _post_card(post: Dictionary, width: float) -> Control:
 func _tab_achievements(tab: Control) -> void:
 	var got := Game.achievements.size()
 	tab.add_child(_lbl("Achievements: %d / %d unlocked" % [got, Data.ACHIEVEMENTS.size()], 20, Color(0.6, 0.9, 1)))
-	var sc := _scroll(600)
+	var sc := _scroll(300)
 	tab.add_child(sc[0])
 	var v: VBoxContainer = sc[1]
 	for a in Data.ACHIEVEMENTS:
@@ -1852,11 +2060,18 @@ func _on_new_post(post: Dictionary) -> void:
 
 ## Paint, trim, floor and murals are applied at once; everything else is placed by hand.
 func _tab_decorate(tab: Control) -> void:
-	tab.add_child(_lbl("Make the store your own. A nicely decorated store gets better reviews.   Style score: %d / 10" %
+	tab.add_child(_lbl("Style score %d / 10.  A nicely decorated store gets better reviews." %
 		Game.decor_score(), 17, Color(0.7, 0.9, 1)))
-	var sc := _scroll(640)
+	tab.add_child(_segments(["Paint & floor", "Things to place"], decor_page, func(nm):
+		decor_page = nm
+		_refresh_computer()))
+	var sc := _scroll(300)
 	tab.add_child(sc[0])
 	var v: VBoxContainer = sc[1]
+	v.add_theme_constant_override("separation", 8)
+	if decor_page != "Paint & floor":
+		_decor_things(v)
+		return
 	for sec in [["Wall paint", "wall", Data.WALL_PAINTS], ["Trim & stripes", "trim", Data.TRIMS], ["Floor", "floor", Data.FLOORS],
 			["Wall mural", "mural", Data.MURALS]]:
 		v.add_child(_lbl(sec[0], 20, Color(0.6, 0.9, 1)))
@@ -1880,8 +2095,10 @@ func _tab_decorate(tab: Control) -> void:
 				_refresh_computer(), current)
 			flow.add_child(_hbox([swatch, b], 4))
 		v.add_child(flow)
-	v.add_child(_lbl("Place it yourself", 20, Color(0.6, 0.9, 1)))
-	v.add_child(_lbl("Pick something, then walk into the store and choose the spot. Each design is bought once and can be used as often as you like. Look at anything you placed and press %s to move it or put it away." % Game.key_name("pack"),
+
+var decor_page := "Paint & floor"
+func _decor_things(v: VBoxContainer) -> void:
+	v.add_child(_lbl("Pick something, then choose its spot in the store. You buy a design once and can place it as often as you like. Press %s on a placed one to move it." % Game.key_name("pack"),
 		15, Color(0.75, 0.8, 0.85)))
 	v.get_child(-1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for sec in [["Rugs", "rug"], ["Potted plants", "plant"], ["Benches", "bench"], ["Neon store name", "sign"], ["Neon pictures", "neon"], ["Posters", "poster"]]:
@@ -1935,31 +2152,43 @@ func _tab_store(tab: Control) -> void:
 		Game.store_name = name_edit.text.strip_edges().left(32)
 		Game.emit_signal("notify", "Store renamed!", Color(0.6, 1, 0.7))
 		Game.emit_signal("state_changed"))]))
-	tab.add_child(_btn("Close store sign" if Game.store_open else "Open store sign", func():
+	var acts := [_btn("Turn the sign to CLOSED" if Game.store_open else "Turn the sign to OPEN", func():
 		Game.set_open(not Game.store_open)
-		_refresh_computer()))
+		_refresh_computer())]
 	if Game.minutes >= Game.NIGHT_MIN and not Game.closing:
-		tab.add_child(_btn("Close up for the night", func():
+		acts.append(_btn("Close up for the night", func():
 			Game.close_for_night()
 			_refresh_computer()))
+	acts.append(_btn("Save game", func(): main.save_now()))
+	tab.add_child(_hbox(acts))
 	var t: Dictionary = Game.today
-	tab.add_child(_lbl("\nToday so far", 20, Color(0.6, 0.9, 1)))
-	tab.add_child(_lbl("Revenue: %s   Customers: %d   Items sold: %d   Fish sold: %d   Fish deaths: %d" % [
-		Mk.money(t.revenue), t.customers, t.items_sold, t.fish_sold, t.fish_died]))
-	tab.add_child(_lbl("Store level %d - %s lifetime revenue - reputation %d%%" % [Game.level(), Mk.money(float(Game.stats.get("revenue", 0.0))),
-		int(Game.reputation)]))
-	tab.add_child(_lbl("\nPending deliveries: %d" % Game.pending_orders.size()))
-	tab.add_child(_lbl("\nTanks", 20, Color(0.6, 0.9, 1)))
+	var g := GridContainer.new()
+	g.columns = 6
+	g.add_theme_constant_override("h_separation", 12)
+	for q in [[Mk.money(t.revenue), "sales today"], [str(t.customers), "customers"], [str(t.items_sold), "items sold"], [str(t.fish_sold), "fish sold"],
+			[str(t.fish_died), "fish lost"], [str(Game.pending_orders.size()), "deliveries due"]]:
+		var card := PanelContainer.new()
+		card.custom_minimum_size.x = 190
+		card.add_theme_stylebox_override("panel", Retro.box(Color(0.09, 0.055, 0.155), false, 3, 8.0))
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", -4)
+		for w in [_lbl(q[0], 27, Retro.GOLD), _lbl(q[1], 15, Color(0.74, 0.7, 0.84))]:
+			w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cv.add_child(w)
+		card.add_child(cv)
+		g.add_child(card)
+	tab.add_child(g)
+	tab.add_child(_lbl("Lifetime sales: %s" % Mk.money(float(Game.stats.get("revenue", 0.0))), 16, Color(0.74, 0.7, 0.84)))
+	var sc := _scroll(200)
+	tab.add_child(sc[0])
 	for tk in main.tanks:
 		var nd: Array = tk.needs()
-		tab.add_child(_lbl("%s - %d fish - water %d%% - algae %d%% %s" % [tk.spec.name, tk.living_fish().size(),
-			int(tk.quality()), int(tk.td.algae), ("  [" + ", ".join(nd) + "]") if not nd.is_empty() else ""], 15,
-			Color(1, 0.6, 0.4) if not nd.is_empty() else Color.WHITE))
-	tab.add_child(_btn("Save Game", func(): main.save_now()))
+		sc[1].add_child(_lbl("%s: %d fish%s" % [tk.spec.name, tk.living_fish().size(), ("  -  " + ", ".join(nd).to_lower()) if not nd.is_empty() else "  -  all good"], 17,
+			Color(1, 0.68, 0.5) if not nd.is_empty() else Color(0.8, 0.95, 0.85)))
 
 # ================================================================= tank panel
 func open_tank(t) -> void:
-	var r := _make_panel(t.spec.name, Vector2(980, 680))
+	var r := _make_panel(t.spec.name, Vector2(960, 600))
 	var v: VBoxContainer = r[1]
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 20)
@@ -1967,11 +2196,12 @@ func open_tank(t) -> void:
 	v.add_child(h)
 	tank_info = RichTextLabel.new()
 	tank_info.bbcode_enabled = true
-	tank_info.custom_minimum_size = Vector2(600, 560)
+	tank_info.custom_minimum_size = Vector2(540, 470)
 	tank_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(tank_info)
 	tank_buttons = VBoxContainer.new()
-	tank_buttons.custom_minimum_size.x = 320
+	tank_buttons.custom_minimum_size.x = 332
+	tank_buttons.add_theme_constant_override("separation", 9)
 	h.add_child(tank_buttons)
 	_open(r[0])
 	tank_ref = t
@@ -1985,7 +2215,7 @@ func _bar(v: float, good_high := true) -> String:
 		col = "#f55"
 	elif bad > 35:
 		col = "#fc5"
-	return "[color=%s]%s[/color][color=#345]%s[/color] %d%%" % [col, "|".repeat(n), "|".repeat(20 - n), int(v)]
+	return "[color=%s]%s[/color][color=#43335f]%s[/color]  %d%%" % [col, "█".repeat(n), "█".repeat(20 - n), int(v)]
 
 func _refresh_tank(rebuild_buttons := false) -> void:
 	var t = tank_ref
@@ -1995,31 +2225,39 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 	var s := ""
 	s += "[b]Water quality[/b]  %s\n" % _bar(t.quality())
 	s += "[b]Algae[/b]          %s\n" % _bar(td.algae, false)
-	s += "[b]Waste/dirt[/b]     %s\n" % _bar(td.dirt, false)
-	s += "[b]Avg hunger[/b]     %s\n" % _bar(t.avg_hunger(), false)
-	s += "Stocking: %.1f / %d   Water: %s\n" % [t.bioload(), t.spec.cap, "Saltwater" if t.is_salt() else "Freshwater"]
-	if td.get("thermo", false):
-		s += "Water temperature: %.1f °C%s\n" % [t.water_temp, "  (heating)" if td.heater and t.heater_heating and not Game.power_out else ""]
-	s += "Filter tier %d  |  Light: %s  |  Heater: %s  |  Air pump: %s  |  CO2: %s\n" % [td.filter,
-		Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)].name, "yes" if td.heater else "NO", "yes" if td.air else "no", "yes" if td.co2 else "no"]
-	s += "Substrate: %s%s%s\n\n" % [Data.item_name(td.substrate),
-		"   [color=#7cf]Medicated (%dh left)[/color]" % int(td.medicated) if td.medicated > 0 else "",
-		"   [color=#7f7]Fertilized[/color]" if td.fert > 0 else ""]
-	if t.is_salt():
-		s = s.trim_suffix("\n")
-		s += "Protein skimmer: %s  |  Wavemaker: %s  |  Reef light: %s\n" % ["yes" if td.get("skimmer", false) else "no",
-			"yes" if td.get("wave", false) else "no",
-			"[color=#7f7]yes[/color]" if int(td.light) in Data.REEF_LIGHTS else "[color=#f77]NO - corals will bleach[/color]"]
-		if t.coral_count() > 0:
-			var worst := 0.0
-			for p in td.plants:
-				if Data.PLANTS[p.id].kind == "coral":
-					worst = maxf(worst, float(p.get("bleach", 0.0)))
-			s += "Corals: %d  |  Health: %s%s%s\n" % [t.coral_count(),
-				"[color=#7f7]colorful[/color]" if worst < 25.0 else ("[color=#fd7]fading[/color]" if worst < 60.0 else "[color=#f77]BLEACHING[/color]"),
-				"   [color=#7cf]Supplemented[/color]" if td.get("supp", 0.0) > 0.0 else "",
-				"   [color=#fc7]Coral-fed[/color]" if td.get("coral_fed", 0.0) > 0.0 else ""]
-		s += "\n"
+	s += "[b]Dirt[/b]           %s\n" % _bar(td.dirt, false)
+	s += "[b]Hunger[/b]         %s\n" % _bar(t.avg_hunger(), false)
+	if td.medicated > 0:
+		s += "[color=#7cf]Medicated, %d hours left[/color]\n" % int(td.medicated)
+	if not td.heater:
+		s += "[color=#fa6]No heater[/color]\n"
+	if t.is_salt() and t.coral_count() > 0 and not int(td.light) in Data.REEF_LIGHTS:
+		s += "[color=#f77]Corals will bleach without a reef light[/color]\n"
+	s += "\n"
+	if tank_more:
+		s += "Stocking: %.1f / %d   Water: %s\n" % [t.bioload(), t.spec.cap, "Saltwater" if t.is_salt() else "Freshwater"]
+		if td.get("thermo", false):
+			s += "Water temperature: %.1f °C%s\n" % [t.water_temp, "  (heating)" if td.heater and t.heater_heating and not Game.power_out else ""]
+		s += "Filter tier %d  |  Light: %s  |  Heater: %s  |  Air pump: %s  |  CO2: %s\n" % [td.filter,
+			Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)].name, "yes" if td.heater else "NO", "yes" if td.air else "no", "yes" if td.co2 else "no"]
+		s += "Substrate: %s%s%s\n\n" % [Data.item_name(td.substrate),
+			"   [color=#7cf]Medicated (%dh left)[/color]" % int(td.medicated) if td.medicated > 0 else "",
+			"   [color=#7f7]Fertilized[/color]" if td.fert > 0 else ""]
+		if t.is_salt():
+			s = s.trim_suffix("\n")
+			s += "Protein skimmer: %s  |  Wavemaker: %s  |  Reef light: %s\n" % ["yes" if td.get("skimmer", false) else "no",
+				"yes" if td.get("wave", false) else "no",
+				"[color=#7f7]yes[/color]" if int(td.light) in Data.REEF_LIGHTS else "[color=#f77]NO - corals will bleach[/color]"]
+			if t.coral_count() > 0:
+				var worst := 0.0
+				for p in td.plants:
+					if Data.PLANTS[p.id].kind == "coral":
+						worst = maxf(worst, float(p.get("bleach", 0.0)))
+				s += "Corals: %d  |  Health: %s%s%s\n" % [t.coral_count(),
+					"[color=#7f7]colorful[/color]" if worst < 25.0 else ("[color=#fd7]fading[/color]" if worst < 60.0 else "[color=#f77]BLEACHING[/color]"),
+					"   [color=#7cf]Supplemented[/color]" if td.get("supp", 0.0) > 0.0 else "",
+					"   [color=#fc7]Coral-fed[/color]" if td.get("coral_fed", 0.0) > 0.0 else ""]
+			s += "\n"
 	s += "[b][color=#7fd8ff]Fish[/color][/b]\n"
 	var groups := {}
 	for f in td.fish:
@@ -2049,8 +2287,12 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 		var bt: String = t.breeding_text(sp)
 		if bt != "":
 			s += "      [color=#ffc8e0]Breeding: %s[/color]\n" % bt
-	s += "\n[b][color=#7fd8ff]Plants & decorations[/color][/b] (plants %d/%d, decorations %d/%d)\n" % [td.plants.size(),
+	s += "\n[b][color=#7fd8ff]Plants[/color][/b] %d of %d   [b][color=#7fd8ff]Decorations[/color][/b] %d of %d\n" % [td.plants.size(),
 		t.max_items(), td.decor.size(), t.max_decor()]
+	if not tank_more:
+		tank_info.text = s
+		_tank_buttons(t, td, rebuild_buttons)
+		return
 	var kinds := {}
 	for p in td.plants:
 		var k := [p.id, p.get("keep", false)]
@@ -2066,57 +2308,76 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 	for d in td.decor:
 		s += "  %s%s\n" % [Data.DECOR[d.id].name, "  - fish can hide inside" if Data.DECOR[d.id].hide else ""]
 	tank_info.text = s
-	if rebuild_buttons or tank_buttons.get_child_count() == 0:
-		_clear(tank_buttons)
-		tank_buttons.add_child(_lbl("Care actions", 20, Color(0.6, 0.9, 1)))
-		tank_buttons.add_child(_btn("Feed by hand (pour the flakes)", func():
-			main.start_feeding(t)))
-		if int(td.light) > 0:
-			tank_buttons.add_child(_btn("Turn light %s" % ("on" if td.get("lamp_off", false) else "off"), func():
-				t.set_lamp(td.get("lamp_off", false))
-				_refresh_tank(true)))
-		tank_buttons.add_child(_btn("Quick feed", func():
-			t.feed()
-			_after_tank()))
-		tank_buttons.add_child(_btn("Scrub the glass (do it yourself)", func():
-			main.start_scrub(t)))
-		tank_buttons.add_child(_btn("Quick scrub", func():
-			t.scrub()
-			_after_tank()))
-		tank_buttons.add_child(_btn("Gravel vacuum (do it yourself)", func():
-			main.start_siphon(t)))
-		tank_buttons.add_child(_btn("Quick water change", func():
-			t.water_change()
-			_after_tank()))
-		var med: int = Game.backstock.get("medicine", 0)
-		tank_buttons.add_child(_btn("Give medicine (%d in storage)" % med, func():
-			if Game.backstock.get("medicine", 0) <= 0:
-				Game.emit_signal("notify", "No Fish Medicine in storage! Order some and put it on the storage rack.",
-					Color(1, 0.6, 0.4))
-				return
-			Game.backstock["medicine"] = int(Game.backstock["medicine"]) - 1
-			if Game.backstock["medicine"] <= 0:
-				Game.backstock.erase("medicine")
-			t.treat()
-			main.refresh_storage_vis()
-			Game.emit_signal("notify", "Medicine added. Sick fish will recover over the next hours.", Color(0.6, 1, 0.7))
-			_after_tank()))
-		tank_buttons.add_child(_btn("Net out dead fish", func():
+	_tank_buttons(t, td, rebuild_buttons)
+
+var tank_more := false          # the panel's extra details and rarely used buttons
+
+func _tank_buttons(t, td: Dictionary, rebuild: bool) -> void:
+	if not rebuild and tank_buttons.get_child_count() > 0:
+		return
+	_clear(tank_buttons)
+	# the three big jobs: do them yourself, or the quick way
+	for q in [["Feed", main.start_feeding, t.feed], ["Scrub the glass", main.start_scrub, t.scrub], ["Clean the gravel", main.start_siphon, t.water_change]]:
+		var go: Callable = q[1]
+		var fast: Callable = q[2]
+		var a := _btn(q[0], func(): go.call(t))
+		a.custom_minimum_size = Vector2(230, 58)
+		a.add_theme_font_size_override("font_size", 27)
+		var b := _btn("Quick", func():
+			fast.call()
+			_after_tank())
+		b.name = {"Feed": "Quick feed", "Scrub the glass": "Quick scrub", "Clean the gravel": "Quick water change"}[q[0]]
+		b.custom_minimum_size = Vector2(96, 58)
+		b.tooltip_text = "Done at once, a bit less thorough" if q[0] != "Clean the gravel" else "Just change the water"
+		tank_buttons.add_child(_hbox([a, b], 6))
+	var dead := 0
+	for f in td.fish:
+		dead += int(f.dead)
+	if dead > 0:
+		var nb := _btn("Net out %d dead fish" % dead, func():
 			var n: int = t.remove_dead()
 			Game.emit_signal("notify", "Removed %d dead fish." % n, Color(0.8, 0.8, 0.8))
-			_after_tank()))
+			_after_tank())
+		nb.add_theme_color_override("font_color", Color(1, 0.6, 0.5))
+		tank_buttons.add_child(nb)
+	var med: int = Game.backstock.get("medicine", 0)
+	tank_buttons.add_child(_btn("Medicine  (%d left)" % med, func():
+		if Game.backstock.get("medicine", 0) <= 0:
+			Game.emit_signal("notify", "No Fish Medicine in storage! Order some and put it on the storage rack.",
+				Color(1, 0.6, 0.4))
+			return
+		Game.backstock["medicine"] = int(Game.backstock["medicine"]) - 1
+		if Game.backstock["medicine"] <= 0:
+			Game.backstock.erase("medicine")
+		t.treat()
+		main.refresh_storage_vis()
+		Game.emit_signal("notify", "Medicine added. Sick fish will recover over the next hours.", Color(0.6, 1, 0.7))
+		_after_tank()))
+	if int(td.light) > 0:
+		tank_buttons.add_child(_btn("Light %s" % ("on" if td.get("lamp_off", false) else "off"), func():
+			t.set_lamp(td.get("lamp_off", false))
+			_refresh_tank(true)))
+	if tank_more:
 		if not td.plants.is_empty():
-			tank_buttons.add_child(_btn("Put the plants up for sale" if t.plants_kept() else "Keep these plants (not for sale)", func():
+			tank_buttons.add_child(_btn("Sell these plants" if t.plants_kept() else "Keep the plants (not for sale)", func():
 				t.keep_plants(not t.plants_kept())
 				_after_tank()))
-		tank_buttons.add_child(_btn("Remove last plant/decoration (to storage)", func():
+		tank_buttons.add_child(_btn("Take out the last thing added", func():
 			var nm: String = t.remove_last_item()
 			if nm != "":
 				Game.emit_signal("notify", "Moved %s to storage." % nm, Color(0.7, 0.9, 1))
 				main.refresh_storage_vis()
 			_after_tank()))
-		tank_buttons.add_child(_lbl("\nTip: bring boxes of filters, lights,\nheaters, gravel, plants or decor\nhere and press E to add them.", 14,
-			Color(0.7, 0.8, 0.9)))
+		var tip := _lbl("Bring boxes of filters, lights, heaters, gravel, plants or decor here to add them.", 15, Color(0.75, 0.7, 0.85))
+		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tip.custom_minimum_size.x = 320
+		tank_buttons.add_child(tip)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tank_buttons.add_child(gap)
+	tank_buttons.add_child(_btn("Less" if tank_more else "More...", func():
+		tank_more = not tank_more
+		_refresh_tank(true)))
 
 func _after_tank() -> void:
 	_refresh_tank(true)
@@ -2229,13 +2490,12 @@ func open_report() -> void:
 	var r := _make_panel("End of Day %d Report" % Game.day, Vector2(760, 680))
 	var v: VBoxContainer = r[1]
 	# remove close button: report must be acknowledged
-	var head: HBoxContainer = v.get_child(0)
-	head.get_child(head.get_child_count() - 1).queue_free()
+	r[0].get_meta("close").queue_free()
 	var rt := RichTextLabel.new()
 	rt.bbcode_enabled = true
 	rt.custom_minimum_size = Vector2(700, 500)
 	rt.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var s := "[font_size=20]The store is closed for the night.[/font_size]\n\n"
+	var s := "[font_size=27]The store is closed for the night.[/font_size]\n\n"
 	s += "[b][color=#7fd8ff]Sales[/color][/b]\n"
 	s += "  Revenue:            [color=#7f7]%s[/color]\n" % Mk.money(t.revenue)
 	s += "  Customers served:   %d\n  Items sold:         %d\n  Fish sold:          %d\n\n" % [t.customers, t.items_sold, t.fish_sold]

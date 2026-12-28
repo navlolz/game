@@ -3,6 +3,7 @@ extends Node
 ## With SHOTS_DIR set (run under xvfb) it also saves a screenshot of the home screen and each app.
 var main
 func _ready() -> void:
+	RenderingServer.render_loop_enabled = false
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
@@ -38,6 +39,17 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var ph = main.hud.current_panel
 	assert(ph != null and ph.has_meta("phone"), "phone didn't open")
+	if OS.get_environment("SHOTS_DIR") != "":
+		for i in range(170):
+			await get_tree().process_frame
+	var press := InputEventKey.new()
+	press.keycode = KEY_6
+	press.pressed = true
+	ph._unhandled_key_input(press)
+	assert(ph.app == "bank", "number key 6 should open the bank")
+	press.keycode = KEY_0
+	ph._unhandled_key_input(press)
+	assert(ph.app == "", "0 should go back to the menu")
 	await _shot("phone_home")
 	for a in ["messages", "weather", "monitor", "bank", "orders", "finfeed"]:
 		ph.open_app(a)
@@ -61,4 +73,9 @@ func _shot(n: String) -> void:
 		await get_tree().process_frame
 	var d := OS.get_environment("SHOTS_DIR")
 	if d != "":
+		RenderingServer.render_loop_enabled = true
+		for i in range(3):
+			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(d.path_join(n + ".png"))
+		RenderingServer.render_loop_enabled = false
+		print("saved ", n)

@@ -49,20 +49,17 @@ void fragment() {
 		// does the mirrored ray meet the lamp?
 		vec2 hit = lp.xy + rd.xy / max(rd.z, 0.02) * lamp_box.z - vec2(0.0, lamp_box.w);
 		vec2 off = abs(hit) - lamp_box.xy;
-		float in_lamp = smoothstep(0.03, -0.015, off.x) * smoothstep(0.03, -0.015, off.y) * step(0.02, rd.z);
-		vec3 room = mix(vec3(0.16, 0.17, 0.2), vec3(0.45, 0.48, 0.55), clamp(rd.z, 0.0, 1.0));
-		// the shop's own ceiling lights, further up
-		vec2 up = (lp.xy + rd.xy / max(rd.z, 0.05) * 1.5) / vec2(1.1, 0.8);
-		vec2 cell = abs(fract(up) - 0.5);
-		float tubes = smoothstep(0.3, 0.12, cell.x) * smoothstep(0.24, 0.1, cell.y) * step(0.05, rd.z) * (1.0 - lid);
-		room = mix(room, vec3(0.035, 0.04, 0.05), lid);
-		room += vec3(0.55, 0.62, 0.75) * tubes;
-		vec3 near_c = mix(room, lamp_col * 1.5, in_lamp * lamp);
+		float in_lamp = smoothstep(0.05, -0.05, off.x) * smoothstep(0.045, -0.045, off.y) * step(0.02, rd.z);
+		vec3 room;
+		// the shop above: a dim ceiling with the neon's glow along the walls
+		vec3 shop = mix(vec3(0.1, 0.07, 0.19), vec3(0.035, 0.035, 0.06), smoothstep(0.1, 0.8, rd.z));
+		room = mix(shop, vec3(0.035, 0.04, 0.05), lid);
+		vec3 near_c = mix(room, lamp_col * 0.8, in_lamp * lamp);
 		// a mirrored lamp is so much brighter than the water that even two percent of it shows
-		float near_a = clamp(f + in_lamp * lamp * (0.1 + f) + min(length(sl) * 0.9, 0.22) + tubes * 0.05, 0.0, 0.92);
+		float near_a = clamp(f + in_lamp * lamp * (0.05 + f) + min(length(sl) * 0.9, 0.22), 0.0, 0.92);
 		// from below: only the glitter where a slope throws the lamp towards you
 		float glit = smoothstep(0.1, 0.45, 0.5 - w.a + length(sl) * 0.35) * lamp;
-		near_c = mix(lamp_col * 1.2, near_c, above);
+		near_c = mix(lamp_col * 0.85, near_c, above);
 		near_a = mix(glit * 0.45, near_a, above);
 		col = mix(col, near_c, wave_on);
 		a = mix(a, near_a, wave_on);

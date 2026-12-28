@@ -154,7 +154,7 @@ func use(node, points: Array, action := "interact", ok := Callable()) -> bool:
 
 func button(root: Node, text: String) -> bool:
 	for b in root.find_children("*", "Button", true, false):
-		if text in b.text and b.is_visible_in_tree() and not b.disabled:
+		if (text in b.text or text == b.name) and b.is_visible_in_tree() and not b.disabled:
 			await wait(0.45)      # find it, move the mouse, click
 			if is_instance_valid(b):
 				b.pressed.emit()
