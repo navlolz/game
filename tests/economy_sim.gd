@@ -55,6 +55,13 @@ func _skip_ahead() -> void:
 	main._build_shell()
 	for st in ["cashier", "aquarist", "stocker"]:
 		Game.hire(st)
+	if OS.has_environment("SKILL"):       # how good the staff are, 1 to 5, at the pay that goes with it
+		var lv := int(OS.get_environment("SKILL"))
+		for e in Game.employees:
+			e.skills = [lv, lv]
+			e.traits = []
+			e.pay = 0.55 + 0.15 * lv
+		main.refresh_staff()
 	var k := 0
 	for sl in Data.get_slots(stage):
 		if main.slot_taken(sl.id):
