@@ -9,7 +9,6 @@ var top_label: PanelContainer      # chips: money, the clock, the door sign, and
 var sub_label: PanelContainer
 var sign_label: PanelContainer
 var warn_label: PanelContainer
-const PIXEL_FONT := preload("res://assets/vt323.woff2")
 var prompt_box: VBoxContainer
 var crosshair: Label
 var notif_box: VBoxContainer
@@ -68,7 +67,7 @@ func _lbl(text: String, size := 17, col := Color.WHITE) -> Label:
 ## Text like on an old computer, outlined so it reads over the store.
 func _pixel(text: String, size: int, col: Color) -> Label:
 	var l := _lbl(text, size, col)
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", roundi(size * 0.8))
 	l.add_theme_font_override("font", Retro.mono())
 	l.add_theme_color_override("font_outline_color", Color(0.049, 0.0208, 0.0311, 0.9))
 	l.add_theme_constant_override("outline_size", 6)
@@ -115,10 +114,7 @@ func _make_panel(title: String, size: Vector2, col := Color(0.42, 0.3, 0.62), ic
 	pc.offset_bottom = size.y * 0.5
 	pc.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	pc.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var frame := Fun.flat(col.darkened(0.55), 14, 5.0, 5, col.darkened(0.75))
-	frame.shadow_color = Color(0, 0, 0, 0.45)
-	frame.shadow_size = 14
-	pc.add_theme_stylebox_override("panel", frame)
+	Fun.glass(pc, Fun.SMOKE.lerp(Color(col.darkened(0.6), 0.6), 0.3), 32.0)
 	var v := _page(pc, title, col, icon, close_panel, 18)
 	pc.scale = Vector2.ONE * 0.94
 	pc.pivot_offset = size * 0.5
@@ -176,11 +172,16 @@ func _build_hud() -> void:
 	hud_row.alignment = BoxContainer.ALIGNMENT_END
 	hud_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tv.add_child(hud_row)
-	sub_label = Fun.chip("", Color(0.27, 0.17, 0.4, 0.92), Color.WHITE, "sun", 18)
-	sign_label = Fun.chip("CLOSED", Fun.RED, Color.WHITE, "", 18)
-	top_label = Fun.chip("", Fun.YELLOW, Fun.INK, "coin", 25)
+	sub_label = Fun.chip("", Color(1, 1, 1, 0), Color.WHITE, "sun", 16)
+	sign_label = Fun.chip("CLOSED", Fun.RED, Color.WHITE, "", 15)
+	top_label = Fun.chip("", Color(1, 1, 1, 0), Color.WHITE, "coin", 21)
 	for c in [sub_label, sign_label, top_label]:
 		hud_row.add_child(c)
+	for c in [sub_label, top_label]:
+		Fun.glass(c, HUD_GLASS, 20.0, 7.0)
+		for side in ["left", "right"]:
+			c.get_theme_stylebox("panel").set("content_margin_" + side, 14.0)
+	sign_label.add_theme_stylebox_override("panel", _chip_box(Fun.RED))
 	warn_label = Fun.chip("", Fun.RED, Color.WHITE, "bolt", 18)
 	warn_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	tv.add_child(warn_label)
@@ -210,7 +211,7 @@ func _build_hud() -> void:
 		_clear(hint)
 		for q in [["help", "Help   "], ["phone", "Phone"]]:
 			hint.add_child(Fun.keycap(Game.key_name(q[0]), 14))
-			var w := Fun.small(q[1], Color(1.0, 0.93, 0.8), 20)
+			var w := Fun.small(q[1], Color.WHITE, 20)
 			w.add_theme_color_override("font_outline_color", Color(0.1, 0.03, 0.09, 0.9))
 			w.add_theme_constant_override("outline_size", 6)
 			hint.add_child(w)
@@ -453,52 +454,28 @@ func _title_scene(cover: ColorRect) -> void:
 		tw.tween_callback(cover.hide)
 
 func _logo(v: VBoxContainer) -> void:
-	var a := _lbl("Aquarium Shop", 76, Color(1.0, 0.9, 0.7))
-	a.add_theme_font_override("font", preload("res://assets/lobster.woff2"))
-	a.add_theme_color_override("font_shadow_color", Color(0.55, 0.14, 0.1))
-	a.add_theme_constant_override("shadow_offset_x", 4)
-	a.add_theme_constant_override("shadow_offset_y", 5)
+	var a := _lbl("Aquarium Shop", 62)
+	a.add_theme_font_override("font", Retro.HEAD)
+	a.add_theme_color_override("font_shadow_color", Color(0, 0.05, 0.1, 0.35))
+	a.add_theme_constant_override("shadow_offset_y", 3)
+	a.add_theme_constant_override("shadow_outline_size", 12)
 	v.add_child(a)
-	for c in Mk.STRIPES:
-		var r := ColorRect.new()
-		r.color = c
-		r.custom_minimum_size = Vector2(420, 7)
-		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if c.r < 0.95:
-			var pull := MarginContainer.new()
-			pull.add_theme_constant_override("margin_top", -9)
-			pull.add_child(r)
-			v.add_child(pull)
-		else:
-			v.add_child(r)
-	var b := _lbl("SIMULATOR", 34, Color(0.45, 0.85, 0.85))
-	b.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
+	var b := _lbl("Simulator", 30, Color(1, 1, 1, 0.8))
+	b.add_theme_font_override("font", Retro.HEAD)
 	v.add_child(b)
 
-## A title screen button: a cream plate with a stripe in the logo's colours, that slides out when pointed at.
-func _plate(text: String, cb: Callable, tab: Color, main_one := false) -> Button:
+## A title screen button: a smooth pill, glassy or blue for the main one.
+func _plate(text: String, cb: Callable, _tab := Color.WHITE, main_one := false) -> Button:
 	var b := _btn(text, cb)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size.y = 54 if main_one else 44
+	b.custom_minimum_size.y = 56 if main_one else 46
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
-	b.add_theme_font_size_override("font_size", 25 if main_one else 20)
-	var paper := Color(0.84, 0.12, 0.46) if main_one else Color(0.97, 0.9, 0.75)
-	var ink := Color(1.0, 0.95, 0.83) if main_one else Color(0.2, 0.11, 0.07)
-	for q in [["normal", paper, 14.0], ["hover", paper.lightened(0.16) if main_one else Color(1.0, 0.78, 0.9), 26.0], ["pressed", paper.darkened(0.16), 20.0]]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = q[1]
-		sb.set_corner_radius_all(9)
-		sb.border_color = tab
-		sb.border_width_left = int(q[2])
-		sb.content_margin_left = q[2] + 16.0
-		sb.content_margin_right = 16.0
-		sb.shadow_color = Color(0.02, 0.05, 0.06, 0.55)
-		sb.shadow_size = 1
-		sb.shadow_offset = Vector2(3, 4)
-		b.add_theme_stylebox_override(q[0], sb)
-	for n in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(n, ink)
+	b.add_theme_font_override("font", Retro.HEAD)
+	b.add_theme_font_size_override("font_size", 21 if main_one else 17)
+	Fun.key(b, Fun.BLUE if main_one else Color(0.86, 0.93, 1.0, 0.24))
+	for q in ["normal", "hover", "pressed"]:
+		(b.get_theme_stylebox(q) as StyleBoxFlat).set_corner_radius_all(28)
+	if not main_one:
+		(b.get_theme_stylebox("hover") as StyleBoxFlat).bg_color = Color(0.9, 0.96, 1.0, 0.4)
 	return b
 
 const PLATE_TABS := [Color(0.5, 0.2, 0.95), Color(1.0, 0.16, 0.55), Color(0.05, 0.72, 0.74), Color(0.93, 0.66, 0.22)]
@@ -518,8 +495,8 @@ func _pick_difficulty(menu: VBoxContainer) -> void:
 	v.offset_top = -210
 	v.add_theme_constant_override("separation", 12)
 	main_menu.add_child(v)
-	var t := _lbl("How tough should business be?", 32, Color(1.0, 0.9, 0.7))
-	t.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
+	var t := _lbl("How tough should business be?", 30)
+	t.add_theme_font_override("font", Retro.HEAD)
 	v.add_child(t)
 	if Game.has_save():
 		var w := _lbl("This replaces your saved store as soon as the new one is saved.", 16, Color(1, 0.8, 0.5))
@@ -529,7 +506,7 @@ func _pick_difficulty(menu: VBoxContainer) -> void:
 		var b := _plate("%s  -  start with %s" % [d.name, Mk.money(d.money)], func(): _start(false, i), [PLATE_TABS[3], PLATE_TABS[0], PLATE_TABS[2]][i], i == 1)
 		b.name = "Diff%d" % i
 		v.add_child(b)
-		var l := _lbl(d.desc, 16, Color(0.92, 0.9, 0.82))
+		var l := _lbl(d.desc, 16, Color(1, 1, 1, 0.8))
 		v.add_child(l)
 	v.add_child(_plate("Back", func():
 		v.queue_free()
@@ -541,16 +518,16 @@ func _start(load_save: bool, how_hard := 1) -> void:
 	main_menu.set_meta("loading", true)
 	# cover the menu with a loading screen and let it show before the store gets built
 	var load_scr := ColorRect.new()
-	load_scr.color = Color(0.03, 0.15, 0.17)
+	load_scr.color = Color(0.035, 0.05, 0.075)
 	load_scr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var l := _lbl("Loading your store..." if load_save else "Setting up your new store...", 34, Color(1.0, 0.9, 0.7))
-	l.add_theme_font_override("font", preload("res://assets/righteous.woff2"))
+	var l := _lbl("Loading your store..." if load_save else "Setting up your new store...", 28)
+	l.add_theme_font_override("font", Retro.HEAD)
 	l.set_anchors_preset(Control.PRESET_CENTER)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	l.grow_vertical = Control.GROW_DIRECTION_BOTH
 	load_scr.add_child(l)
-	var tip := _lbl("The first start in a browser can take a few seconds.", 18, Color(0.7, 0.8, 0.9))
+	var tip := _lbl("The first start can take a few seconds.", 18, Color(1, 1, 1, 0.68))
 	tip.set_anchors_preset(Control.PRESET_CENTER)
 	tip.position.y += 50
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -584,18 +561,20 @@ func show_game_ui() -> void:
 
 func _on_notify(text: String, col: Color) -> void:
 	var p := PanelContainer.new()
-	var s := Fun.flat(Color(0.17, 0.09, 0.2, 0.9), 9, 5.0, 0)
-	s.border_width_left = 7
-	s.border_color = col
-	s.content_margin_left = 16
-	s.content_margin_right = 14
-	p.add_theme_stylebox_override("panel", s)
+	Fun.glass(p, HUD_GLASS, 18.0, 10.0)
+	for side in ["left", "right"]:
+		p.get_theme_stylebox("panel").set("content_margin_" + side, 16.0)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.size_flags_horizontal = Control.SIZE_SHRINK_END
-	var l := Fun.small(text, col.lerp(Color.WHITE, 0.45), 21)
-	var w := minf(Retro.mono().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 6.0, 440.0)
+	var l := Fun.small(text, Color.WHITE, 20)
+	var w := minf(Retro.mono().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 6.0, 420.0)
 	Fun.wrap(l, w)
-	p.add_child(l)
+	var dot := Panel.new()
+	dot.custom_minimum_size = Vector2(9, 9)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.add_theme_stylebox_override("panel", Fun.flat(col, 5, 0.0))
+	p.add_child(_hbox([dot, l], 11))
 	p.set_meta("t", 6.0)
 	notif_box.add_child(p)
 	while notif_box.get_child_count() > 4:
@@ -636,6 +615,7 @@ func _process(delta: float) -> void:
 	if late != _was_late:
 		_was_late = late
 		sub_label.get_child(0).get_child(0).texture = Fun.pix("moon" if late else "sun")
+		sub_label.get_child(0).get_child(0).self_modulate = Fun.COL["moon" if late else "sun"]
 	if sign_label.get_meta("label").text != status:
 		sign_label.get_meta("label").text = status
 		sign_label.add_theme_stylebox_override("panel", _chip_box(Fun.GREEN if status == "OPEN" else (Fun.ORANGE if status == "CLOSING" else Fun.RED)))
@@ -649,7 +629,7 @@ func _process(delta: float) -> void:
 	else:
 		_show_prompt("")
 	crosshair.visible = current_panel == null
-	var comp: bool = current_panel is Retro.Monitor
+	var comp: bool = current_panel is Retro.Desk
 	hud_row.get_parent().visible = not comp
 	notif_box.offset_top = 330.0 if main.register != null and main.register.player_busy else 10.0 if comp else (104.0 if warn_label.visible else 60.0)
 	if comp and comp_bar_left:
@@ -697,7 +677,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _open_pause() -> void:
 	var r := _make_panel("Paused", Vector2(520, 440), Color(0.48, 0.34, 0.74), "coin")
 	var v: VBoxContainer = r[1]
-	var go := Fun.with_icon(Fun.key(_btn("Back to the store", close_panel), Fun.GREEN), "door", 30)
+	var go := Fun.with_icon(Fun.key(_btn("Back to the store", close_panel), Fun.BLUE), "door", 30)
 	go.custom_minimum_size.y = 58
 	v.add_child(go)
 	var card := PanelContainer.new()
@@ -741,7 +721,8 @@ func _open_pause() -> void:
 			main.save_now()
 			get_tree().quit()))
 	rows.append(out)
-	var looks := [["camera", Fun.TEAL], ["gear", Fun.TEAL], ["save", Fun.BLUE], ["bulb", Fun.BLUE], ["box", Fun.PURPLE], ["box", Fun.PURPLE], ["house", Fun.RED], ["cross", Fun.RED]]
+	const Q := Color(1, 1, 1, 0.16)
+	var looks := [["photo", Q], ["gear", Q], ["save", Q], ["bulb", Q], ["box", Q], ["box", Q], ["house", Q], ["cross", Q]]
 	var n := 0
 	for pair in rows:
 		for b in pair:
@@ -749,7 +730,7 @@ func _open_pause() -> void:
 			Fun.with_icon(Fun.key(b, looks[n][1]), looks[n][0])
 			n += 1
 		v.add_child(_hbox(pair))
-	var tip := Fun.small("Leaving always saves first.", Color(1, 0.94, 0.86))
+	var tip := Fun.small("Leaving always saves first.", Color(1, 1, 1, 0.75))
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(tip)
 	_open(r[0])
@@ -768,7 +749,7 @@ var rebind_btn: Button
 func _open_keybinds() -> void:
 	var r := _make_panel("Controls / Keybinds", Vector2(560, 700), Fun.TEAL, "gear")
 	var v: VBoxContainer = r[1]
-	v.add_child(_lbl("Click a key, then press the new key (Esc cancels). A key already in use swaps over.", 14, Color(0.75, 0.85, 0.95)))
+	v.add_child(_lbl("Click a key, then press the new key (Esc cancels). A key already in use swaps over.", 14, Color(1, 1, 1, 0.68)))
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(520, 470)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -792,7 +773,7 @@ func _open_keybinds() -> void:
 		Fun.key(b, Fun.PAPER, Fun.INK)
 		b.add_theme_font_override("font", Retro.HEAD)
 		list.add_child(_hbox([l, b]))
-	var fixed := _lbl("Fixed: Esc = menu, mouse = look / click to interact, ` = dev console", 13, Color(0.65, 0.7, 0.75))
+	var fixed := _lbl("Fixed: Esc = menu, mouse = look / click to interact, ` = dev console", 13, Color(1, 1, 1, 0.68))
 	v.add_child(fixed)
 	var refresh := func():
 		for row in list.get_children():
@@ -826,7 +807,7 @@ func _open_graphics() -> void:
 	var from_menu := main_menu != null
 	var r := _make_panel("Graphics Settings", Vector2(600, 640), Fun.TEAL, "camera")
 	var v: VBoxContainer = r[1]
-	v.add_child(_lbl("Lower settings run faster on weaker computers.", 15, Color(0.75, 0.85, 0.95)))
+	v.add_child(_lbl("Lower settings run faster on weaker computers.", 15, Color(1, 1, 1, 0.68)))
 	var presets: Array = []
 	for pn in ["Low", "Medium", "High"]:
 		presets.append(_btn(pn, func():
@@ -908,7 +889,7 @@ func _open_graphics() -> void:
 	var fl := _lbl("Field of view")
 	fl.custom_minimum_size.x = 170
 	v.add_child(_hbox([fl, fv, fvl]))
-	v.add_child(_lbl("FPS: %d" % Engine.get_frames_per_second(), 14, Color(0.7, 0.8, 0.9)))
+	v.add_child(_lbl("FPS: %d" % Engine.get_frames_per_second(), 14, Color(1, 1, 1, 0.68)))
 	v.add_child(_btn("Back", func():
 		close_panel()
 		if not from_menu:
@@ -959,47 +940,32 @@ func open_computer(app := "") -> void:
 	comp_screen.clip_contents = true
 	pc.add_child(comp_screen)
 	comp_wall = DeskTank.new()
-	comp_wall.size = TUBE - Vector2(0, 48)
+	comp_wall.size = TUBE
 	comp_screen.add_child(comp_wall)
-	var tip := Fun.small("Click the water to feed the fish", Color(1, 1, 1, 0.8))
-	tip.add_theme_color_override("font_outline_color", Color(0.05, 0.1, 0.25, 0.7))
-	tip.add_theme_constant_override("outline_size", 5)
-	tip.position = Vector2(14, 10)
-	comp_wall.add_child(tip)
+	comp_screen.add_child(Fun.look_again())
 	comp_body = VBoxContainer.new()
-	comp_body.size = TUBE - Vector2(0, 48)
+	comp_body.position = Vector2(12, 12)
+	comp_body.size = TUBE - Vector2(24, 82)
 	comp_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	comp_body.add_theme_constant_override("separation", 0)
 	comp_screen.add_child(comp_body)
 	# the strip along the bottom: always there, whatever program is open
 	var strip := PanelContainer.new()
-	var ss := Fun.flat(Color(0.25, 0.13, 0.33), 0, 4.0, 0)
-	ss.border_width_top = 3
-	ss.border_color = Color(0.55, 0.34, 0.66)
-	strip.add_theme_stylebox_override("panel", ss)
-	strip.position = Vector2(0, TUBE.y - 48)
-	strip.size = Vector2(TUBE.x, 48)
+	Fun.glass(strip, Color(0.09, 0.11, 0.15, 0.42), 26.0, 7.0)
+	strip.position = Vector2(12, TUBE.y - 62)
+	strip.size = Vector2(TUBE.x - 24, 52)
 	comp_screen.add_child(strip)
-	var home := Fun.with_icon(Fun.key(_btn("Desktop", func(): comp_open("")), Fun.TEAL, Color.WHITE, 2.0), "house", 22)
+	var home := Fun.with_icon(Fun.key(_btn("Desktop", func(): comp_open("")), Color(1, 1, 1, 0.2), Color.WHITE, 2.0), "house", 20)
 	comp_bar_left = HBoxContainer.new()
 	comp_bar_left.add_theme_constant_override("separation", 8)
 	comp_bar_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	comp_cash = Fun.chip("", Fun.YELLOW, Fun.INK, "coin", 20)
-	strip.add_child(_hbox([home, comp_bar_left, comp_cash, Fun.key(_btn("Shut down", close_panel), Fun.RED, Color.WHITE, 2.0)], 14))
-	var glass := ColorRect.new()
-	glass.size = TUBE
-	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glass.material = ShaderMaterial.new()
-	glass.material.shader = preload("res://shaders/tube_glass.gdshader")
-	comp_screen.add_child(glass)
-	var note := Retro.Note.new()
-	note.position = Vector2(sz.x - 20, 150)
-	pc.add_child(note)
+	comp_cash = Fun.chip("", Color(1, 1, 1, 0.92), Fun.INK, "coin", 17)
+	strip.add_child(_hbox([home, comp_bar_left, comp_cash, Fun.key(_btn("Shut down", close_panel), Color(1, 1, 1, 0.2), Color.WHITE, 2.0)], 14))
 	comp_app = app
 	comp_bar_was = ""
 	_open(desk)
 	# the tube warms up
-	comp_screen.modulate = Color(1.8, 1.5, 1.2, 0.0)
+	comp_screen.modulate = Color(1, 1, 1, 0)
 	comp_screen.create_tween().tween_property(comp_screen, "modulate", Color.WHITE, 0.28).set_ease(Tween.EASE_OUT)
 	var cb := func(): _refresh_computer()
 	Game.state_changed.connect(cb)
@@ -1017,9 +983,9 @@ func _comp_status() -> void:
 	comp_bar_was = s
 	_clear(comp_bar_left)
 	var night := Game.minutes > 1080.0 or Game.minutes < 400.0
-	comp_bar_left.add_child(Fun.chip("Day %d   %s" % [Game.day, Game.fmt_time(Game.minutes)], Color(0.4, 0.25, 0.52), Color.WHITE, "moon" if night else "sun", 17))
-	comp_bar_left.add_child(Fun.chip("Level %d" % Game.level(), Color(0.4, 0.25, 0.52), Color.WHITE, "star", 17))
-	comp_bar_left.add_child(Fun.chip("Reputation %d%%" % int(Game.reputation), Color(0.4, 0.25, 0.52), Color.WHITE, "heart", 17))
+	comp_bar_left.add_child(Fun.chip("Day %d   %s" % [Game.day, Game.fmt_time(Game.minutes)], Color(1, 1, 1, 0.0), Color.WHITE, "moon" if night else "sun", 15))
+	comp_bar_left.add_child(Fun.chip("Level %d" % Game.level(), Color(1, 1, 1, 0.0), Color.WHITE, "star", 15))
+	comp_bar_left.add_child(Fun.chip("Reputation %d%%" % int(Game.reputation), Color(1, 1, 1, 0.0), Color.WHITE, "heart", 17))
 
 var comp_cash: PanelContainer
 func comp_open(app: String) -> void:
@@ -1052,7 +1018,6 @@ func _refresh_computer() -> void:
 			place.append(sc.scroll_vertical)
 	comp_drawn = comp_app + comp_page()
 	_clear(comp_body)
-	comp_wall.visible = comp_app == ""
 	if comp_app == "":
 		_computer_desktop()
 		return
@@ -1060,9 +1025,9 @@ func _refresh_computer() -> void:
 	var col: Color = Fun.APP[comp_app]
 	var win := PanelContainer.new()
 	win.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	win.add_theme_stylebox_override("panel", Fun.flat(col.darkened(0.55), 0, 3.0, 0))
+	Fun.glass(win, Fun.SMOKE.lerp(Color(col.darkened(0.62), 0.6), 0.35), 24.0)
 	comp_body.add_child(win)
-	var tab := _page(win, comp_app, col, APP_ICON[comp_app], func(): comp_open(""), 4 if comp_app == "Staff" else 18)
+	var tab := _page(win, comp_app, col, APP_ICON[comp_app], func(): comp_open(""), 16)
 	match comp_app:
 		"Shop":
 			_shop_app(tab)
@@ -1107,7 +1072,7 @@ func _segments(names: Array, on: String, pick: Callable, col := Color(0.42, 0.3,
 		if nm == on:
 			Fun.key(b, Fun.PAPER, Fun.INK)
 		else:
-			Fun.key(b, col.darkened(0.22), Color(1, 0.96, 0.9))
+			Fun.key(b, Color(1, 1, 1, 0.14), Color.WHITE)
 		if Fun.WORDS.has(nm):
 			Fun.with_icon(b, Fun.WORDS[nm], 28)
 		b.add_theme_font_override("font", Retro.HEAD)
@@ -1126,14 +1091,10 @@ func _computer_desktop() -> void:
 	v.add_theme_constant_override("separation", 22)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pad.add_child(v)
-	var nm := Label.new()
-	nm.text = Game.store_name
-	nm.add_theme_font_override("font", preload("res://assets/lobster.woff2"))
-	nm.add_theme_font_size_override("font_size", 54)
-	nm.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
-	nm.add_theme_color_override("font_shadow_color", Color(0.8, 0.14, 0.46))
-	nm.add_theme_constant_override("shadow_offset_x", 3)
-	nm.add_theme_constant_override("shadow_offset_y", 4)
+	var nm := Fun.head(Game.store_name, 42, Color.WHITE)
+	nm.add_theme_color_override("font_shadow_color", Color(0, 0.05, 0.12, 0.35))
+	nm.add_theme_constant_override("shadow_offset_y", 2)
+	nm.add_theme_constant_override("shadow_outline_size", 8)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(nm)
 	var grid := GridContainer.new()
@@ -1151,29 +1112,14 @@ func _computer_desktop() -> void:
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		for st in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		var tile := Panel.new()
-		var col: Color = Fun.APP[app]
-		var ts := Fun.flat(col, 22, 0.0, 8)
-		ts.shadow_color = Color(0, 0, 0.05, 0.4)
-		ts.shadow_size = 4
-		ts.shadow_offset = Vector2(0, 5)
-		tile.add_theme_stylebox_override("panel", ts)
-		tile.position = Vector2(20, 4)
-		tile.size = Vector2(110, 110)
-		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tile := Fun.badge(APP_ICON[app], Fun.APP[app], 104)
+		tile.position = Vector2(23, 6)
+		tile.size = Vector2(104, 104)
 		b.add_child(tile)
-		var gleam := Panel.new()
-		gleam.add_theme_stylebox_override("panel", Fun.flat(Color(1, 1, 1, 0.17), 16, 0.0, 0))
-		gleam.position = Vector2(7, 6)
-		gleam.size = Vector2(96, 40)
-		gleam.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tile.add_child(gleam)
-		var ic := Fun.pic(APP_ICON[app], 72)
-		ic.position = Vector2(19, 14)
-		tile.add_child(ic)
-		var t := Fun.head(app, 20, Color.WHITE)
-		t.add_theme_color_override("font_outline_color", Color(0.05, 0.1, 0.25, 0.85))
-		t.add_theme_constant_override("outline_size", 7)
+		var t := Fun.head(app, 16, Color.WHITE)
+		t.add_theme_color_override("font_shadow_color", Color(0, 0.05, 0.12, 0.5))
+		t.add_theme_constant_override("shadow_offset_y", 1)
+		t.add_theme_constant_override("shadow_outline_size", 5)
 		t.position = Vector2(-10, 118)
 		t.size = Vector2(170, 30)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1222,11 +1168,11 @@ func _shop_app(tab: Control) -> void:
 			shop_search = ""
 			_refresh_computer())
 		b.custom_minimum_size = Vector2(126, 104)
-		Fun.key(b, Fun.PAPER if dn == here else Fun.DEPT[dn])
-		var ic := Fun.pic(Fun.WORDS[dn], 56)
-		ic.position = Vector2(35, 10)
+		Fun.key(b, Fun.PAPER if dn == here else Color(1, 1, 1, 0.12))
+		var ic := Fun.badge(Fun.WORDS[dn], Fun.DEPT[dn], 50)
+		ic.position = Vector2(38, 12)
 		b.add_child(ic)
-		var l := Fun.head(dn, 17, Fun.INK if dn == here else Color.WHITE)
+		var l := Fun.head(dn, 15, Fun.INK if dn == here else Color.WHITE)
 		l.position = Vector2(0, 69)
 		l.size.x = 126
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1272,7 +1218,7 @@ func _shop_app(tab: Control) -> void:
 	# the order: a till roll that grows with every click
 	var cp := PanelContainer.new()
 	cp.custom_minimum_size.x = 306
-	cp.add_theme_stylebox_override("panel", Fun.card(Color(1.0, 0.98, 0.92), 12.0))
+	cp.add_theme_stylebox_override("panel", Fun.card(Fun.PAPER, 14.0))
 	h.add_child(cp)
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 10)
@@ -1326,7 +1272,7 @@ func _fill_shop_list() -> void:
 	if not shut.is_empty():
 		var more := Fun.with_icon(Fun.key(_btn("Hide what needs a license" if shop_locked else "%d more with a license..." % shut.size(), func():
 			shop_locked = not shop_locked
-			_fill_shop_list()), Color(0.36, 0.3, 0.5)), "lock")
+			_fill_shop_list()), Color(1, 1, 1, 0.16)), "lock", 20)
 		shop_list.add_child(more)
 
 func _cart_add(type: String, id: String) -> void:
@@ -1503,8 +1449,6 @@ func _tab_expansion(tab: Control) -> void:
 func _tab_staff(tab: Control) -> void:
 	staff_page = StaffPage.new()
 	tab.add_child(staff_page)
-	staff_page.scale = Vector2.ONE * 0.97        # room for the edge of the notepad
-	staff_page.pivot_offset.x = StaffPage.W * 0.5
 
 var staff_page: StaffPage
 
@@ -1542,7 +1486,7 @@ func _tab_bills(tab: Control) -> void:
 		row.add_child(card)
 	tab.add_child(row)
 	tab.add_child(Fun.wrap(Fun.small("Bills come every %d days, with %d days to pay. Late ones cost extra, and in the end they cut your power or lock the store." % [Game.BILL_PERIOD, Game.BILL_PERIOD],
-		Color(1, 0.93, 0.88))))
+		Color(1, 1, 1, 0.75))))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tab.add_child(gap)
@@ -1566,7 +1510,7 @@ func _bill_card(nm: String, info: String, amount: String, b: Button, late: bool)
 	Fun.key(b, Fun.GREEN if nm != "Bank loan" else Fun.BLUE)
 	b.custom_minimum_size = Vector2(130, 46)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	card.add_child(_hbox([Fun.badge(Fun.WORDS.get(nm, "bank"), BILL_COL.get(nm, Fun.BLUE), 58), v, Fun.chip(amount, Fun.YELLOW, Fun.INK, "", 22), b], 18))
+	card.add_child(_hbox([Fun.badge(Fun.WORDS.get(nm, "bank"), BILL_COL.get(nm, Fun.BLUE), 58), v, Fun.head(amount, 24), b], 18))
 	return card
 
 # ================================================================= FinFeed & achievements
@@ -1590,14 +1534,12 @@ class StarRow extends Control:
 			draw_colored_polygon(pts, Color(0.392, 0.357, 0.37) if fill < 0.5 else Color(1.0, 0.8, 0.2))
 
 const PhoneScript := preload("res://scripts/ui/phone.gd")
-var feed_min_h := 560.0
+var feed_min_h := 270.0
 ## The phone (P). start_app opens straight into an app, e.g. "finfeed" or "messages".
 func open_phone(start_app := "") -> void:
 	var ph := Control.new()
 	ph.set_script(PhoneScript)
 	ph.set_meta("phone", true)
-	feed_min_h = 270.0
-	ph.set_meta("on_close", func(): feed_min_h = 560.0)
 	_open(ph)
 	ph.setup(self, start_app)
 	Sfx.play("click", -8.0, 1.5)
@@ -1656,11 +1598,16 @@ func _feed_view(parent: Control, width: float) -> void:
 				if which == q[2]:
 					Fun.key(q[0], Fun.PAPER, Fun.INK)
 				else:
-					Fun.key(q[0], Fun.APP.FinFeed.darkened(0.25))
+					Fun.key(q[0], Color(1, 1, 1, 0.14))
 		Fun.with_icon(Fun.key(b_new, Fun.PINK), "camera", 26)
 		b_new.custom_minimum_size.y = 46
 	else:
-		b_new.add_theme_color_override("font_color", Color(1, 0.9, 0.5))
+		var small_tabs := [[b_feed, "feed"], [b_me, "profile"], [b_people, "people"]]
+		paint_tabs[0] = func(which: String) -> void:
+			for q in small_tabs:
+				Fun.key(q[0], Color(0.96, 0.96, 0.98) if which == q[1] else Color(0.17, 0.17, 0.19), Fun.INK if which == q[1] else Color.WHITE, 4.0)
+		b_new.text = "New"
+		Fun.with_icon(Fun.key(b_new, Fun.PINK, Color.WHITE, 4.0), "camera", 18)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_child(b_feed)
@@ -1675,7 +1622,7 @@ func _feed_view(parent: Control, width: float) -> void:
 func _feed_list(parent: Control, width: float) -> void:
 	var soc = main.social
 	if width >= 420.0:
-		parent.add_child(_hbox([StarRow.new(soc.average_rating(), 24), Fun.chip("%.1f stars" % soc.average_rating(), Fun.YELLOW, Fun.INK, "star", 17),
+		parent.add_child(_hbox([StarRow.new(soc.average_rating(), 24), Fun.chip("%.1f stars" % soc.average_rating(), Fun.PAPER, Fun.INK, "", 17),
 			Fun.chip("%d reviews" % soc.review_count(), Fun.PAPER, Fun.INK, "", 17), Fun.chip("%d followers" % Game.followers, Fun.PAPER, Fun.INK, "heart", 17)], 10))
 		_post_list(parent, width, Game.posts, "No posts yet. Customers post here after a visit: good reviews bring followers, and followers bring customers!")
 		return
@@ -1683,21 +1630,19 @@ func _feed_list(parent: Control, width: float) -> void:
 	head.add_theme_constant_override("separation", 14)
 	head.add_child(StarRow.new(soc.average_rating(), 18))
 	var stats_l := _lbl(("%.1f avg from %d reviews   %d followers" if width >= 420.0 else "%.1f (%d reviews)\n%d followers") % [soc.average_rating(), soc.review_count(), Game.followers],
-		16 if width >= 420.0 else 13, Color(0.927, 0.878, 0.835))
+		16 if width >= 420.0 else 13, Color(0.93, 0.94, 0.96))
 	stats_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stats_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(stats_l)
 	parent.add_child(head)
 	var hint := _lbl("Customers post here after visiting. Good reviews bring followers, and followers bring customers.",
-		14, Color(0.65, 0.75, 0.85))
+		14, Color(1, 1, 1, 0.68))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size.x = width
 	parent.add_child(hint)
 	_post_list(parent, width, Game.posts, "No posts yet. Open the store and keep your customers happy!")
 
-func _post_list(parent: Control, width: float, posts: Array, empty_text: String, min_h := 560.0) -> void:
-	if min_h == 560.0:
-		min_h = feed_min_h
+func _post_list(parent: Control, width: float, posts: Array, empty_text: String, min_h := 300.0) -> void:
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.custom_minimum_size = Vector2(width, min_h)
@@ -1713,7 +1658,7 @@ func _post_list(parent: Control, width: float, posts: Array, empty_text: String,
 		e.add_child(_hbox([Fun.pic("camera", 60), Fun.wrap(Fun.head(empty_text, 20), minf(width - 160.0, 700.0))], 18))
 		list.add_child(e)
 	elif posts.is_empty():
-		var l := _lbl(empty_text, 17, Color(0.875, 0.827, 0.785))
+		var l := _lbl(empty_text, 17, Color(0.93, 0.94, 0.96))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = width - 30
 		list.add_child(l)
@@ -1749,23 +1694,23 @@ func _profile_view(parent: Control, width: float) -> void:
 	who.add_child(_lbl("@" + soc.store_handle(), 22, Color(0.95, 0.97, 1)))
 	var narrow := width < 420.0          # on the phone
 	if not narrow:
-		who.add_child(_lbl(Game.store_name + "  -  aquarium & fish store", 15, Color(0.7, 0.8, 0.9)))
+		who.add_child(_lbl(Game.store_name + "  -  aquarium & fish store", 15, Color(1, 1, 1, 0.68)))
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 22 if not narrow else 12)
 	for st in [[str(Game.followers), "followers"], [str(soc.own_posts().size()), "posts"],
 			[str(soc.total_own_likes()), "likes"], ["%.1f" % soc.average_rating(), "rating"]]:
 		var col := VBoxContainer.new()
 		col.add_child(_lbl(st[0], 20, Color(1, 1, 1)))
-		col.add_child(_lbl(st[1], 13, Color(0.65, 0.75, 0.85)))
+		col.add_child(_lbl(st[1], 13, Color(1, 1, 1, 0.68)))
 		stats.add_child(col)
 	who.add_child(stats)
 	top.add_child(who)
 	parent.add_child(top)
 	if narrow:
-		_post_list(parent, width, soc.own_posts(), "Nothing posted yet. Press +Pic, aim at a nice tank and click.", 250)
+		_post_list(parent, width, soc.own_posts(), "Nothing posted yet. Press New, aim at a nice tank and click.", 250)
 		return
 	var tip := _lbl("Post photos of your best tanks. Clean, decorated tanks full of fish get the most likes and followers. "
-		+ "Posting too often wears people out.", 14, Color(0.65, 0.75, 0.85))
+		+ "Posting too often wears people out.", 14, Color(1, 1, 1, 0.68))
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip.custom_minimum_size.x = width
 	parent.add_child(tip)
@@ -1775,7 +1720,7 @@ func _profile_view(parent: Control, width: float) -> void:
 ## Everyone who has shopped here, most recent first. Click a name for their page.
 func _people_view(parent: Control, width: float) -> void:
 	var soc = main.social
-	var hint := _lbl("Your customers on FinFeed. Follow the ones you like and they'll drop by more often.", 14, Color(0.65, 0.75, 0.85))
+	var hint := _lbl("Your customers on FinFeed. Follow the ones you like and they'll drop by more often.", 14, Color(1, 1, 1, 0.68))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size.x = width
 	parent.add_child(hint)
@@ -1789,7 +1734,7 @@ func _people_view(parent: Control, width: float) -> void:
 	list.custom_minimum_size.x = width - 20
 	sc.add_child(list)
 	if Game.fans.is_empty():
-		list.add_child(_lbl("Nobody yet. Open the store!", 17, Color(0.875, 0.827, 0.785)))
+		list.add_child(_lbl("Nobody yet. Open the store!", 17, Color(0.93, 0.94, 0.96)))
 	var fans: Array = Game.fans.duplicate()
 	fans.sort_custom(func(a, b): return int(a.last_day) > int(b.last_day) or (int(a.last_day) == int(b.last_day) and int(a.visits) > int(b.visits)))
 	var paper := width >= 420.0
@@ -1825,7 +1770,7 @@ func _user_link(user: String, dark := false) -> Button:
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size", 17)
-	b.add_theme_color_override("font_color", Fun.INK if dark else Color(1, 0.951, 0.907))
+	b.add_theme_color_override("font_color", Fun.INK if dark else Color(0.93, 0.94, 0.96))
 	b.add_theme_color_override("font_hover_color", Fun.BLUE if dark else Color(0.5, 0.9, 1))
 	for st in ["normal", "hover", "pressed"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -1854,12 +1799,12 @@ func _customer_profile(parent: Control, width: float, a: Dictionary) -> void:
 	for st in [[int(a.followers), "followers"], [theirs.size(), "posts"], [int(a.visits), "visits"], [soc.fish_owned(a), "fish"]]:
 		var col := VBoxContainer.new()
 		col.add_child(_lbl(str(st[0]), 19, Color(1, 1, 1)))
-		col.add_child(_lbl(st[1], 13, Color(0.65, 0.75, 0.85)))
+		col.add_child(_lbl(st[1], 13, Color(1, 1, 1, 0.68)))
 		stats.add_child(col)
 	parent.add_child(stats)
 	var fav: String = soc.favorite_fish(a)
 	if fav != "":
-		parent.add_child(_lbl("Favorite fish: " + Data.FISH[fav].name, 14, Color(0.7, 0.8, 0.9)))
+		parent.add_child(_lbl("Favorite fish: " + Data.FISH[fav].name, 14, Color(1, 1, 1, 0.68)))
 	parent.add_child(_hbox([_btn("Following" if a.followed else "Follow", func():
 		soc.toggle_follow(a)
 		_show_feed_tab.call("@" + String(a.user)))]))
@@ -2009,7 +1954,7 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	var card := PanelContainer.new()
 	var paper := width >= 420.0          # cream cards on the computer, the phone has its own dark look
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.1, 0.16, 0.24)
+	sb.bg_color = Color(0.11, 0.11, 0.12)
 	sb.set_corner_radius_all(10)
 	sb.set_content_margin_all(12)
 	card.add_theme_stylebox_override("panel", Fun.card(Fun.PAPER, 12.0) if paper else sb)
@@ -2032,7 +1977,7 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	top.add_child(av)
 	var who := VBoxContainer.new()
 	if post.get("own", false):
-		who.add_child(_lbl("@" + String(post.user), 17, Fun.INK if paper else Color(1, 0.951, 0.907)))
+		who.add_child(_lbl("@" + String(post.user), 17, Fun.INK if paper else Color(0.93, 0.94, 0.96)))
 	else:
 		main.social.account_of_post(post)
 		who.add_child(_user_link(String(post.user), paper))
@@ -2043,9 +1988,9 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	top.add_child(sp)
 	var own: bool = post.get("own", false)
 	if own:
-		top.add_child(Fun.chip("Your store", Fun.TEAL, Color.WHITE, "", 14) if paper else _lbl("YOUR STORE", 13, Color(0.5, 0.9, 1)))
+		top.add_child(Fun.chip("Your store", Fun.TEAL, Color.WHITE, "", 14) if paper else _lbl("Your store", 13, Color(0.5, 0.9, 1)))
 	elif post.get("home", false):
-		top.add_child(Fun.chip("At home", Fun.GREEN, Color.WHITE, "", 14) if paper else _lbl("AT HOME", 13, Color(0.6, 0.9, 0.6)))
+		top.add_child(Fun.chip("At home", Fun.GREEN, Color.WHITE, "", 14) if paper else _lbl("At home", 13, Color(0.6, 0.9, 0.6)))
 	else:
 		top.add_child(StarRow.new(float(post.stars), 18))
 	v.add_child(top)
@@ -2071,7 +2016,7 @@ func _post_card(post: Dictionary, width: float) -> Control:
 		if paper:
 			Fun.with_icon(Fun.key(like, Fun.PINK if post.liked else Fun.PAPER2.darkened(0.05), Color.WHITE if post.liked else Fun.INK, 2.0), "heart", 22)
 		else:
-			like.add_theme_color_override("font_color", Color(1, 0.45, 0.6) if post.liked else Color(0.927, 0.878, 0.835))
+			Fun.with_icon(Fun.key(like, Fun.PINK if post.liked else Color(1, 1, 1, 0.14), Color.WHITE, 3.0), "heart", 16)
 	upd.call()
 	like.pressed.connect(func():
 		main.social.toggle_like(post)
@@ -2113,7 +2058,7 @@ func _tab_achievements(tab: Control) -> void:
 			var pic := Fun.badge("trophy", Color(0.93, 0.6, 0.16) if done else Color(0.7, 0.62, 0.62), 64)
 			if not done:
 				pic.get_child(0).modulate = Color(0.55, 0.5, 0.55, 0.75)
-			card.add_child(_hbox([pic, v, Fun.chip("Done", Fun.GREEN, Color.WHITE, "check") if done else Fun.chip("+" + Mk.money(a.reward), Fun.YELLOW, Fun.INK, "coin")], 14))
+			card.add_child(_hbox([pic, v, Fun.chip("Done", Fun.GREEN, Color.WHITE, "check") if done else Fun.chip("+" + Mk.money(a.reward), Fun.PAPER2, Fun.INK, "coin", 15)], 14))
 			grid.add_child(card)
 
 var _toast: PanelContainer
@@ -2122,20 +2067,20 @@ func _on_achievement(a: Dictionary) -> void:
 	if _toast != null and is_instance_valid(_toast):
 		_toast.queue_free()
 	_toast = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.12, 0.1, 0.02, 0.95)
-	sb.border_color = Color(1, 0.8, 0.25)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(14)
-	_toast.add_theme_stylebox_override("panel", sb)
+	Fun.glass(_toast, Color(0.08, 0.1, 0.14, 0.5), 28.0, 15.0)
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var v := VBoxContainer.new()
-	_toast.add_child(v)
-	v.add_child(_lbl("ACHIEVEMENT UNLOCKED", 15, Color(1, 0.8, 0.3)))
-	v.add_child(_lbl(a.name, 24, Color(1, 1, 1)))
-	v.add_child(_lbl("%s   +%s" % [a.desc, Mk.money(a.reward)], 15, Color(0.9, 0.9, 0.8)))
-	_toast.position = Vector2(560, 110)
-	_toast.custom_minimum_size.x = 480
+	v.add_theme_constant_override("separation", 1)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(Fun.head(a.name, 19, Color.WHITE))
+	v.add_child(Fun.small(a.desc, Color(1, 1, 1, 0.8), 18))
+	_toast.add_child(_hbox([Fun.badge("trophy", Fun.APP.Achievements, 48), v, Fun.head("+" + Mk.money(a.reward), 18, Color(0.45, 0.95, 0.55))], 14))
+	_toast.custom_minimum_size.x = 440
+	_toast.anchor_left = 0.5
+	_toast.anchor_right = 0.5
+	_toast.offset_left = -220
+	_toast.offset_right = 220
+	_toast.offset_top = 60
 	root.add_child(_toast)
 	var t := _toast
 	var tw := t.create_tween()
@@ -2201,7 +2146,7 @@ func _tab_decorate(tab: Control) -> void:
 var decor_page := "Paint & floor"
 func _decor_things(v: VBoxContainer) -> void:
 	v.add_child(Fun.wrap(Fun.small("Pick something, then choose its spot in the store. You buy a design once and can place it as often as you like. Press %s on a placed one to move it." % Game.key_name("move"),
-		Color(1, 0.95, 0.95))))
+		Color(1, 1, 1, 0.75))))
 	for sec in [["Posters", "poster"], ["Neon pictures", "neon"], ["Neon store name", "sign"], ["Rugs", "rug"], ["Potted plants", "plant"], ["Benches", "bench"]]:
 		v.add_child(Fun.head(sec[0], 22, Color.WHITE))
 		var flow := HFlowContainer.new()
@@ -2431,25 +2376,25 @@ func _tank_buttons(t, td: Dictionary, rebuild: bool) -> void:
 	if int(td.light) > 0:
 		tank_buttons.add_child(Fun.with_icon(Fun.key(_btn("Light %s" % ("on" if td.get("lamp_off", false) else "off"), func():
 			t.set_lamp(td.get("lamp_off", false))
-			_refresh_tank(true)), Fun.PURPLE), "bulb", 34))
+			_refresh_tank(true)), Color(1, 1, 1, 0.16)), "bulb", 26))
 	if tank_more:
 		if not td.plants.is_empty():
 			tank_buttons.add_child(Fun.with_icon(Fun.key(_btn("Sell these plants" if t.plants_kept() else "Keep the plants (not for sale)", func():
 				t.keep_plants(not t.plants_kept())
-				_after_tank()), Fun.TEAL), "plant", 30))
+				_after_tank()), Color(1, 1, 1, 0.16)), "plant", 26))
 		tank_buttons.add_child(Fun.with_icon(Fun.key(_btn("Take out the last thing added", func():
 			var nm: String = t.remove_last_item()
 			if nm != "":
 				Game.emit_signal("notify", "Moved %s to storage." % nm, Color(0.7, 0.9, 1))
 				main.refresh_storage_vis()
-			_after_tank()), Fun.TEAL), "box", 30))
+			_after_tank()), Color(1, 1, 1, 0.16)), "box", 26))
 		tank_buttons.add_child(Fun.wrap(Fun.small("Bring boxes of filters, lights, heaters, gravel, plants or decor here to add them.", Color(1, 0.96, 0.9)), 320))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tank_buttons.add_child(gap)
 	tank_buttons.add_child(Fun.key(_btn("Less" if tank_more else "More...", func():
 		tank_more = not tank_more
-		_refresh_tank(true)), Color(0.12, 0.34, 0.44)))
+		_refresh_tank(true)), Color(1, 1, 1, 0.1)))
 
 func _after_tank() -> void:
 	_refresh_tank(true)
@@ -2470,7 +2415,7 @@ func open_advice() -> void:
 	say.add_child(Fun.wrap(Fun.head("\"%s\"" % q.text, 22), 720))
 	v.add_child(say)
 	var picks := []
-	var cols := [Fun.BLUE, Fun.PURPLE, Fun.TEAL]
+	var cols := [Fun.BLUE, Fun.BLUE, Fun.BLUE]
 	for i in range(q.options.size()):
 		var o: Dictionary = q.options[i]
 		var b := Fun.key(Fun.juice(Button.new()), cols[i % 3])
@@ -2538,7 +2483,7 @@ func open_storage() -> void:
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 6)
 		card.add_child(cv)
-		cv.add_child(_photo(k, _dept_col(k), 100, Fun.chip("x%d" % n, Fun.YELLOW)))
+		cv.add_child(_photo(k, _dept_col(k), 100, Fun.chip("x%d" % n, Color(1, 1, 1, 0.92), Fun.INK, "", 15)))
 		cv.add_child(Fun.cut(Fun.head("%s x%d" % [Data.PRODUCTS[k].name, n], 16), 206))
 		cv.add_child(Fun.key(_btn("Take a box", func():
 			var have: int = Game.backstock.get(kk, 0)
@@ -2777,7 +2722,6 @@ func _page(frame: PanelContainer, title: String, col: Color, icon: String, close
 	body.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	all.add_child(body)
-	body.add_child(Fun.page(col))
 	var pad := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		pad.add_theme_constant_override("margin_" + side, margin)
@@ -2805,7 +2749,7 @@ func _photo(id: String, col: Color, h: float, sticker: Control = null) -> Contro
 	var p := PanelContainer.new()
 	p.clip_contents = true
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", Fun.flat(col.lerp(Color.WHITE, 0.3), 8, 2.0, 0))
+	p.add_theme_stylebox_override("panel", Fun.flat(Color(0.9, 0.93, 0.965), 13, 2.0))
 	p.custom_minimum_size.y = h
 	var t := Thumbs.rect(id, Vector2(60, h - 6.0))
 	p.add_child(t)
@@ -2833,21 +2777,21 @@ func _shop_card(type: String, id: String, lic: String) -> Control:
 		sells = Data.FISH[id].price
 	var col := _dept_col(id)
 	var card := PanelContainer.new()
-	card.custom_minimum_size.x = 246
-	card.add_theme_stylebox_override("panel", Fun.card(Fun.PAPER if unlocked else Color(0.76, 0.7, 0.7), 8.0))
+	card.custom_minimum_size.x = 238
+	card.add_theme_stylebox_override("panel", Fun.card(Fun.PAPER if unlocked else Color(0.86, 0.87, 0.9, 0.85), 8.0))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
 	card.add_child(v)
-	var cost := Fun.chip(Mk.money(Game.unit_order_cost(type, id)), Fun.YELLOW if unlocked else Fun.GREY, Fun.INK, "", 18)
+	var cost := Fun.chip(Mk.money(Game.unit_order_cost(type, id)), Color(1, 1, 1, 0.92), Fun.INK, "", 16)
 	var ph := _photo(id, col if unlocked else Fun.GREY, 104, cost)
 	v.add_child(ph)
-	v.add_child(Fun.cut(Fun.head(Data.item_name(id), 17), 226))
+	v.add_child(Fun.cut(Fun.head(Data.item_name(id), 16), 210))
 	if not unlocked:
 		ph.modulate = Color(0.75, 0.72, 0.78)
 		v.add_child(_hbox([Fun.pic("lock", 26), Fun.cut(Fun.small(String(Data.LICENSES[lic].name), Fun.RED, 18), 176)], 4))
 		return card
 	var info := Fun.small(per + ("" if sells <= 0.0 else "\nsells at %s" % Mk.money(sells)), Fun.SOFT, 18)
-	info.add_theme_constant_override("line_spacing", -5)
+	info.add_theme_constant_override("line_spacing", 0)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var add := Fun.key(_btn("Add", func():
@@ -2907,7 +2851,9 @@ func _price_card(id: String) -> Control:
 	v.add_child(_hbox([sl, gain], 10))
 	var show := func(val: float) -> void:
 		var rel := val / mk
-		face.texture = Fun.pix("happy" if rel <= 1.08 else ("ok" if rel <= 1.25 else ("unsure" if rel <= 1.42 else "angry")))
+		var mood := "happy" if rel <= 1.08 else ("ok" if rel <= 1.25 else ("unsure" if rel <= 1.42 else "angry"))
+		face.texture = Fun.pix(mood)
+		face.self_modulate = Fun.COL[mood]
 		face.tooltip_text = "%d%% of the usual price" % roundi(rel * 100.0)
 		gain.text = "you earn %s" % Mk.money(val - unit) if val >= unit else "you lose %s" % Mk.money(unit - val)
 		gain.add_theme_color_override("font_color", Color(0.12, 0.45, 0.25) if val >= unit else Fun.RED)
@@ -2943,7 +2889,7 @@ func _swatch_tile(pic: Control, nm: String, price: String, current: bool, cb: Ca
 	if current:
 		c = Fun.chip("In use", Fun.GREEN, Color.WHITE, "", 14)
 	else:
-		c = Fun.chip(price, Fun.YELLOW if price.begins_with("$") else Fun.PAPER2, Fun.INK, "", 14)
+		c = Fun.chip(price, Fun.PAPER2, Fun.INK, "", 14)
 	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(c)
 	return b
@@ -2974,7 +2920,7 @@ func _fill_tank_info(t, td: Dictionary, groups: Dictionary, notes: Array) -> voi
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var nm := Fun.cut(Fun.head("%s x%d" % [Data.FISH[sp].name, g.n], 18), 100)
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_child(_hbox([nm, Fun.chip(Mk.money(Game.get_price(sp)), Fun.YELLOW, Fun.INK, "", 14)], 6))
+		v.add_child(_hbox([nm, Fun.chip(Mk.money(Game.get_price(sp)), Fun.PAPER2, Fun.INK, "", 13)], 6))
 		var hp: float = g.hp / maxf(g.n, 1)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 3)
@@ -3018,7 +2964,7 @@ func _fill_tank_info(t, td: Dictionary, groups: Dictionary, notes: Array) -> voi
 	else:
 		gear.append(["leaf", "CO2", bool(td.co2)])
 	for q in gear:
-		var c := Fun.chip(q[1], Fun.TEAL if q[2] else Color(0.8, 0.74, 0.72), Color.WHITE if q[2] else Fun.SOFT, q[0], 15)
+		var c := Fun.chip(q[1], Fun.TEAL if q[2] else Color(0.86, 0.87, 0.9), Color.WHITE if q[2] else Fun.SOFT, q[0], 15)
 		if not q[2]:
 			c.tooltip_text = "Not installed"
 		gf.add_child(c)
@@ -3114,14 +3060,15 @@ func _show_prompt(text: String) -> void:
 func _prompt_word(row: HBoxContainer, w: String) -> void:
 	if w.strip_edges() == "":
 		return
-	var l := Fun.small(w.strip_edges(), Color(1.0, 0.95, 0.84), 27)
+	var l := Fun.small(w.strip_edges(), Color.WHITE, 25)
 	l.add_theme_color_override("font_outline_color", Color(0.1, 0.03, 0.09, 0.95))
 	l.add_theme_constant_override("outline_size", 8)
 	row.add_child(l)
 
 var _was_late := false
+const HUD_GLASS := Color(0.08, 0.1, 0.14, 0.42)
 func _chip_box(col: Color) -> StyleBoxFlat:
-	var s := Fun.flat(col, 8, 2.0, 2)
-	s.content_margin_left = 9
-	s.content_margin_right = 9
+	var s := Fun.flat(Color(col, 0.92), 20, 7.0)
+	s.content_margin_left = 14
+	s.content_margin_right = 14
 	return s

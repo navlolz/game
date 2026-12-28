@@ -1076,7 +1076,7 @@ func _build_overlay() -> void:
 	leave_b.pressed.connect(main.hud.close_panel)
 	Fun.key(ov_give, Fun.GREEN)
 	Fun.key(ov_clear, Fun.ORANGE)
-	Fun.key(leave_b, Fun.PURPLE)
+	Fun.key(leave_b, Color(1, 1, 1, 0.16))
 	for b in [ov_give, ov_clear, leave_b]:
 		b.focus_mode = Control.FOCUS_NONE
 		Fun.juice(b)

@@ -22,7 +22,7 @@ func snap(n: String) -> void:
 
 func press(text: String) -> bool:
 	for b in main.hud.staff_page.find_children("*", "Button", true, false):
-		if b.text.begins_with(text) and not b.disabled and not b.is_queued_for_deletion():
+		if b.text.to_upper().begins_with(text) and not b.disabled and not b.is_queued_for_deletion():
 			b.pressed.emit()
 			await get_tree().process_frame
 			return true

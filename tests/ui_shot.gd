@@ -27,12 +27,16 @@ func _ready() -> void:
 		for q in [["reefkid_92", "#d85a8a", "Got two guppies here and they are dancing around already. Super clean tanks!", 5], ["old_man_pike", "#4a8ad8", "Nice shop, but the line was a bit long.", 3], ["mossball", "#3aa870", "They helped me pick a filter. Thank you!!", 5]]:
 			Game.posts.push_front({"id": Game.next_uid(), "user": q[0], "color": q[1], "text": q[2], "stars": q[3], "day": 1, "min": 700.0, "likes": 14, "liked": q[3] == 5, "photo": ""})
 	var only := OS.get_environment("ONLY").split(",", false)
-	for nm in ["hud", "desk", "Shop", "Equipment", "Prices", "Upgrades", "Expansion", "Staff", "Bills", "Decorate", "FinFeed", "Achievements", "Store", "pause", "gfx", "keys", "tank", "storage", "report", "help", "things"]:
+	for nm in ["hud", "desk", "Shop", "Equipment", "Prices", "Upgrades", "Expansion", "Staff", "Bills", "Decorate", "FinFeed", "Achievements", "Store", "pause", "gfx", "keys", "tank", "storage", "report", "help", "things", "phonefeed", "phoneme"]:
 		if not only.is_empty() and not nm in only:
 			continue
 		match nm:
 			"hud": pass
 			"desk": h.open_computer()
+			"phonefeed": h.open_phone("finfeed")
+			"phoneme":
+				h.feed_tab = "profile"
+				h.open_phone("finfeed")
 			"Equipment":
 				h.shop_section = "Filters"
 				h.open_computer("Shop")

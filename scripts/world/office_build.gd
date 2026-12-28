@@ -3,7 +3,6 @@ class_name OfficeBuild
 ## an office chair and steel pallet racking.
 
 const WOOD := preload("res://shaders/wood.gdshader")
-const SCREEN := preload("res://shaders/screen.gdshader")
 
 static func _wood(col: Color) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -47,8 +46,9 @@ static func desk(p: Node3D) -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(0.618, 0.348)
 	scr.mesh = q
-	var sm := ShaderMaterial.new()
-	sm.shader = SCREEN
+	var sm := StandardMaterial3D.new()          # the wallpaper of the shop computer
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_texture = preload("res://assets/desk_wall.jpg")
 	scr.material_override = sm
 	scr.position = Vector3(0, 0.378, -0.0065)
 	mon.add_child(scr)

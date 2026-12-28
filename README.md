@@ -140,9 +140,9 @@ external art assets.
   Press V on anything you already have to move it, stock, fish and all. The mouse wheel turns it, F gives a quarter
   turn, the arrow keys nudge it, E puts it down, Q puts it back. Pieces slide flush against walls and each other,
   and turn red where they would block the door or close off part of the shop.
-- **The store computer:** every program has its own colour, with pictures, gauges and big buttons instead of lists of text. The
-  wallpaper is a living pixel aquarium: click the water to feed the fish. Set prices with a slider and watch the customer's face.
-  The product pictures are taken from the game's own models: run `tests/photo_studio.tscn` after changing one.
+- **Look of the windows:** frosted glass over the store, light cards, smooth pills and switches, clean icons (Phosphor, MIT) and
+  the Inter font (OFL). Pictures of fish and products are taken from the game's own models: run `tests/photo_studio.tscn` after
+  changing one. The shop computer's wallpaper is a living aquarium: click the water to feed the fish.
 - **Decorate your store:** in the computer's **Decorate** tab pick wall paint, a wall mural, trim colour and floor.
   Rugs, potted plants, benches, neon signs and posters you **place yourself**: pick one, walk into the store and
   point at the spot (E places, F turns, Q cancels). Look at anything you placed and press R to move it or put it

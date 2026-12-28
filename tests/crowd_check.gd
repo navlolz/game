@@ -1,5 +1,6 @@
 extends Node
 ## Advertising and a good name must really bring in more shoppers, and one cashier must keep up with the biggest crowd.
+## Run with --fixed-fps 60: on a busy computer the real clock lets too few shoppers by to compare.
 var main
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
