@@ -207,7 +207,10 @@ func _build_hood() -> void:
 	cord.set_meta("hood_part", false)     # the cord stays put when the lid opens
 
 ## Flips the lid up on its back hinge (feeding) or lowers it again.
+var _lid_open := false
 func set_hood_open(open: bool, angle := -1.35) -> void:
+	_lid_open = open
+	_light_surface()
 	if hood_pivot == null:
 		return
 	if _hood_tw:
@@ -1781,6 +1784,7 @@ func refresh_equipment() -> void:
 var _surf_mat: ShaderMaterial
 func _light_surface() -> void:
 	if _surf_mat:
+		_surf_mat.set_shader_parameter("lid", 0.0 if _lid_open or hood_pivot == null else 1.0)
 		_surf_mat.set_shader_parameter("lamp", 1.0 if lamp_on() else 0.0)
 		_surf_mat.set_shader_parameter("lamp_col", Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)].color)
 		_surf_mat.set_shader_parameter("lamp_box", Vector4(W * 0.42, minf(0.07, D * 0.2), 0.12, 0.0))

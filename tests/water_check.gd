@@ -105,6 +105,7 @@ func _ready() -> void:
 			t.drop_flake(Vector3(randf_range(-0.3, 0.3), t.water_h - 0.004, randf_range(-0.1, 0.1)))
 		await get_tree().process_frame
 	ok(w.tank == t and w.drops.size() < 30, "drops pile up: %d" % w.drops.size())
+	ok(t._surf_mat.get_shader_parameter("lid") == 0.0, "the open lid is forgotten when equipment is rebuilt")
 	if real:
 		await snap("busy")
 		cam.global_position = g * Vector3(0.1, t.water_h * 0.45, 0.95)

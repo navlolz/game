@@ -9,6 +9,7 @@ uniform vec2 flow = vec2(0.0, 1.0);     // current direction (UV space)
 uniform float strength = 1.0;           // 0 = still water
 uniform vec3 lamp_col = vec3(1.0);
 uniform float lamp = 1.0;               // 0 = light off
+uniform float lid = 1.0;                // 1 = the hood is closed: nothing but hood and lamp above the water
 uniform vec4 lamp_box = vec4(0.4, 0.06, 0.2, 0.0);     // half length, half width, height above the water, z
 #include "res://shaders/waves.gdshaderinc"
 varying vec3 lp;
@@ -53,7 +54,8 @@ void fragment() {
 		// the shop's own ceiling lights, further up
 		vec2 up = (lp.xy + rd.xy / max(rd.z, 0.05) * 1.5) / vec2(1.1, 0.8);
 		vec2 cell = abs(fract(up) - 0.5);
-		float tubes = smoothstep(0.3, 0.12, cell.x) * smoothstep(0.24, 0.1, cell.y) * step(0.05, rd.z);
+		float tubes = smoothstep(0.3, 0.12, cell.x) * smoothstep(0.24, 0.1, cell.y) * step(0.05, rd.z) * (1.0 - lid);
+		room = mix(room, vec3(0.035, 0.04, 0.05), lid);
 		room += vec3(0.55, 0.62, 0.75) * tubes;
 		vec3 near_c = mix(room, lamp_col * 1.5, in_lamp * lamp);
 		// a mirrored lamp is so much brighter than the water that even two percent of it shows

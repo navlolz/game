@@ -152,8 +152,8 @@ func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: flo
 	coarse = sm
 	if not sandy:
 		detailed = sm.duplicate()
-		detailed.radial_segments = 14
-		detailed.rings = 8
+		detailed.radial_segments = 10 if Sfx.gfx.get("effects", 1.0) > 0.9 else 8
+		detailed.rings = 6 if Sfx.gfx.get("effects", 1.0) > 0.9 else 4
 	mm = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -294,8 +294,8 @@ func _lay_under() -> void:
 	var um := SphereMesh.new()
 	um.radius = 1.0
 	um.height = 2.0
-	um.radial_segments = 8
-	um.rings = 4
+	um.radial_segments = 7
+	um.rings = 3
 	um.material = under_mat
 	var rng := RandomNumberGenerator.new()
 	rng.seed = count

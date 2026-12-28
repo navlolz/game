@@ -63,7 +63,7 @@ void vertex() {
 	// light only reaches down so far between the stones: sides fall off into shadow, tops stand in the light
 	float up = normalize(MODEL_NORMAL_MATRIX * NORMAL).y;
 	float open = smoothstep(-0.55, 0.85, up);
-	tone = COLOR.rgb * mix(mix(0.1 + 0.95 * open, 0.97 + 0.03 * open, sandy), 0.05 + 0.3 * open, under);
+	tone = COLOR.rgb * mix(mix(0.1 + 0.95 * open, 0.97 + 0.03 * open, sandy), (make == 2 ? 0.2 : 0.05) + 0.32 * open, under);
 }
 
 float hv(vec3 p) {
