@@ -585,7 +585,8 @@ func _process(delta: float) -> void:
 				face(main.register.global_position)
 		"queue", "waiting":
 			if main.register.cust != self:
-				patience -= delta
+				var till = main.register.cashier
+				patience -= delta * (Staff.line_nerves(till.info) if is_instance_valid(till) else 1.0)
 			if patience <= 0.0:
 				_abandon()
 		"leave":

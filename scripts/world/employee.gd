@@ -12,19 +12,52 @@ func setup(p_main, p_info: Dictionary) -> void:
 	main = p_main
 	info = p_info
 	type = info.type
-	walk_speed = 1.9
-	var shirt := Color(0.16, 0.48, 0.5)       # cashier: teal polo
-	if type == "aquarist":
-		shirt = Color(0.18, 0.36, 0.62)
-	elif type == "stocker":
-		shirt = Color(0.75, 0.45, 0.15)
-	build_person(shirt, Color(0.15, 0.15, 0.2), Color("f1c27d").lerp(Color("6b4226"), randf()),
-		[Color("2c1b10"), Color("090806"), Color("6a4e3a"), Color("b07a4a")].pick_random(), true)
+	walk_speed = Staff.walk(info)
+	if not info.has("look"):
+		info.look = randi() % 1000000
+	dress(type, int(info.look))
 	name_label = Mk.label(self, "%s (%s)" % [info.name, Data.STAFF[type].name], 18, Vector3(0, 1.98, 0),
 		Color(0.8, 1, 1), true)
 	state = "idle"
 
+## The same person looks the same every day, and on their application.
+func dress(p_type: String, look: int) -> void:
+	var shirt := Color(0.16, 0.48, 0.5)       # cashier: teal polo
+	if p_type == "aquarist":
+		shirt = Color(0.18, 0.36, 0.62)
+	elif p_type == "stocker":
+		shirt = Color(0.75, 0.45, 0.15)
+	seed(look)
+	build_person(shirt, Color(0.15, 0.15, 0.2), Color("f1c27d").lerp(Color("6b4226"), randf()),
+		[Color("2c1b10"), Color("090806"), Color("6a4e3a"), Color("b07a4a")].pick_random(), true)
+	randomize()
+
+var pause_t := 0.0           # daydreaming, or picking up a box that slipped
+var dream_t := randf_range(30.0, 70.0)
+
+## The box slips out of their hands and is picked up again. Nothing breaks.
+func _fumble() -> void:
+	if not Staff.has(info, "butterfingers") or randf() > 0.2:
+		return
+	say("Oops!", 2.0, Color(1, 0.8, 0.6))
+	pause_t = 2.6
+	if carried != null and is_instance_valid(carried):
+		var tw: Tween = carried.create_tween()
+		tw.tween_property(carried, "position", Vector3(0, 0.22, -0.55), 0.3).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(1.4)
+		tw.tween_property(carried, "position", Vector3(0, 1.0, -0.38), 0.6)
+
 func _process(delta: float) -> void:
+	if Staff.has(info, "daydreamer"):
+		dream_t -= delta
+		if dream_t <= 0.0:
+			dream_t = randf_range(45.0, 90.0)
+			pause_t = maxf(pause_t, 4.0)
+			say(["Hmm... where was I?", "I wonder what fish dream about...", "La la la..."].pick_random(), 3.5, Color(0.85, 0.9, 1))
+	if pause_t > 0.0:
+		pause_t -= delta
+		walk_process(0.0)
+		return
 	hugging = carried != null and is_instance_valid(carried) or fish_box != null and is_instance_valid(fish_box) or not flats.is_empty()
 	walk_process(delta)
 	match type:
@@ -103,10 +136,10 @@ func _aquarist(delta: float) -> void:
 				wait_t = 3.0
 				say(task.label + "...", 3.0, Color(0.7, 0.9, 1))
 		"working":
-			wait_t -= delta
+			wait_t -= delta * Staff.pace(Staff.skill(info, 0))
 			if wait_t <= 0.0:
 				if is_instance_valid(task.tank):
-					main.do_tank_task(task)
+					main.do_tank_task(task, info)
 				_release_task()
 		"to_fishbox":
 			wait_t -= delta
@@ -242,7 +275,9 @@ func _stocker(delta: float) -> void:
 				b.position = Vector3(0, 1.0, -0.38)
 				b.rotation = Vector3.ZERO
 				carried = b
+				_take_second()
 				state = "haul_to_storage"
+				_fumble()
 				go_to(main.storage_point)
 		"haul_to_storage":
 			if arrived:
@@ -250,6 +285,9 @@ func _stocker(delta: float) -> void:
 				if carried != null and is_instance_valid(carried):
 					carried.queue_free()
 				carried = null
+				if second != null and is_instance_valid(second):
+					second.queue_free()
+				second = null
 				main.refresh_storage_vis()
 				_release_stock()
 		"to_flat":
@@ -304,7 +342,7 @@ func _stocker(delta: float) -> void:
 				wait_t = 1.5
 				face(main.storage_rack_pos)
 		"grab":
-			wait_t -= delta
+			wait_t -= delta * Staff.pace(Staff.skill(info, 0))
 			if wait_t <= 0.0:
 				var have: int = Game.backstock.get(task.pid, 0)
 				task.qty = mini(have, task.qty)
@@ -318,6 +356,7 @@ func _stocker(delta: float) -> void:
 				carried = main.spawn_box({"type": "product", "id": task.pid, "count": task.qty}, global_position)
 				_carry(carried)
 				state = "to_shelf"
+				_fumble()
 				go_to(task.shelf.approach_point())
 		"to_shelf":
 			if not is_instance_valid(task.shelf):
@@ -330,7 +369,7 @@ func _stocker(delta: float) -> void:
 				state = "stocking"
 				wait_t = 2.0
 		"stocking":
-			wait_t -= delta
+			wait_t -= delta * Staff.pace(Staff.skill(info, 0))
 			if not is_instance_valid(task.shelf):        # packed up under the stocker's hands
 				Game.backstock[task.pid] = Game.backstock.get(task.pid, 0) + task.qty
 				_drop_carried()
@@ -359,6 +398,21 @@ func _stocker(delta: float) -> void:
 				if box != null:
 					state = "unpacking"
 					wait_t = 0.45 + added * 0.09
+
+var second = null    # a strong back takes another box along
+
+func _take_second() -> void:
+	if not Staff.has(info, "strong_back"):
+		return
+	for b in main.box_root.get_children():
+		if b == carried or b.is_queued_for_deletion() or b.has_meta("claimed") or b.content.type != "product" or not Data.PRODUCTS.has(b.content.id) \
+				or b == main.player.held or not b.content.get("delivery", false) or b.global_position.distance_to(global_position) > 2.6:
+			continue
+		Game.backstock[b.content.id] = Game.backstock.get(b.content.id, 0) + int(b.content.count)
+		second = b
+		_carry(b)
+		b.position.y = 1.0 + 0.32
+		return
 
 var flats := []      # flattened cartons on the way to the bin
 

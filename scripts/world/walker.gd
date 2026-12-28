@@ -222,7 +222,7 @@ func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := f
 		Mk.box(head, Vector3(0.018, 0.004, 0.005), gm, Vector3(0, 0.024, -0.114))
 	if hat:
 		var cap_m := _cloth(shirt.darkened(0.35))
-		Mk.sphere(head, 0.114, cap_m, Vector3(0, 0.068, 0.015), Vector3(0.98, 0.7, 1.03), 14)
+		Mk.sphere(head, 0.116, cap_m, Vector3(0, 0.068, 0.017), Vector3(1.0, 0.78, 1.06), 14)
 		var brim := Mk.cyl(head, 0.075, 0.075, 0.012, cap_m, Vector3(0, 0.07, -0.1), 14)
 		brim.scale = Vector3(1.0, 1.0, 0.75)
 	elif style != "long" and style != "curly" and randf() < 0.12:

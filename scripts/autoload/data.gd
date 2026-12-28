@@ -108,7 +108,8 @@ var STAFF := {
 }
 
 var STAFF_NAMES := ["Maya", "Leo", "Priya", "Sam", "Ines", "Kai", "Noah", "Zoe", "Omar", "Ruth", "Theo", "Lina",
-	"Jules", "Ravi", "Ada", "Finn"]
+	"Jules", "Ravi", "Ada", "Finn", "Nadia", "Hugo", "Mei", "Tariq", "Bea", "Diego", "Yuki", "Elena", "Marcus", "Asha",
+	"Otis", "Freya", "Jamal", "Rosa", "Emil", "Tess", "Kofi", "Greta", "Luca", "Imani"]
 
 var SUBSTRATE_COLORS := {
 	"gravel_natural": Color("a88b62"), "gravel_black": Color("222222"), "gravel_white": Color("ece6d6"),

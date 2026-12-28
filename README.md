@@ -190,6 +190,8 @@ external art assets.
 - **Take over the till any time:** press E at the register while a cashier is working and they'll step into the back room until you're done, then return.
 - **Customers have FinFeed accounts:** tap a name to see their page, follow them, and recognize regulars who come back.
 - **Back room doors:** the stockroom is behind swinging "Employees Only" doors that open by themselves for you and your staff.
+- **Applicants:** three people ask for work every morning (Staff app). Each has two skills, maybe a trait or two and their own pay, and all of
+  it changes how they work. A job ad ($25) brings in three people for one job. Staff learn on the job and may ask for a raise.
 - **Quieter staff checkout:** when a hired cashier works the till its beeps and coins come from the counter,
   quieter than when you run it yourself.
 

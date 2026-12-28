@@ -37,7 +37,8 @@ var backstock := {}
 var fixtures := []            # [{uid, type, slot, tank:{} | shelf:{}}]
 var hand_truck := {}          # where the hand truck is parked
 var boxes := []               # only used for save/load
-var employees := []           # [{type, name}]
+var employees := []           # [{type, name, look, skills, traits, pay, days}] (see Staff)
+var applicants := []          # people who would like to work here, same fields
 var jobs := []                # orders on the jobs board (see world/jobs.gd)
 var bills := []               # [{kind, amount, issued, due, paid}]
 var accrued := {"Electricity": 0.0, "Water": 0.0, "Rent": 0.0}
@@ -317,6 +318,7 @@ func new_game(how_hard := 1) -> void:
 	prices = {}
 	backstock = {"flakes": 6, "medicine": 2}
 	employees = []
+	new_applicants()
 	jobs = []
 	bills = []
 	accrued = {"Electricity": 0.0, "Water": 0.0, "Rent": 0.0}
@@ -545,6 +547,47 @@ func hire(type: String) -> bool:
 	emit_signal("state_changed")
 	return true
 
+## Every morning somebody new asks for work: one for each kind of job, or three for the job in your ad.
+func new_applicants(role := "") -> void:
+	var taken := employees.map(func(e): return e.name)
+	applicants = []
+	for type in Data.STAFF:
+		var a := Staff.person(role if role != "" else type, taken, role != "")
+		taken.append(a.name)
+		applicants.append(a)
+
+func post_ad(role: String) -> bool:
+	if not spend(Staff.AD_COST, "other_spent"):
+		return false
+	new_applicants(role)
+	emit_signal("state_changed")
+	return true
+
+func hire_applicant(index: int) -> bool:
+	if index < 0 or index >= applicants.size():
+		return false
+	var a: Dictionary = applicants[index]
+	if staff_count(a.type) >= int(Data.STAFF[a.type].max):
+		return false
+	applicants.remove_at(index)
+	employees.append(a)
+	emit_signal("notify", "Hired %s the %s" % [a.name, Data.STAFF[a.type].name], Color(0.5, 1, 0.6))
+	track("staff_hired")
+	emit_signal("state_changed")
+	return true
+
+## Someone who has learned something asks for a raise: yes makes them better, no leaves things as they are.
+func answer_raise(index: int, yes: bool) -> void:
+	if index < 0 or index >= employees.size() or not employees[index].has("offer"):
+		return
+	var e: Dictionary = employees[index]
+	if yes:
+		Staff.better(e, int(e.offer))
+		e.pay = float(e.get("pay", 1.0)) + Staff.RAISE
+	e.erase("offer")
+	e.days = 0
+	emit_signal("state_changed")
+
 func fire(index: int) -> void:
 	if index >= 0 and index < employees.size():
 		var e: Dictionary = employees[index]
@@ -649,12 +692,16 @@ func advance(delta: float) -> void:
 func staff_wage(type: String) -> float:
 	return roundf(float(Data.STAFF[type].wage) * (1.0 + 0.4 * expansion) * diff("upkeep"))
 
+func employee_wage(e: Dictionary) -> float:
+	return roundf(staff_wage(e.type) * float(e.get("pay", 1.0)))
+
 ## Called when the night report is dismissed. Computes daily expenses and starts the next day.
 func end_day_finances() -> Dictionary:
 	var res := {"wages": 0.0, "electric": 0.0, "water": 0.0, "rent": 0.0, "new_bills": []}
 	# wages paid immediately
 	for e in employees:
-		res.wages += staff_wage(e.type)
+		res.wages += employee_wage(e)
+		Staff.learn(e)
 	if res.wages > 0:
 		money -= res.wages
 		today.wages += res.wages
@@ -767,6 +814,7 @@ func start_next_day() -> void:
 		emit_signal("notify", "LOCKED OUT! Rent is very late. Pay it at the computer to reopen (short of money? Borrow in the Bills app).", Color(1, 0.3, 0.3))
 	reset_today()
 	_phone_new_day()
+	new_applicants()
 	emit_signal("new_day", day)
 	emit_signal("state_changed")
 
@@ -829,7 +877,7 @@ func save_game(world_boxes: Array) -> void:
 	var d := {
 		"version": 3, "difficulty": difficulty, "store_name": store_name, "money": money, "day": day, "reputation": reputation,
 		"xp": xp, "expansion": expansion, "upgrades": upgrades, "licenses": licenses, "prices": prices,
-		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "hand_truck": hand_truck, "employees": employees, "bills": bills,
+		"backstock": backstock, "fixtures": fixtures, "boxes": boxes, "hand_truck": hand_truck, "employees": employees, "applicants": applicants, "bills": bills,
 		"accrued": accrued, "pending_orders": pending_orders, "uid_counter": uid_counter,
 		"power_out": power_out, "store_lights": store_lights, "water_off": water_off, "locked_out": locked_out, "loan": loan,
 		"stats": stats, "achievements": achievements, "followers": followers, "posts": posts, "fans": fans,
@@ -942,6 +990,9 @@ func load_game() -> bool:
 	for b in boxes:
 		b.count = int(b.count)
 	employees = d.employees
+	applicants = d.get("applicants", [])
+	if applicants.is_empty():
+		new_applicants()
 	jobs = []
 	for j in d.get("jobs", []):
 		if j.kind == "special" and Data.item_name(j.id) == j.id:

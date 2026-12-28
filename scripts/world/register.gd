@@ -943,7 +943,7 @@ func _process(delta: float) -> void:
 		if done_t <= 0.0 and cust != null:
 			finish(cust, cust.total())
 	elif cust != null and cashier != null and not player_busy:
-		cashier_t += delta
+		cashier_t += delta * _cashier_pace()
 		if cashier_t >= 0.7:
 			cashier_t = 0.0
 			_cashier_step()
@@ -955,6 +955,17 @@ func _process(delta: float) -> void:
 		screen.text = say
 		if cust == null:
 			_update_crt()
+
+func _cashier_pace() -> float:
+	if cashier.pause_t > 0.0:
+		return 0.0
+	var e: Dictionary = cashier.info
+	if Staff.has(e, "chatterbox") and phase == "scan" and not cust.has_meta("chatted"):
+		cust.set_meta("chatted", true)
+		if randf() < 0.3:
+			cashier.say(["How are your fish doing?", "I have a goldfish at home, you know!", "Lovely weather, isn't it?"].pick_random(), 3.5)
+			cashier.pause_t = 3.5
+	return Staff.pace(Staff.skill(e, 0)) * (1.25 if Staff.has(e, "quick_hands") else 1.0)
 
 ## A hired cashier works through the same steps automatically.
 func _cashier_step() -> void:

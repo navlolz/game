@@ -1131,6 +1131,17 @@ func water_change() -> bool:
 	refresh_visuals()
 	return true
 
+## Sick fish that get better right away under good hands (after the medicine went in).
+func nurse(chance: float) -> void:
+	for f in td.fish:
+		if f.sick and not f.dead and randf() < chance:
+			f.sick = false
+	refresh_visuals()
+
+func tend_plants(by: float) -> void:
+	for p in td.plants:
+		p.growth = minf(1.0, float(p.growth) + by)
+
 func treat() -> bool:
 	td.medicated = 24.0
 	refresh_visuals()

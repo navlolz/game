@@ -891,6 +891,7 @@ func open_computer(app := "") -> void:
 	r[0].set_meta("on_close", func(): Game.state_changed.disconnect(cb))
 	_refresh_computer()
 
+var comp_cash: Label
 func comp_open(app: String) -> void:
 	comp_app = app
 	_refresh_computer()
@@ -911,6 +912,10 @@ func _bills_due() -> int:
 func _refresh_computer() -> void:
 	if comp_body == null or not is_instance_valid(comp_body):
 		return
+	if comp_app == "Staff" and is_instance_valid(staff_page) and staff_page.is_inside_tree() and not staff_page.is_queued_for_deletion():
+		if comp_cash and is_instance_valid(comp_cash):
+			comp_cash.text = "Cash: " + Mk.money(Game.money)
+		return       # keeps itself up to date
 	_clear(comp_body)
 	if comp_app == "":
 		_computer_desktop()
@@ -920,7 +925,8 @@ func _refresh_computer() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(sp)
-	bar.add_child(_lbl("Cash: " + Mk.money(Game.money), 18, Color(0.6, 1.0, 0.6)))
+	comp_cash = _lbl("Cash: " + Mk.money(Game.money), 18, Color(0.6, 1.0, 0.6))
+	bar.add_child(comp_cash)
 	comp_body.add_child(bar)
 	comp_body.add_child(HSeparator.new())
 	var tab := VBoxContainer.new()
@@ -1304,26 +1310,10 @@ func _tab_expansion(tab: Control) -> void:
 		Color(0.75, 0.85, 0.95)))
 
 func _tab_staff(tab: Control) -> void:
-	tab.add_child(_lbl("Staff are paid their daily wage at closing.", 17))
-	for id in Data.STAFF:
-		var s: Dictionary = Data.STAFF[id]
-		var locked: bool = Game.xp < s.unlock
-		var full: bool = Game.staff_count(id) >= s.max
-		var iid: String = id
-		var b := _btn("Hire (%s/day)" % Mk.money(Game.staff_wage(iid)), func(): Game.hire(iid), locked or full)
-		var info: String = s.desc + ("  [Unlocks at %s lifetime earnings]" % Mk.money(s.unlock) if locked else "")
-		var d := _lbl(info, 14, Color(0.75, 0.8, 0.85))
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tab.add_child(_hbox([_fixed(_lbl("%s (%d/%d)" % [s.name, Game.staff_count(id), s.max]), 200), d, _fixed(b, 200)]))
-	tab.add_child(_lbl("\nYour staff:", 20, Color(0.6, 0.9, 1)))
-	if Game.employees.is_empty():
-		tab.add_child(_lbl("Nobody yet.", 16, Color(0.7, 0.7, 0.7)))
-	for i in range(Game.employees.size()):
-		var e: Dictionary = Game.employees[i]
-		var idx := i
-		tab.add_child(_hbox([_fixed(_lbl("%s - %s" % [e.name, Data.STAFF[e.type].name]), 360),
-			_btn("Fire", func(): Game.fire(idx))]))
+	staff_page = StaffPage.new()
+	tab.add_child(staff_page)
+
+var staff_page: StaffPage
 
 func _tab_bills(tab: Control) -> void:
 	tab.add_child(_lbl("Bills are issued every %d days and are due %d days later. Late bills get fees; very late ones cut your power/water or lock the store." % [Game.BILL_PERIOD, Game.BILL_PERIOD], 15, Color(0.75, 0.85, 0.95)))

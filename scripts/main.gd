@@ -1450,6 +1450,8 @@ func claimed_by_other(n, emp) -> bool:
 	return who != emp
 
 func find_tank_task(emp) -> Dictionary:
+	# good fish keepers feed little and often, poor ones wait until the fish are begging
+	var hungry: float = [40.0, 55.0, 48.0, 40.0, 34.0, 28.0][Staff.skill(emp.info, 1)] if emp is Node and "info" in emp else 40.0
 	var best := {}
 	var best_p := 0
 	for t in tanks:
@@ -1462,7 +1464,7 @@ func find_tank_task(emp) -> Dictionary:
 			p = 6; kind = "dead"; label = "Removing dead fish"
 		elif t.sick_count() > 0 and t.td.medicated <= 0.0 and Game.backstock.get("medicine", 0) > 0:
 			p = 5; kind = "medicine"; label = "Treating sick fish"
-		elif t.avg_hunger() > 40.0:
+		elif t.avg_hunger() > hungry:
 			p = 4; kind = "feed"; label = "Feeding fish"
 		elif t.quality() < 75.0 and t.td.dirt > 10.0 and not Game.water_off:
 			# only when the water itself is dirty: algae or a missing heater also lower quality, and a water
@@ -1556,8 +1558,10 @@ func start_feeding(t) -> void:
 	t.water_root.add_child(feed_game)
 	feed_game.setup(t, self)
 
-func do_tank_task(task: Dictionary) -> void:
+func do_tank_task(task: Dictionary, who := {}) -> void:
 	var t = task.tank
+	if Staff.has(who, "green_thumb"):
+		t.tend_plants(0.015)
 	match task.kind:
 		"dead":
 			t.remove_dead()
@@ -1567,11 +1571,15 @@ func do_tank_task(task: Dictionary) -> void:
 				if Game.backstock["medicine"] <= 0:
 					Game.backstock.erase("medicine")
 				t.treat()
+				t.nurse(0.12 * maxi(0, Staff.skill(who, 1) - 3) + (0.5 if Staff.has(who, "whisperer") else 0.0))
 				refresh_storage_vis()
 		"feed":
 			t.feed()
 		"water":
-			t.water_change()
+			if t.water_change():
+				t.td.dirt *= [1.0, 1.6, 1.25, 1.0, 0.75, 0.5][Staff.skill(who, 0)]      # how much they get out
+				if Staff.has(who, "splashy"):
+					Game.today.water_changes += 1
 		"scrub":
 			t.scrub()
 		"replant":
