@@ -31,8 +31,6 @@ func _ready() -> void:
 			break
 	var b = main.spawn_box({"type": "fixture", "id": "vending", "count": 1}, Vector3(0, 1, 2))
 	main.player.pick_up(b)
-	main._rebuild_markers()
-	ok(main.marker_root.get_children().filter(func(q): return q.position == Data.SNACK_CORNER.pos).size() >= 1, "no marker in the snack corner")
 	main.place_fixture("snack_corner", b)
 	await get_tree().process_frame
 	ok(main.vendors.size() == 1, "machine not built")

@@ -317,11 +317,12 @@ func _audit() -> void:
 			_problem("unknown thing in storage", k)
 	if main.shelves.size() + main.tanks.size() + main.vendors.size() != Game.fixtures.size():
 		_problem("furniture list out of step")
-	var slots := {}
-	for f in Game.fixtures:
-		if slots.has(f.slot):
-			_problem("two fixtures in one spot", f.slot)
-		slots[f.slot] = true
+	for i in range(Game.fixtures.size()):
+		for j in range(i):
+			var fa: Dictionary = Game.fixtures[i]
+			var fb: Dictionary = Game.fixtures[j]
+			if Vector2(float(fa.x) - float(fb.x), float(fa.z) - float(fb.z)).length() < 0.4:
+				_problem("two fixtures in one spot", "%s %s" % [fa.type, fb.type])
 	for s in main.shelves:
 		for sl in s.sd.slots:
 			if int(sl.count) < 0 or int(sl.count) > maxi(Data.slot_capacity(sl.pid), 0):

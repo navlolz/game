@@ -75,6 +75,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_use("interact")
 	elif event.is_action_pressed("secondary") or event.is_action_pressed("rclick"):
 		_use("secondary")
+	elif main.mover.input(event):
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("move"):
+		_use("move")
 	elif event.is_action_pressed("pack"):
 		_use("pack")
 	elif event.is_action_pressed("drop"):
@@ -145,6 +149,17 @@ func _use(action: String) -> void:
 	if main.placer.active:
 		main.placer.use(action)
 		return
+	if main.mover.takes(action):
+		main.mover.use(action)
+		return
+	if action == "move":
+		if held != null:
+			Game.emit_signal("notify", "Put down what you're carrying first.", Color(1, 0.85, 0.5))
+		elif main.mover.can_move(look_target):
+			main.mover.start_move(look_target)
+		elif look_target != null and is_instance_valid(look_target) and look_target.has_meta("decor"):
+			look_target.interact(self, "pack", look_hit)
+		return
 	if pushing != null:
 		var t = look_target
 		if t == null or not is_instance_valid(t):
@@ -169,6 +184,8 @@ func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
 	if enabled:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		if main.mover.active and (Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_DOWN)):
+			input = Vector2.ZERO      # the arrows nudge the furniture now
 	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
 	# crouch: C toggles, holding Ctrl crouches (not on the web, where Ctrl+W closes the tab)
 	var hold_crouch := enabled and not OS.has_feature("web") and Input.is_action_pressed("crouch_hold")
@@ -245,6 +262,8 @@ func _look_at_what() -> void:
 func prompt_text() -> String:
 	if main.placer.active:
 		return main.placer.prompt()
+	if main.mover.active and main.mover.takes(""):
+		return main.mover.prompt()
 	if look_target != null and is_instance_valid(look_target) and look_target.has_method("get_prompt"):
 		var t: String = look_target.get_prompt(self, look_hit)
 		if t != "":
@@ -275,6 +294,9 @@ func pick_up(box) -> void:
 func drop() -> void:
 	if main.placer.active:
 		main.placer.cancel()
+		return
+	if main.mover.active and main.mover.box == null:
+		main.mover.cancel()
 		return
 	if pushing != null:
 		pushing.let_go()

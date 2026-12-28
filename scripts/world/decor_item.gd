@@ -5,6 +5,7 @@ var main
 var item: Dictionary      # the entry in Game.decor.items: kind, id, x, y, z, yaw
 
 func setup(p_main, it: Dictionary, ghost := false) -> void:
+	set_meta("decor", true)
 	main = p_main
 	item = it
 	StoreDecor.make(self, it.kind, it.id)

@@ -16,6 +16,8 @@ func setup(p_main) -> void:
 
 func start(it: Dictionary, from = null) -> void:
 	cancel()
+	if main.mover.active:
+		main.mover.cancel()
 	if main.player.pushing != null:
 		main.player.pushing.let_go()
 	item = it.duplicate()

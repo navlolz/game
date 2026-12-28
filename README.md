@@ -44,7 +44,7 @@ external art assets.
   `rep 90`, `unlock`, `deliver`, `time 17:30`, `night`, `speed 4`, `spawn neon tetra 6`, `fish tetra` (lists
   fish ids), `dirty 80`, `algae 50`, `clean`, `hungry`, `feed`, `sick`, `heal`, `info`, `customer 3`, `clear`.
   Tank commands act on the tank you're looking at (or the nearest one). Up/Down recalls earlier commands.
-- **Tank care mini-games:** **Feed by hand** - hold the mouse to shake flakes in and watch the fish rush up;
+- **Tank care mini-games:** **Feed by hand** (WASD moves the view, the wheel zooms, right mouse turns it) - hold the mouse to shake flakes in: they float, drift, cling together, soak and sink, and the fish rush up;
   a "Perfect feed" (full fish, little waste) earns reputation. **Gravel vacuum** (WASD moves the view, the wheel zooms, right mouse turns it) - steer the siphon with the
   mouse and hold to push it into the gravel; the dirty water and gunk flow up the tube into a bucket.
   Get it spotless for a bonus. The quick one-click versions are still there.
@@ -136,6 +136,10 @@ external art assets.
   take the picture, then add a caption and post it. Clean, decorated tanks full of fish earn the most likes
   and followers; posting too often wears people out.
 - **Card payments:** the customer's card slides chip-first into the terminal's slot and pops out when approved.
+- **Put furniture anywhere:** carry a new tank, shelf or snack machine into the store and it appears where you look.
+  Press V on anything you already have to move it, stock, fish and all. The mouse wheel turns it, F gives a quarter
+  turn, the arrow keys nudge it, E puts it down, Q puts it back. Pieces slide flush against walls and each other,
+  and turn red where they would block the door or close off part of the shop.
 - **Decorate your store:** in the computer's **Decorate** tab pick wall paint, a wall mural, trim colour and floor.
   Rugs, potted plants, benches, neon signs and posters you **place yourself**: pick one, walk into the store and
   point at the spot (E places, F turns, Q cancels). Look at anything you placed and press R to move it or put it
@@ -180,8 +184,8 @@ external art assets.
 - **Save files:** **Download Save File** in the pause menu saves your game to a file on your computer, and
   **Load Save File...** (pause menu or main menu) loads it back, photos included. Handy for the web version if
   you clear your browser data.
-- **Growth:** buy more tanks (20/40/75/125 gal, saltwater/reef tanks and the shark tank) and shelves, place them on the green
-  markers, buy upgrades (auto-feeders, UV sterilizers, advertising, music, express delivery...), licenses
+- **Growth:** buy more tanks (20/40/75/125 gal, saltwater/reef tanks and the shark tank) and shelves, put them
+  wherever you like, buy upgrades (auto-feeders, UV sterilizers, advertising, music, express delivery...), licenses
   (planted, pro equipment, cichlid, reef, exotic, shark) and three store expansions. Hire a
   **Cashier**, **Aquarists** (tank maintenance) and **Stockers** (carry delivery boxes to the storage rack, refill shelves from it and put new products on empty slots)
   from day one; they're paid a daily wage. Aquarists feed, clean, change water, treat sick fish and release

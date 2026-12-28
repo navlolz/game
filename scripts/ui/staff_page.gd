@@ -75,7 +75,7 @@ func _button(at: Control, p: Vector2, s: Vector2, t: String, c: Color, ink: Colo
 		sb.bg_color = q[1]
 		sb.set_corner_radius_all(5)
 		sb.set_border_width_all(2)
-		sb.border_color = Color(0.1, 0.05, 0.12, 0.55)
+		sb.border_color = Color(0.118, 0.0682, 0.0863, 0.55)
 		b.add_theme_stylebox_override(q[0], sb)
 	for n in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(n, ink)
@@ -144,7 +144,7 @@ func _bars(at: Control, e: Dictionary, p: Vector2, w: float, gap: float) -> void
 		_text(at, Vector2(p.x, y), w, Staff.words(e.type, i, lv), 16, col.darkened(0.15), R, HORIZONTAL_ALIGNMENT_RIGHT)
 		var bw := (w - 16.0) / 5.0
 		for k in range(5):
-			_rect(at, Vector2(p.x + k * (bw + 4.0), y + 26), Vector2(bw, 9), col if k < lv else Color("ddd2c2"), 2, 1, Color(0.3, 0.2, 0.3, 0.45))
+			_rect(at, Vector2(p.x + k * (bw + 4.0), y + 26), Vector2(bw, 9), col if k < lv else Color("ddd2c2"), 2, 1, Color(0.294, 0.223, 0.249, 0.45))
 
 func _applicants() -> void:
 	if Game.applicants.is_empty():

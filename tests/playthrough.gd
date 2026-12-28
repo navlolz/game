@@ -345,9 +345,10 @@ func place_held() -> void:
 				return
 			var front: Vector3 = sl.pos + Basis(Vector3.UP, sl.rot) * Vector3(0, 0, 1.4)
 			await walk(front)
-			for y in [0.5, 0.3, 0.8]:
-				await aim(sl.pos + Vector3(0, y, 0))
-				if p.look_target != null and p.look_target.get_parent() == main.marker_root:
+			for z in [0.0, 0.12, -0.12]:
+				await aim(sl.pos + Vector3(0, 0, z))
+				await wait(0.4)
+				if main.mover.ok:
 					p._use("interact")
 					await wait(0.3)
 					break

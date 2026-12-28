@@ -34,7 +34,6 @@ var shell: Node3D
 var fixture_root: Node3D
 var box_root: Node3D
 var people_root: Node3D
-var marker_root: Node3D
 var register
 var water: WaterSim          # real waves on the aquarium you're standing at
 var social
@@ -47,6 +46,7 @@ var jobs                      # advice, special orders, aquariums built to order
 var job_bench                 # the workbench and jobs board in the back room
 var decor_root: Node3D
 var placer                    # moves decorations around
+var mover: FixturePlacer      # and shelves, aquariums and machines
 var vendors := []             # snack machines
 var customers := []
 var staff_nodes := []
@@ -170,8 +170,6 @@ func _build_world() -> void:
 	add_child(box_root)
 	people_root = Node3D.new()
 	add_child(people_root)
-	marker_root = Node3D.new()
-	add_child(marker_root)
 	_build_shell()
 	decor_root = Node3D.new()
 	add_child(decor_root)
@@ -180,6 +178,9 @@ func _build_world() -> void:
 	placer.set_script(DecorPlacerScript)
 	add_child(placer)
 	placer.setup(self)
+	mover = FixturePlacer.new()
+	add_child(mover)
+	mover.setup(self)
 	_build_backroom()
 	if Sfx.is_web():
 		# the roof already keeps the sun out: in the browser, stop everything inside (tanks, shelves,
@@ -227,7 +228,6 @@ func _build_world() -> void:
 	player.pitch = -0.17
 	player.cam.rotation.x = -0.17
 	refresh_staff()
-	_rebuild_markers()
 	rebake_nav()
 	Game.store_open_changed.connect(_on_open_changed)
 	Game.state_changed.connect(_on_state_changed)
@@ -1209,69 +1209,61 @@ func refresh_storage_vis() -> void:
 
 # ================================================================= fixtures
 func _spawn_fixture(f: Dictionary) -> Node3D:
-	var slot := Data.slot_by_id(Game.expansion, f.slot)
-	if slot.is_empty():
-		return null
+	if not f.has("x"):               # saves from before you could place things anywhere
+		var slot := Data.slot_by_id(Game.expansion, f.slot)
+		if slot.is_empty():
+			return null
+		f.x = slot.pos.x
+		f.z = slot.pos.z
+		f.yaw = slot.rot
+	var n := make_fixture(f, Vector3(float(f.x), 0, float(f.z)), float(f.yaw))
+	_list_fixture(n, f)
+	return n
+
+func make_fixture(f: Dictionary, at: Vector3, yaw: float) -> Node3D:
 	var n := Node3D.new()
-	n.position = slot.pos
-	n.rotation.y = slot.rot
+	n.position = at
+	n.rotation.y = yaw
 	# attach the script before entering the tree, or Godot never turns on its _process
 	var vending: bool = Data.FIXTURES[f.type].kind == "vending"
 	n.set_script(TankScript if f.has("tank") else (VendingScript if vending else ShelfScript))
 	fixture_root.add_child(n)
-	if f.has("tank"):
-		n.setup(self, f)
-		tanks.append(n)
-		Game.track_max("tanks_owned", tanks.size())
-	else:
-		n.setup(self, f)
-		(vendors if vending else shelves).append(n)
+	n.setup(self, f)
 	n.set_meta("slot", f.slot)
 	return n
 
+func _list_fixture(n: Node3D, f: Dictionary) -> void:
+	if f.has("tank"):
+		tanks.append(n)
+		Game.track_max("tanks_owned", tanks.size())
+	else:
+		(vendors if Data.FIXTURES[f.type].kind == "vending" else shelves).append(n)
+
+## Put down by hand: a new piece out of its box, or one that was moved.
+func fixture_placed(n: Node3D, f: Dictionary, box) -> void:
+	if box != null:
+		Game.fixtures.append(f)
+		_list_fixture(n, f)
+		player.release_held()
+		Game.emit_signal("notify", "Built %s!" % Data.FIXTURES[f.type].name, Color(0.6, 1, 0.7))
+	if f.has("tank"):
+		n.moved()
+	for c in customers:              # whoever was on the way there goes to the new place
+		if is_instance_valid(c) and c.state == "to_item" and c.target_node == n:
+			c.go_to(n.approach_point())
+	rebake_nav()
+
+## The classic layout (used by helpers that build a store in one go): is something on or near that spot?
 func slot_taken(id: String) -> bool:
+	var slot: Dictionary = Data.slot_by_id(Game.expansion, id)
 	for f in Game.fixtures:
 		if f.slot == id:
 			return true
+		if not slot.is_empty() and String(f.slot).begins_with("at_"):
+			var d := Vector3(float(f.x), 0, float(f.z)) - (slot.pos as Vector3)
+			if absf(d.x) < 1.9 and absf(d.z) < 0.75:
+				return true
 	return false
-
-func _rebuild_markers() -> void:
-	for c in marker_root.get_children():
-		c.queue_free()
-	var show: bool = player != null and player.held != null and is_instance_valid(player.held) and \
-		player.held.content.type == "fixture"
-	if not show:
-		return
-	var spots: Array = Data.get_slots(Game.expansion)
-	if Data.FIXTURES[player.held.content.id].kind == "vending":
-		spots.append(Data.SNACK_CORNER)
-	for s in spots:
-		if slot_taken(s.id):
-			continue
-		var m := Node3D.new()
-		m.set_script(InteractScript)
-		m.position = s.pos
-		m.rotation.y = s.rot
-		marker_root.add_child(m)
-		var mm := Mk.box(m, Vector3(1.6, 0.04, 0.55), Mk.mat(Color(0.3, 1.0, 0.5, 0.45), 0.5, 0.0, 0.8), Vector3(0, 0.03, 0))
-		mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		Mk.box(m, Vector3(0.1, 0.05, 0.3), Mk.mat(Color(0.3, 1.0, 0.5, 0.6), 0.5, 0.0, 1.0), Vector3(0, 0.05, 0.4))
-		var area := Area3D.new()
-		area.collision_layer = 2
-		area.collision_mask = 0
-		var cs := CollisionShape3D.new()
-		var sh := BoxShape3D.new()
-		sh.size = Vector3(1.6, 1.2, 0.6)
-		cs.shape = sh
-		cs.position.y = 0.6
-		area.add_child(cs)
-		m.add_child(area)
-		area.set_meta("interact", m)
-		var sid: String = s.id
-		m.prompt_fn = func(p, _h): return "[E] Build %s here" % p.held.title() if p.held != null and is_instance_valid(p.held) else ""
-		m.interact_fn = func(p, action, _h):
-			if action == "interact":
-				place_fixture(sid, p.held)
 
 func place_fixture(slot_id: String, box) -> void:
 	if slot_taken(slot_id) or box == null:
@@ -1368,7 +1360,11 @@ func _use_nav(nm: NavigationMesh, id: int) -> void:
 		old.queue_free()
 
 func on_held_changed() -> void:
-	_rebuild_markers()
+	var b = player.held if player != null else null
+	if b != null and is_instance_valid(b) and b.content.type == "fixture":
+		mover.start_box(b)
+	elif mover.active and mover.box != null:
+		mover.cancel()
 
 # ================================================================= boxes & deliveries
 func spawn_box(c: Dictionary, pos: Vector3):
@@ -2091,7 +2087,6 @@ func _on_state_changed() -> void:
 			_build_grass_blades(lawn)
 		_build_shell()
 		build_decor()
-		_rebuild_markers()
 		rebake_nav()
 	if _decor_name != Game.store_name:
 		build_decor()

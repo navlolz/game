@@ -310,10 +310,10 @@ func get_prompt(player, hit := Vector3.ZERO) -> String:
 	var box = player.held
 	if box == null:
 		if s.pid != "" and int(s.count) > 0:
-			return desc + "   [E] Take 1 out   [F] Take all out   [R] Pack up " + ("machine" if is_vending() else "shelf")
+			return desc + "   [E] Take 1 out   [F] Take all out   [V] Move   [R] Pack up " + ("machine" if is_vending() else "shelf")
 		if s.pid != "":
-			return desc + "   [F] Clear label   [R] Pack up " + ("machine" if is_vending() else "shelf")
-		return desc + "   [R] Pack up " + ("machine" if is_vending() else "shelf")
+			return desc + "   [F] Clear label   [V] Move   [R] Pack up " + ("machine" if is_vending() else "shelf")
+		return desc + "   [V] Move   [R] Pack up " + ("machine" if is_vending() else "shelf")
 	if box.content.type != "product":
 		return desc
 	if not accepts(box.content.id):

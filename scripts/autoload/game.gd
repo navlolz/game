@@ -175,7 +175,7 @@ func _setup_input() -> void:
 		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"sprint": [KEY_SHIFT], "interact": [KEY_E], "secondary": [KEY_F], "drop": [KEY_Q],
-		"pack": [KEY_R], "pause": [KEY_ESCAPE], "help": [KEY_H], "jump": [KEY_SPACE],
+		"pack": [KEY_R], "move": [KEY_V], "pause": [KEY_ESCAPE], "help": [KEY_H], "jump": [KEY_SPACE],
 		"crouch": [KEY_C], "crouch_hold": [KEY_CTRL], "phone": [KEY_P],
 	}
 	for a in keys:
@@ -204,7 +204,7 @@ const REBINDABLE := [
 	["move_forward", "Move forward"], ["move_back", "Move back"], ["move_left", "Move left"],
 	["move_right", "Move right"], ["sprint", "Sprint"], ["jump", "Jump"], ["crouch", "Crouch (toggle)"],
 	["crouch_hold", "Crouch (hold)"], ["interact", "Interact / use"], ["secondary", "Secondary action"],
-	["drop", "Drop item"], ["pack", "Pack up"], ["phone", "FinFeed phone"], ["help", "Help"],
+	["drop", "Drop item"], ["pack", "Pack up"], ["move", "Move furniture"], ["phone", "FinFeed phone"], ["help", "Help"],
 ]
 signal keybinds_changed
 
@@ -271,7 +271,7 @@ func localize_keys(t: String) -> String:
 	if t.find("[") < 0:
 		return t
 	# two passes through placeholders so swapped keys never get replaced twice
-	var pairs := [["[E]", "interact"], ["[F]", "secondary"], ["[Q]", "drop"], ["[R]", "pack"], ["[C]", "crouch"], ["[P]", "phone"], ["[H]", "help"]]
+	var pairs := [["[E]", "interact"], ["[F]", "secondary"], ["[Q]", "drop"], ["[R]", "pack"], ["[V]", "move"], ["[C]", "crouch"], ["[P]", "phone"], ["[H]", "help"]]
 	for i in range(pairs.size()):
 		t = t.replace(pairs[i][0], "[\u0001%d]" % i)
 	for i in range(pairs.size()):

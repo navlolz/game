@@ -39,6 +39,7 @@ func _ready() -> void:
 			_: h.open_computer(nm)
 		for i in range(4):
 			await get_tree().process_frame
+		await get_tree().create_timer(0.35).timeout
 		RenderingServer.render_loop_enabled = true
 		for i in range(3):
 			await RenderingServer.frame_post_draw

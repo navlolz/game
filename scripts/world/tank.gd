@@ -2772,6 +2772,11 @@ func _process(delta: float) -> void:
 			wiggles[pl] = w
 
 # ------------------------------------------------------------------ interaction
+## Stands somewhere else now: what the materials know about the place.
+func moved() -> void:
+	refresh_visuals()
+	_update_heat()
+
 func approach_point() -> Vector3:
 	return global_transform * Vector3(0, 0, D * 0.5 + 0.75)
 
@@ -2780,7 +2785,7 @@ func get_prompt(player, _hit := Vector3.ZERO) -> String:
 	var title: String = spec.name
 	if box == null:
 		var sw := "" if int(td.light) <= 0 else "   [F] Light %s" % ("on" if td.get("lamp_off", false) else "off")
-		return "[E] Open %s%s   [R] Pack up (if empty)" % [title, sw]
+		return "[E] Open %s%s   [V] Move   [R] Pack up (if empty)" % [title, sw]
 	var c: Dictionary = box.content
 	match c.type:
 		"fish":
