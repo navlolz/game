@@ -25,18 +25,11 @@ var torso_node: Node3D
 var head_node: Node3D
 var idle_t := randf() * 10.0
 var look_yaw := 0.0
-
-static var _mat_cache := {}
-
-## Shared materials (one per colour), so a store full of people doesn't create thousands of them.
-static func _m(c: Color, rough: float) -> StandardMaterial3D:
-	var key := "%s|%.2f" % [c.to_html(), rough]
-	if not _mat_cache.has(key):
-		_mat_cache[key] = Mk.mat(c, rough)
-	return _mat_cache[key]
-
-static func _cloth(c: Color) -> StandardMaterial3D:
-	return _m(c, 0.9)
+var lids: Node3D             # shut eyes, for blinking
+var talk: Node3D             # open mouth, for talking
+var tall := 1.9              # top of the hair
+var blink_t := randf() * 4.0
+var talk_t := 0.0
 
 ## A smooth body part spun around the vertical axis: profile = [[y, half-width, half-depth], ...]
 ## from bottom to top, with elliptical cross-sections.
@@ -64,181 +57,10 @@ static func _lathe(parent: Node3D, m: Material, profile: Array, segs := 18) -> M
 	parent.add_child(mi)
 	return mi
 
-## Builds a person from simple shapes with natural proportions: tapered limbs with knees and elbows,
-## a shaped torso, a face (eyes, brows, nose, ears, mouth) and one of several hairstyles.
-## `hat` = store staff: polo, apron and a store cap.
+## A goofy cartoon person (see ToonPerson). `hat` = store staff: polo, apron and a store cap.
 func build_person(shirt: Color, pants: Color, skin: Color, hair: Color, hat := false) -> void:
-	body_root = Node3D.new()
-	add_child(body_root)
-	var build := randf_range(0.9, 1.15)          # how broad
-	body_root.scale = Vector3(build * 0.97, randf_range(0.93, 1.06), 1.0)
-	var skin_m := _m(skin, 0.6)
-	var shirt_m := _cloth(shirt)
-	var pants_m := _cloth(pants)
-	var shoe_m := _m([Color(0.92, 0.92, 0.9), Color(0.08, 0.08, 0.09), Color(0.3, 0.2, 0.12),
-		Color(0.35, 0.36, 0.4)].pick_random(), 0.7)
-	var long_sleeves := randf() < 0.45
-	var jacket := not hat and randf() < 0.3
-	var jacket_m := _cloth([Color(0.2, 0.22, 0.25), Color(0.32, 0.25, 0.18), Color(0.25, 0.3, 0.22),
-		Color(0.55, 0.5, 0.42), Color(0.15, 0.18, 0.3)].pick_random())
-	var sleeve_m: StandardMaterial3D = jacket_m if jacket else shirt_m
-	var iris: Color = [Color(0.35, 0.22, 0.1), Color(0.2, 0.12, 0.06), Color(0.25, 0.45, 0.7), Color(0.3, 0.45, 0.25),
-		Color(0.45, 0.35, 0.15)].pick_random()
-	var fem := randf()   # body shape: 0 = straighter, broader shoulders; 1 = narrower waist, wider hips
-	var cuff_m := _cloth(shirt.darkened(0.25))
-	# legs: thigh, knee pivot, shin, shoe (sole + upper + toe cap)
-	for s in [-1, 1]:
-		var leg := Node3D.new()
-		leg.position = Vector3(s * (0.09 + fem * 0.012), 0.88, 0)
-		body_root.add_child(leg)
-		Mk.cyl(leg, 0.08 + fem * 0.008, 0.058, 0.46, pants_m, Vector3(0, -0.22, 0), 12)
-		var knee := Node3D.new()
-		knee.position = Vector3(0, -0.44, 0)
-		leg.add_child(knee)
-		Mk.sphere(knee, 0.059, pants_m, Vector3.ZERO, Vector3.ONE, 10)
-		Mk.cyl(knee, 0.056, 0.046, 0.38, pants_m, Vector3(0, -0.19, 0), 12)
-		Mk.cyl(knee, 0.049, 0.05, 0.025, pants_m.albedo_color.darkened(0.15), Vector3(0, -0.37, 0), 12)   # hem
-		var sole_m := _m(Color(0.12, 0.12, 0.12) if shoe_m.albedo_color.v > 0.5 else Color(0.85, 0.84, 0.8), 0.9)
-		Mk.box(knee, Vector3(0.088, 0.022, 0.25), sole_m, Vector3(0, -0.428, -0.045))
-		Mk.sphere(knee, 0.05, shoe_m, Vector3(0, -0.405, -0.02), Vector3(0.88, 0.62, 1.45), 12)
-		Mk.sphere(knee, 0.044, shoe_m, Vector3(0, -0.41, -0.11), Vector3(0.95, 0.6, 1.05), 10)
-		legs.append(leg)
-		knees.append(knee)
-		# arms: shoulder pivot, upper arm, elbow pivot, forearm, hand with thumb
-		var arm := Node3D.new()
-		arm.position = Vector3(s * (0.205 - fem * 0.02), 1.41, 0)
-		body_root.add_child(arm)
-		Mk.sphere(arm, 0.054, sleeve_m, Vector3(0, -0.02, 0), Vector3(1.0, 1.05, 1.0), 12)
-		Mk.cyl(arm, 0.05, 0.042, 0.29, sleeve_m, Vector3(0, -0.15, 0), 12)
-		var sleeve_long := long_sleeves or jacket
-		if not sleeve_long:
-			Mk.cyl(arm, 0.052, 0.05, 0.03, cuff_m, Vector3(0, -0.2, 0), 12)   # short sleeve cuff
-			Mk.cyl(arm, 0.04, 0.038, 0.12, skin_m, Vector3(0, -0.24, 0), 10)
-		var elbow := Node3D.new()
-		elbow.position = Vector3(0, -0.3, 0)
-		arm.add_child(elbow)
-		Mk.sphere(elbow, 0.04, sleeve_m if sleeve_long else skin_m, Vector3.ZERO, Vector3.ONE, 10)
-		Mk.cyl(elbow, 0.04, 0.031, 0.26, sleeve_m if sleeve_long else skin_m, Vector3(0, -0.13, 0), 12)
-		if sleeve_long:
-			Mk.cyl(elbow, 0.036, 0.036, 0.02, cuff_m if not jacket else jacket_m, Vector3(0, -0.25, 0), 10)
-		Mk.sphere(elbow, 0.036, skin_m, Vector3(0, -0.31, -0.004), Vector3(0.68, 1.2, 0.5), 10)   # palm + fingers
-		Mk.sphere(elbow, 0.013, skin_m, Vector3(-s * 0.018, -0.29, -0.02), Vector3(0.9, 1.7, 0.9), 6)   # thumb
-		arms.append(arm)
-		elbows.append(elbow)
-		var hold := Node3D.new()
-		hold.name = "Hold"
-		hold.position = Vector3(0, -0.64, 0)
-		arm.add_child(hold)
-		holds.append(hold)
-	# hips and torso: smooth lathed shapes (waist, chest and shoulders) instead of a plain capsule
-	var w := 1.0 - fem * 0.08
-	_lathe(body_root, pants_m, [[0.82, 0.03, 0.03], [0.85, 0.15 + fem * 0.02, 0.095], [0.93, 0.158 + fem * 0.025, 0.1],
-		[1.0, 0.148 + fem * 0.012, 0.096]])
-	Mk.cyl(body_root, 0.157 + fem * 0.012, 0.157 + fem * 0.012, 0.03, _m(Color(0.12, 0.1, 0.08), 0.5),
-		Vector3(0, 1.0, 0), 18).scale = Vector3(1.0, 1.0, 0.67)   # belt
-	Mk.box(body_root, Vector3(0.035, 0.028, 0.01), Mk.mat(Color(0.75, 0.68, 0.45), 0.3, 0.7), Vector3(0, 1.0, -0.106))  # buckle
-	var top_m: StandardMaterial3D = jacket_m if jacket else shirt_m
-	torso_node = _lathe(body_root, top_m, [[0.99, 0.15 + fem * 0.012, 0.098], [1.08, 0.142 - fem * 0.02, 0.094],
-		[1.2, 0.158 * w + 0.01, 0.1 + fem * 0.012], [1.31, 0.17 * w + 0.012, 0.106 + fem * 0.006],
-		[1.4, 0.19 * w + 0.01, 0.098], [1.46, 0.15, 0.08], [1.5, 0.07, 0.055], [1.52, 0.055, 0.05]])
-	if jacket:
-		# open jacket: the shirt shows down the front, with lapels
-		Mk.box(body_root, Vector3(0.1, 0.44, 0.02), shirt_m, Vector3(0, 1.22, -0.098))
-		for s in [-1, 1]:
-			var lap := Mk.box(body_root, Vector3(0.035, 0.18, 0.012), jacket_m, Vector3(s * 0.06, 1.38, -0.098))
-			lap.rotation.z = s * 0.35
-	else:
-		Mk.box(body_root, Vector3(0.006, 0.22, 0.012), cuff_m, Vector3(0, 1.36, -0.104))   # placket / button line
-	# collar
-	for s in [-1, 1]:
-		var col := Mk.box(body_root, Vector3(0.06, 0.035, 0.012), cuff_m if not jacket else shirt_m, Vector3(s * 0.04, 1.49, -0.055))
-		col.rotation = Vector3(0.4, s * 0.5, s * 0.5)
-	if hat:
-		# staff apron with a name badge and a pocket
-		Mk.box(body_root, Vector3(0.3, 0.52, 0.015), _cloth(Color(0.1, 0.2, 0.24)), Vector3(0, 1.06, -0.112))
-		Mk.box(body_root, Vector3(0.14, 0.08, 0.006), _cloth(Color(0.08, 0.16, 0.2)), Vector3(0, 0.98, -0.122))
-		Mk.box(body_root, Vector3(0.12, 0.08, 0.01), _cloth(Color(0.85, 0.85, 0.8)), Vector3(0.07, 1.24, -0.12))
-	# neck and head
-	Mk.cyl(body_root, 0.048, 0.055, 0.13, skin_m, Vector3(0, 1.53, 0), 12)
-	var head := Node3D.new()
-	head.position = Vector3(0, 1.665, 0)
-	body_root.add_child(head)
-	head_node = head
-	Mk.sphere(head, 0.105, skin_m, Vector3.ZERO, Vector3(0.93, 1.16, 1.03), 16)
-	Mk.sphere(head, 0.02, skin_m, Vector3(0, -0.012, -0.106), Vector3(0.8, 1.1, 1.0), 8)      # nose
-	for s in [-1, 1]:
-		Mk.sphere(head, 0.026, skin_m, Vector3(s * 0.099, 0.0, 0.005), Vector3(0.45, 1.0, 0.75), 8)   # ear
-		Mk.sphere(head, 0.016, _m(Color(0.96, 0.96, 0.94), 0.4), Vector3(s * 0.037, 0.018, -0.094), Vector3(1.1, 0.7, 0.5), 10)
-		Mk.sphere(head, 0.0085, _m(iris, 0.3), Vector3(s * 0.037, 0.017, -0.1), Vector3(1, 1, 0.6), 8)
-		Mk.sphere(head, 0.0045, _m(Color(0.03, 0.03, 0.03), 0.2), Vector3(s * 0.037, 0.017, -0.1048), Vector3(1, 1, 0.5), 6)
-		var lid := Mk.sphere(head, 0.0175, skin_m, Vector3(s * 0.037, 0.024, -0.093), Vector3(1.15, 0.45, 0.55), 8)   # upper eyelid
-		lid.name = "Lid"
-		var brow := Mk.box(head, Vector3(0.036, 0.007, 0.01), _m(hair.darkened(0.2), 0.8), Vector3(s * 0.038, 0.045, -0.094))
-		brow.rotation.z = s * -0.12
-	var lip_m := _m(skin.lerp(Color(0.7, 0.3, 0.3), 0.35), 0.5)
-	Mk.sphere(head, 0.02, lip_m, Vector3(0, -0.052, -0.098), Vector3(1.0, 0.25, 0.4), 8)   # upper lip
-	Mk.sphere(head, 0.018, lip_m, Vector3(0, -0.059, -0.097), Vector3(1.0, 0.3, 0.42), 8)  # lower lip
-	Mk.sphere(head, 0.05, skin_m, Vector3(0, -0.07, -0.05), Vector3(0.95, 0.7, 1.0), 10)    # jaw / chin
-	var hair_m := _m(hair, 0.75)
-	var fringe := randf() < 0.5
-	var style: String = ["short", "short", "long", "ponytail", "buzz", "bun", "curly", "bald"].pick_random()
-	if hat:
-		style = ["short", "buzz", "ponytail"].pick_random()
-	match style:
-		"short":
-			Mk.sphere(head, 0.111, hair_m, Vector3(0, 0.05, 0.02), Vector3(0.96, 0.82, 1.0), 14)
-			if fringe:   # swept fringe over the forehead
-				var fr := Mk.sphere(head, 0.06, hair_m, Vector3(0.02, 0.075, -0.07), Vector3(1.4, 0.45, 0.8), 10)
-				fr.rotation.z = -0.25
-		"buzz":
-			Mk.sphere(head, 0.108, hair_m, Vector3(0, 0.055, 0.018), Vector3(0.95, 0.7, 1.0), 14)
-		"long":
-			Mk.sphere(head, 0.112, hair_m, Vector3(0, 0.048, 0.022), Vector3(0.98, 0.86, 1.0), 14)
-			for sd in [-1, 1]:   # side locks framing the face
-				Mk.sphere(head, 0.04, hair_m, Vector3(sd * 0.085, -0.04, -0.02), Vector3(0.6, 2.0, 0.9), 8)
-			Mk.cyl(head, 0.1, 0.09, 0.26, hair_m, Vector3(0, -0.1, 0.045), 12).scale = Vector3(1.0, 1.0, 0.6)
-		"ponytail":
-			Mk.sphere(head, 0.111, hair_m, Vector3(0, 0.05, 0.02), Vector3(0.96, 0.82, 1.0), 14)
-			Mk.sphere(head, 0.036, hair_m, Vector3(0, -0.02, 0.125), Vector3(1.0, 2.3, 1.0), 10)
-		"bun":
-			Mk.sphere(head, 0.111, hair_m, Vector3(0, 0.05, 0.02), Vector3(0.96, 0.82, 1.0), 14)
-			Mk.sphere(head, 0.045, hair_m, Vector3(0, 0.13, 0.04), Vector3.ONE, 10)
-		"curly":
-			for k in range(9):
-				var a := k * TAU / 9.0
-				Mk.sphere(head, 0.05, hair_m, Vector3(cos(a) * 0.07, 0.07 + sin(k * 1.7) * 0.015, sin(a) * 0.07 + 0.015),
-					Vector3.ONE, 8)
-			Mk.sphere(head, 0.1, hair_m, Vector3(0, 0.06, 0.015), Vector3(1.0, 0.75, 1.0), 12)
-	if not hat and style in ["short", "buzz", "bald"] and randf() < 0.3:
-		Mk.sphere(head, 0.088, hair_m, Vector3(0, -0.07, -0.025), Vector3(1.0, 0.62, 0.92), 12)          # beard
-		Mk.box(head, Vector3(0.038, 0.006, 0.008), _m(skin.darkened(0.35), 0.6), Vector3(0, -0.055, -0.108))
-	if randf() < 0.18:
-		# glasses
-		var gm := _m(Color(0.08, 0.08, 0.09), 0.4)
-		for s in [-1, 1]:
-			Mk.box(head, Vector3(0.036, 0.026, 0.004), Mk.clear_mat(Color(0.7, 0.8, 0.9, 0.25)), Vector3(s * 0.038, 0.017, -0.113))
-			Mk.box(head, Vector3(0.04, 0.004, 0.005), gm, Vector3(s * 0.038, 0.031, -0.113))
-			Mk.box(head, Vector3(0.004, 0.004, 0.1), gm, Vector3(s * 0.096, 0.025, -0.062))
-		Mk.box(head, Vector3(0.018, 0.004, 0.005), gm, Vector3(0, 0.024, -0.114))
-	if hat:
-		var cap_m := _cloth(shirt.darkened(0.35))
-		Mk.sphere(head, 0.116, cap_m, Vector3(0, 0.068, 0.017), Vector3(1.0, 0.78, 1.06), 14)
-		var brim := Mk.cyl(head, 0.075, 0.075, 0.012, cap_m, Vector3(0, 0.07, -0.1), 14)
-		brim.scale = Vector3(1.0, 1.0, 0.75)
-	elif style != "long" and style != "curly" and randf() < 0.12:
-		# beanie
-		Mk.sphere(head, 0.116, _cloth([Color(0.6, 0.15, 0.15), Color(0.2, 0.25, 0.3), Color(0.75, 0.7, 0.6)].pick_random()),
-			Vector3(0, 0.068, 0.015), Vector3(0.98, 0.78, 1.03), 14)
-	# only the body and legs cast shadows: head and arm shadows made the chest look two-toned
-	for part in [head] + arms:
-		for mi in part.find_children("*", "MeshInstance3D", true, false):
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# each limb's little shapes become one mesh; the joints keep moving
-	var joints := legs + arms + knees + elbows + holds + [head, torso_node, head_node]
-	for j in [body_root] + joints:
-		if j != null and is_instance_valid(j):
-			StaticBatch.fuse(j, joints)
-	bubble = Mk.label(self, "", 34, Vector3(0, 2.1, 0), Color(1, 1, 1), true)
+	ToonPerson.build(self, shirt, pants, skin, hair, hat)
+	bubble = Mk.label(self, "", 34, Vector3(0, maxf(2.0, tall + 0.12), 0), Color(1, 1, 1), true)
 	bubble.visible = false
 
 func say(text: String, dur := 3.0, col := Color.WHITE) -> void:
@@ -246,6 +68,7 @@ func say(text: String, dur := 3.0, col := Color.WHITE) -> void:
 	bubble.modulate = col
 	bubble.visible = true
 	bubble_t = dur
+	talk_t = minf(dur, 0.4 + text.length() * 0.06)
 
 var goal := Vector3.ZERO
 var repath_t := 0.0
@@ -383,6 +206,17 @@ func _animate(moving: bool, delta: float) -> void:
 			look_yaw = 0.0
 		head_node.rotation.y = lerpf(head_node.rotation.y, look_yaw, clampf(delta * 3.0, 0, 1))
 		head_node.rotation.x = sin(idle_t * 0.6) * 0.03
+		# cartoon walk: the head wobbles along a step behind the body
+		var sway := sin(walk_t) if moving else 0.0
+		head_node.rotation.z = lerpf(head_node.rotation.z, sway * 0.11, clampf(delta * 10.0, 0, 1))
+		body_root.rotation.z = lerpf(body_root.rotation.z, -sway * 0.03, clampf(delta * 10.0, 0, 1))
+	if lids:
+		blink_t -= delta
+		if blink_t < -0.13:
+			blink_t = randf_range(1.5, 5.0)
+		lids.visible = blink_t < 0.0
+		talk_t = maxf(0.0, talk_t - delta)
+		talk.visible = talk_t > 0.0 and fmod(talk_t, 0.24) > 0.11
 	if face_dir.length() > 0.01:
 		var target_yaw := atan2(-face_dir.x, -face_dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 8.0, 0, 1))

@@ -267,8 +267,8 @@ func _portrait(at: Control, e: Dictionary, p: Vector2, s: Vector2) -> void:
 	sun.light_energy = 0.9
 	sv.add_child(sun)
 	var cam := Camera3D.new()
-	cam.fov = 28
-	cam.position = Vector3(0, 1.6 * who.body_root.scale.y, 1.25)
+	cam.fov = 31
+	cam.position = Vector3(0, minf(who.tall - 0.2, 1.72 * who.body_root.scale.y), 1.35)
 	sv.add_child(cam)
 	cam.make_current()
 	tex.texture = sv.get_texture()

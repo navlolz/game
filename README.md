@@ -155,8 +155,8 @@ external art assets.
 - **Quick stocking:** hold E at a shelf or the snack machine to keep putting items on.
 - **Feeding time crowd:** hold the food over the water and hungry fish race up, take turns gulping at the surface and
   follow the tub around.
-- **People:** customers and staff come in different heights and builds, with faces, hairstyles, beards,
-  glasses, jackets and everyday clothes. Staff wear a store polo, apron and cap.
+- **People:** customers and staff are goofy cartoon characters: bulging eyes, silly noses, odd bodies and hairdos, with an ink outline.
+  They blink, wobble when they walk and move their mouths when they talk. Staff wear a store polo, apron and cap.
 - **Saltwater & reef** (Saltwater Reef License, level 3): 20 gal nano reef, 40 gal saltwater, 90 gal reef and
   150 gal reef display tanks; marine fish (clownfish, tangs, chromis, damsels, angelfish, gobies, wrasses,
   lionfish...) and inverts (cleaner/peppermint shrimp, hermit crabs, turbo snails); **corals** (zoanthids, star

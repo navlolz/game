@@ -113,7 +113,7 @@ func _ready() -> void:
 	# people: spawn a customer and check the new body parts exist
 	main._spawn_customer()
 	var c = main.customers[-1]
-	var people_ok: bool = c.knees.size() == 2 and c.body_root.get_child_count() > 8
+	var people_ok: bool = c.knees.size() == 2 and c.body_root.get_child_count() >= 7
 	print("knees ", c.knees.size(), " parts ", c.body_root.get_child_count())
 	ok = say.call(people_ok, "people") and ok
 	print("DECOR OK" if ok else "DECOR FAIL")

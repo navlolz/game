@@ -5,17 +5,16 @@ var f := 0
 var ps := []
 
 func _ready() -> void:
-	seed(7)
+	seed(int(OS.get_environment("SD")))
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
 	main.hud._start(false)
+	while not main.world_ready:
+		await get_tree().process_frame
 	main.hud.help_panel.visible = false
 	main.hud.game_ui.visible = false
 	Game.money = 99999.0
-	Game.set_decor("wall", "seafoam")
-	Game.set_decor("trim", "kelp")
-	Game.set_decor("floor", "oak")
 	for i in range(6):
 		main._spawn_customer()
 		var c = main.customers[-1]
@@ -37,16 +36,26 @@ func _ready() -> void:
 	var cam := Camera3D.new()
 	main.add_child(cam)
 	cam.fov = 58
-	cam.global_position = Vector3(0.0, 1.55, 4.9)
-	cam.look_at(Vector3(0.0, 1.45, -5.0))
+	cam.global_position = Vector3(0.0, 1.5, 4.6)
+	cam.look_at(Vector3(0.0, 0.9, -5.0))
+	if OS.get_environment("CLOSE") == "1":
+		cam.fov = 34
+		cam.global_position = Vector3(0.0, 1.72, 5.0)
+		cam.look_at(Vector3(0.0, 1.5, 0.0))
+		for i in range(6):
+			ps[i].global_position = Vector3(-1.7 + i * 0.68, 0, 1.2)
+		for i in [6, 7]:
+			ps[i].visible = false
 	cam.make_current()
 
 func _process(d: float) -> void:
+	if ps.size() < 8:
+		return
 	f += 1
 	for c in ps:
 		c._animate(false, d)
 	if f == 30:
 		var dir := OS.get_environment("SHOTS_DIR")
-		get_viewport().get_texture().get_image().save_png(dir.path_join("people.png"))
+		get_viewport().get_texture().get_image().save_png(dir.path_join("people%s%s.png" % [OS.get_environment("SD"), OS.get_environment("CLOSE")]))
 		print("saved people")
 		get_tree().quit()
