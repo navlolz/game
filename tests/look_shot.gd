@@ -71,7 +71,7 @@ func _ready() -> void:
 	cam.make_current()
 	var hud: bool = true
 	for v in [["door", Vector3(1.4, 1.65, 5.3), Vector3(-0.6, 1.25, -5)], ["till", Vector3(2.2, 1.7, 3.4), Vector3(-7, 1.35, 1.2)],
-			["back", Vector3(-3.6, 1.65, -2.4), Vector3(4.5, 1.35, -5.9)], ["aisle", Vector3(0.1, 1.65, 3.2), Vector3(7.5, 1.1, -1.6)], ["street", Vector3(-1.5, 1.7, 13.5), Vector3(0, 2.0, 6)]]:
+			["back", Vector3(-3.6, 1.65, -2.4), Vector3(4.5, 1.35, -5.9)], ["aisle", Vector3(0.1, 1.65, 3.2), Vector3(7.5, 1.1, -1.6)], ["tanks", Vector3(-3.4, 1.35, -3.3), Vector3(-2.7, 0.95, -5.6)], ["salt", Vector3(4.6, 1.4, -3.2), Vector3(6.4, 0.9, -5.6)], ["counter", Vector3(-3.3, 1.55, 3.4), Vector3(-6.4, 1.15, 0.6)], ["street", Vector3(-1.5, 1.7, 13.5), Vector3(0, 2.0, 6)]]:
 		if OS.has_environment("VIEWS") and not v[0] in OS.get_environment("VIEWS").split(","): continue
 		cam.global_position = v[1]
 		cam.look_at(v[2])

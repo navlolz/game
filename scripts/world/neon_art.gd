@@ -16,6 +16,7 @@ static func _mats() -> void:
 	_halo.vertex_color_use_as_albedo = true
 	_halo.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_halo.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_halo.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_halo.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	set_on(_on)
 
@@ -29,38 +30,50 @@ static func set_on(on: bool) -> void:
 ## lines: [[points, colour, radius], ...] with +z facing the room.
 static func draw(at: Node3D, lines: Array) -> void:
 	_mats()
-	for glow in [false, true]:
-		var g := SurfaceTool.new()
+	var tube := SurfaceTool.new()
+	var glow := SurfaceTool.new()
+	for g in [tube, glow]:
 		g.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for ln in lines:
-			var pts: Array = ln[0]
-			var col: Color = ln[1]
-			for w in ([2.0, 3.4, 5.6] if glow else [1.0]):
-				var r: float = float(ln[2]) * float(w)
-				g.set_color(Color(col, 0.17) if glow else col.lerp(Color.WHITE, 0.62))
-				var rings := []
-				var closed: bool = (pts[0] as Vector3).is_equal_approx(pts[-1])
-				for i in range(pts.size()):
-					# one ring at every bend, so neighbouring pieces share their ends
-					var before: Vector3 = pts[i - 1] if i > 0 else (pts[-2] if closed else pts[0])
-					var after: Vector3 = pts[i + 1] if i < pts.size() - 1 else (pts[1] if closed else pts[-1])
-					var side := (after - before).normalized().cross(Vector3.BACK).normalized()
-					var ring := []
-					for k in range(6):
-						var a := TAU * k / 6.0
-						ring.append((pts[i] as Vector3) + (side * cos(a) + Vector3.BACK * sin(a) * (0.25 if glow else 1.0)) * r)
-					rings.append(ring)
-				for i in range(rings.size() - 1):
-					for k in range(6):
-						var a: Vector3 = rings[i][k]
-						var b: Vector3 = rings[i + 1][k]
-						var c: Vector3 = rings[i + 1][(k + 1) % 6]
-						var d: Vector3 = rings[i][(k + 1) % 6]
-						for v in [a, b, c, a, c, d]:
-							g.add_vertex(v)
+	for ln in lines:
+		var pts: Array = ln[0]
+		var col: Color = ln[1]
+		var r: float = ln[2]
+		var closed: bool = (pts[0] as Vector3).is_equal_approx(pts[-1])
+		var rings := []
+		var sides := []
+		for i in range(pts.size()):
+			# one ring at every bend, so neighbouring pieces share their ends
+			var before: Vector3 = pts[i - 1] if i > 0 else (pts[-2] if closed else pts[0])
+			var after: Vector3 = pts[i + 1] if i < pts.size() - 1 else (pts[1] if closed else pts[-1])
+			var side := (after - before).normalized().cross(Vector3.BACK).normalized()
+			var ring := []
+			for k in range(6):
+				var a := TAU * k / 6.0
+				ring.append((pts[i] as Vector3) + (side * cos(a) + Vector3.BACK * sin(a)) * r)
+			rings.append(ring)
+			sides.append(side)
+		tube.set_color(col.lerp(Color.WHITE, 0.62))
+		for i in range(rings.size() - 1):
+			for k in range(6):
+				var a: Vector3 = rings[i][k]
+				var b: Vector3 = rings[i + 1][k]
+				var c: Vector3 = rings[i + 1][(k + 1) % 6]
+				var d: Vector3 = rings[i][(k + 1) % 6]
+				for v in [a, b, c, a, c, d]:
+					tube.add_vertex(v)
+			# the glow: a flat ribbon on the wall that fades out to both sides
+			for band in [[0.0, 0.42, 2.6, 0.2], [2.6, 0.2, 6.5, 0.0]]:
+				for s in [-1.0, 1.0]:
+					var q := []
+					for e in [[i, 0], [i + 1, 0], [i + 1, 2], [i, 2]]:
+						q.append([(pts[e[0]] as Vector3) + (sides[e[0]] as Vector3) * s * r * float(band[e[1]]) - Vector3.BACK * 0.012, Color(col, band[e[1] + 1])])
+					for v in ([0, 1, 2, 0, 2, 3] if s > 0.0 else [0, 2, 1, 0, 3, 2]):
+						glow.set_color(q[v][1])
+						glow.add_vertex(q[v][0])
+	for m in [[tube, _core], [glow, _halo]]:
 		var mi := MeshInstance3D.new()
-		mi.mesh = g.commit()
-		mi.material_override = _halo if glow else _core
+		mi.mesh = m[0].commit()
+		mi.material_override = m[1]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		at.add_child(mi)
 
