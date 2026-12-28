@@ -1430,6 +1430,10 @@ func _update_substrate(dirt: float) -> void:
 		"crushed_coral":
 			grain = 0.006
 			mixed = 0.35
+		"live_sand":
+			mixed = 1.0            # bits of shell, rust and dark mineral
+		"aragonite":
+			mixed = 0.25           # nearly all the same pale little balls
 		"gravel_black", "gravel_white", "gravel_pink", "gravel_blue":
 			mixed = 0.3
 	_sub_mat.set_shader_parameter("color", col)

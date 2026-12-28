@@ -104,16 +104,18 @@ void fragment() {
 			float far = clamp(length(fwidth(q)) * 1.1 - 0.35, 0.0, 1.0);      // too small to see: no shimmer
 			float t1 = h1(id);
 			float t2 = h1(id + 31.0);
-			vec3 gc = color.rgb * vec3(1.03, 0.97, 0.87) * (0.62 + 0.5 * t1);
-			gc = mix(gc, vec3(0.42, 0.3, 0.2), step(0.93, t2) * 0.7);
+			vec3 gc = color.rgb * vec3(1.03, 0.97, 0.87) * (0.55 + 0.5 * t1);
+			gc = mix(gc, vec3(0.38, 0.27, 0.18), step(1.0 - 0.13 * mixed, t2) * 0.75);      // rust and dark minerals
+			gc = mix(gc, gc * vec3(1.05, 0.8, 0.6), step(0.8, fract(t2 * 7.0)) * mixed * 0.6);
 			gc = mix(gc, vec3(0.95, 0.93, 0.88), step(t2, 0.12) * 0.5);
 			gc *= mix(1.0, 0.45, smoothstep(0.12, 0.75, a1));
-			gc = mix(gc, vec3(0.25, 0.3, 0.1), dirt * 0.5) * 0.7;
+			gc = mix(gc, vec3(0.25, 0.3, 0.1), dirt * 0.5) * 0.56;
 			col = mix(gc, col, far);
 			vec3 up = normalize(wn + vec3(-to.x, 0.0, -to.y) * 1.1 * (1.0 - far));
 			NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
 		}
 	}
+	if (sandy > 0.5) col *= 0.82;          // pale sand under a strong lamp: keep its colour
 	ALBEDO = col;
 	ROUGHNESS = mix(0.55 + 0.4 * (1.0 - stone), 0.9, sandy);
 	SPECULAR = mix(0.35, 0.08, loose);

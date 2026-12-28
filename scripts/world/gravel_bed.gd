@@ -5,6 +5,29 @@ extends Node3D
 ## leave, a hollow is left behind; where they land, a mound grows (the height map also bends the bed below).
 ## Only stones that are moving cost anything. Lives in the tank's water_root, positions are in that space.
 
+## How each material behaves in water:
+## [density (water = 1), real grain in metres, the two shape numbers of Ferguson & Church's falling-speed formula
+## (18/1 natural grains, 24/1.2 angular ones), steepest slope it stands at, bounce, how long its dust hangs (s)]
+const STUFF := {
+	"stone": [2.65, 0.0, 18.0, 1.0, 0.65, 0.22, 1.3],             # 33 degrees: rounded gravel
+	"coated": [2.6, 0.0, 18.0, 0.8, 0.6, 0.28, 0.9],              # smooth paint: rolls a bit easier
+	"coral": [2.1, 0.0, 24.0, 1.2, 0.86, 0.1, 2.0],               # hollow broken skeleton: light, and it hooks together
+	"soil": [1.55, 0.0, 18.0, 0.8, 0.7, 0.03, 4.5],               # baked mud full of pores: sinks slowly, never bounces
+	"live_sand": [2.75, 0.0009, 18.0, 1.0, 0.6, 0.0, 2.6],
+	"aragonite": [2.85, 0.0005, 18.0, 0.8, 0.56, 0.0, 3.6],       # tiny round grains: finest, and clouds the longest
+}
+var stuff := "stone"
+var weight := 5.0                 # m/s2 downwards once the water has carried its share
+var drag := 30.0                  # what slows it, growing with the square of the speed
+var repose := 0.6
+var bounce := 0.22
+var fall_speed := 0.4             # how fast it sinks in the end
+
+## Ferguson & Church (2004): falling speed of a grain of size d in water.
+static func settling(density: float, d: float, c1: float, c2: float) -> float:
+	var rg := (density - 1.0) * 9.81
+	return rg * d * d / (c1 * 0.000001 + sqrt(0.75 * c2 * rg * d * d * d))
+
 const PEBBLE := preload("res://shaders/pebble.gdshader")
 const BIN := 0.025                # look-up cell for "which stones are near here"
 const MAX_DIP := 0.022
@@ -46,6 +69,8 @@ var suck_r := 0.0
 var suck_h := 0.1
 var puff: CPUParticles3D
 var kind := "stone"
+var coarse: Mesh                  # the stones from a distance and from close by
+var detailed: Mesh
 var held := {}                    # fish -> how much sand it has in its mouth (m of height * cells)
 var landing := []                 # sand on its way down: [seconds left, spot, amount, radius]
 var spray: CPUParticles3D
@@ -90,8 +115,16 @@ func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: flo
 	_nx = maxi(1, int(W / _step))
 	count = _nx * maxi(1, int(D / (_step * 0.87)))
 	stone_vol = 0.0 if sandy else 0.52 * pow(size, 3.0) / (HC * HC * 0.6)      # sand moves by volume instead: see _dig
+	stuff = sub if sub in STUFF else ("coral" if sub == "crushed_coral" else ("soil" if sub == "aqua_soil" else ("stone" if sub == "gravel_natural" else "coated")))
+	var st: Array = STUFF[stuff]
+	fall_speed = settling(st[0], st[1] if st[1] > 0.0 else size, st[2], st[3])
+	weight = 9.81 * (st[0] - 1.0) / (st[0] + 0.5)       # it also has to shove half its own volume of water along
+	drag = weight / (fall_speed * fall_speed)
+	repose = st[4]
+	bounce = st[5]
 	mat = ShaderMaterial.new()
 	mat.shader = PEBBLE
+	mat.set_shader_parameter("make", ["stone", "coated", "coral", "soil"].find(stuff) if not sandy else 4)
 	mat.set_shader_parameter("sandy", 1.0 if sandy else 0.0)
 	mat.set_shader_parameter("gloss", {"gravel_black": 0.6, "gravel_pink": 0.6, "gravel_blue": 0.6, "gravel_white": 0.4}.get(sub, 0.0))
 	kind = "coral" if sub == "crushed_coral" else ("soil" if sub == "aqua_soil" else ("sand" if sandy else "stone"))
@@ -101,6 +134,11 @@ func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: flo
 	sm.radial_segments = 4 if sandy else 7
 	sm.rings = 1 if sandy else 3
 	sm.material = mat
+	coarse = sm
+	if not sandy:
+		detailed = sm.duplicate()
+		detailed.radial_segments = 11
+		detailed.rings = 6
 	mm = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -147,7 +185,7 @@ func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: flo
 	puff.one_shot = true
 	puff.explosiveness = 0.9
 	puff.amount = 14
-	puff.lifetime = 1.3
+	puff.lifetime = st[6]
 	puff.local_coords = false
 	puff.spread = 60.0
 	puff.initial_velocity_min = 0.008
@@ -240,8 +278,8 @@ func _lay_under() -> void:
 	var um := SphereMesh.new()
 	um.radius = 1.0
 	um.height = 2.0
-	um.radial_segments = 7
-	um.rings = 2
+	um.radial_segments = 8
+	um.rings = 4
 	um.material = under_mat
 	var rng := RandomNumberGenerator.new()
 	rng.seed = count
@@ -264,7 +302,7 @@ func _lay_under() -> void:
 		var sq := rng.randf_range(0.65, 0.85)
 		var sc := Vector3(rr, rr * sq, rr * rng.randf_range(0.8, 1.0))
 		if kind == "coral":
-			sc = Vector3(rr * rng.randf_range(1.0, 1.5), rr * 0.6, rr * rng.randf_range(0.6, 0.85))
+			sc = Vector3(rr * rng.randf_range(1.3, 1.8), rr * 0.75, rr * rng.randf_range(0.95, 1.2))
 		# upright, so the shader can lift it straight up by the height of the bed
 		under.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(sc),
 			Vector3(x, top - sc.y * rng.randf_range(0.35, 0.75), z)))
@@ -312,7 +350,24 @@ func _tone() -> Color:
 	var c: Color = _color * (_rng.randf_range(0.82, 1.15) if sandy else _rng.randf_range(0.62, 1.2))
 	if sandy:
 		c = c * Color(1.03, 0.97, 0.87)
-	if not sandy:
+	if stuff == "stone":
+		# what a river leaves behind: mostly tan and grey, some rust, white quartz and near-black
+		var pick := _rng.randf()
+		var hue: Color = Color(0.62, 0.5, 0.35)
+		if pick > 0.93:
+			hue = Color(0.2, 0.18, 0.18)
+		elif pick > 0.82:
+			hue = Color(0.8, 0.75, 0.66)
+		elif pick > 0.68:
+			hue = Color(0.52, 0.29, 0.18)
+		elif pick > 0.42:
+			hue = Color(0.47, 0.45, 0.43)
+		c = c.lerp(hue * _rng.randf_range(0.75, 1.15), 0.72)
+	elif stuff == "soil":
+		c = _color * _rng.randf_range(0.8, 1.25)
+	elif stuff == "coral":
+		c = _color * _rng.randf_range(0.82, 1.12)
+	elif not sandy:
 		var warm := _rng.randf()
 		c = c * (Color(1.1, 0.95, 0.82) if warm < 0.25 else (Color(0.88, 0.95, 1.08) if warm > 0.85 else Color.WHITE))
 	c.a = 1.0
@@ -418,7 +473,7 @@ func _heap(p: Vector3, r: float, amount: float, hole := 0.0) -> void:
 
 ## Too steep to stand: sand slides downhill until it lies at its natural slope.
 func _slump(delta: float) -> void:
-	var limit := HC * 0.6
+	var limit := HC * repose
 	for c in cell_dirty.keys():
 		var x: int = c % gw
 		for nb in [c - 1 if x > 0 else -1, c + 1 if x < gw - 1 else -1, c - gw, c + gw]:
@@ -434,6 +489,26 @@ func _slump(delta: float) -> void:
 					_slid[c] = true
 					_slid[nb] = true
 var _slid := {}
+
+## Gravel piled too steep: the top stone of the heap rolls down to the lower side.
+func _tumble() -> void:
+	if moving.size() > 90:
+		return
+	var limit := HC * repose
+	for c in cell_dirty:
+		if hgrid[c].is_empty():
+			continue
+		var x: int = c % gw
+		for nb in [c - 1 if x > 0 else -1, c + 1 if x < gw - 1 else -1, c - gw, c + gw]:
+			if nb < 0 or nb >= heights.size() or heights[c] - heights[nb] <= limit:
+				continue
+			var top_i: int = hgrid[c][0]
+			for i in hgrid[c]:
+				if pos[i].y > pos[top_i].y:
+					top_i = i
+			var dir := Vector3((nb % gw) - x, 0, 0) if absi(nb - c) == 1 else Vector3(0, 0, signi(nb - c))
+			_wake(top_i, dir * 0.09 + Vector3(0, 0.04, 0))
+			break
 
 func _throw(p: Vector3, dir: Vector3, amount := 1.0) -> void:
 	if spray == null or (spray.emitting and amount < 1.0):
@@ -475,6 +550,8 @@ func push(p: Vector3, r: float, power: float, along := Vector3.ZERO, chance := 1
 		_heap(p + along.limit_length(rr), rr * 1.9, got, rr * 0.9)
 		if power > 0.08:
 			_throw(Vector3(p.x, ground(p.x, p.z) + 0.003, p.z), Vector3(0, power * 0.6, 0) + along)
+	if stuff in ["soil", "live_sand", "aragonite"] and power > 0.1 and randf() < 0.35:
+		cloud(Vector3(p.x, ground(p.x, p.z) + 0.006, p.z), 0.9)          # fine dust comes up with it
 	for i in near(p, r):
 		if chance < 1.0 and randf() > chance:
 			continue
@@ -542,6 +619,9 @@ func set_far(d: float) -> void:
 		if close and under == null and not sandy:
 			_lay_under()
 		under_i.visible = close
+		if detailed:
+			mm.mesh = detailed if close else coarse
+			wall.mesh = mm.mesh
 		tank._sub_mat.set_shader_parameter("deep", 1.0 if close else 0.0)
 	var k := clampf((W + SHOW_FAR - d) / 0.8, 0.0, 1.0)
 	if k == _shown:
@@ -591,13 +671,17 @@ func _process(delta: float) -> void:
 			if dd < suck_r and p.y < suck_at.y + suck_h * 1.6:
 				# tumbling in the rising water: heavy stones only climb so far, then drop back
 				in_tube = true
-				var lift := 0.27 * (1.0 - (p.y - suck_at.y) / (suck_h * 0.6)) + 0.08 * sin(m[2] * 9.0 + i)
+				var lift := 0.27 * clampf(0.4 / fall_speed, 0.8, 1.5) * (1.0 - (p.y - suck_at.y) / (suck_h * 0.6)) + 0.08 * sin(m[2] * 9.0 + i)
 				v.y += (lift - v.y) * minf(1.0, delta * 9.0)
 				v.x += (-dz * 5.0 + sin(m[2] * 13.0 + i * 1.7) * 0.07 - v.x) * delta * 8.0
 				v.z += (dx * 5.0 + cos(m[2] * 11.0 + i * 2.3) * 0.07 - v.z) * delta * 8.0
 		if not in_tube:
-			v.y -= 5.8 * delta
-			v *= exp(-(9.0 if sandy else 5.5) * delta)
+			v.y -= weight * delta
+			var water := Vector3.ZERO
+			if p.y > top + 0.02:
+				water = tank.flow_at(p)          # on its way down the current takes it along
+			var rel := v - water
+			v = water + rel / (1.0 + drag * rel.length() * delta)
 		p += v * delta
 		if in_tube:
 			var off := Vector2(p.x - suck_at.x, p.z - suck_at.z).limit_length(suck_r - r)
@@ -615,16 +699,16 @@ func _process(delta: float) -> void:
 			if not in_tube:
 				var e := 0.012
 				var slope := Vector3(ground(p.x - e, p.z) - ground(p.x + e, p.z), 0, ground(p.x, p.z - e) - ground(p.x, p.z + e)) / (2.0 * e)
-				var steep := slope.length() > 0.55
+				var steep := slope.length() > repose
 				if absf(v.y) < 0.09 and Vector2(v.x, v.z).length() < 0.02 and not steep or m[2] > 6.0:
 					_move_to(i, p)
 					rested.append(i)
 					continue
-				v.y = absf(v.y) * 0.22 if absf(v.y) > 0.07 else 0.0
+				v.y = absf(v.y) * bounce if absf(v.y) > 0.07 else 0.0
 				v.x *= 1.0 - minf(1.0, delta * 9.0)
 				v.z *= 1.0 - minf(1.0, delta * 9.0)
 				if steep:
-					v += slope * delta * 2.2
+					v += slope * delta * weight * 0.45
 				spin = Vector3(v.z, 0, -v.x) / maxf(r, 0.001)
 		m[0] = v
 		m[1] = spin
@@ -640,6 +724,8 @@ func _process(delta: float) -> void:
 		_raise(c, stone_vol)
 	if sandy:
 		_slump(delta)
+	elif not cell_dirty.is_empty():
+		_tumble()
 	# stones lying where the bed rose or sank follow it
 	for c in cell_dirty:
 		if wall_cols.has(c):
