@@ -241,6 +241,7 @@ func _ready() -> void:
 		# standing right inside them, looking away: still possible to talk
 		main.player.enabled = true
 		main.player.global_position = c.global_position + Vector3(0.05, 0, 0.05)
+		main.player.cam.rotation.x = 1.3        # at the ceiling, or a shelf in front would rightly win
 		await frames(4)
 		ok(main.player.look_target == c, "can't talk to them from up close")
 		main.hud.open_advice()

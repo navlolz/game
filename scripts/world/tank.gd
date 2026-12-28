@@ -1568,6 +1568,9 @@ func _spread_fish(delta: float) -> void:
 			push = (push * pace).limit_length(0.25 * delta)
 			a.position += push * (mb / (ma + mb))
 			b.position -= push * (ma / (ma + mb))
+			for x in [a, b]:          # making room never lifts a fin out of the water
+				if not x.crawler and x.position.y + x.L * 1.2 > water_h:
+					x.position.y = minf(x.position.y, x._highest())
 
 var debris: TankDebris          # crumbs, droppings and floating gunk
 var _intakes := []              # where the filter pulls things in (water_root space)
