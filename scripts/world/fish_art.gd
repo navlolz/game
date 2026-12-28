@@ -9,6 +9,10 @@ static var _cache := {}
 static func portrait(id: String) -> ImageTexture:
 	if _cache.has(id):
 		return _cache[id]
+	var shot := _photo_on_water(id)
+	if shot != null:
+		_cache[id] = shot
+		return shot
 	var sp: Dictionary = Data.FISH[id]
 	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
 	var c1: Color = sp.c1
@@ -160,3 +164,23 @@ static func _jelly(x: float, y: float, c1: Color, c2: Color, c3: Color) -> Color
 		if absf(k - roundf(k)) < 0.09:
 			return Color(c3.r, c3.g, c3.b, 0.7 * (1.0 - ty / 0.24))
 	return Color(0, 0, 0, 0)
+
+## The real photo of the fish in front of soft blue water with a few bubbles.
+static func _photo_on_water(id: String) -> ImageTexture:
+	var f := Thumbs.path(id)
+	if f == "":
+		return null
+	var pic: Image = (load(f) as Texture2D).get_image()
+	if pic == null or pic.is_empty():
+		return null
+	if pic.is_compressed():
+		pic.decompress()
+	pic.clear_mipmaps()
+	pic.convert(Image.FORMAT_RGBA8)
+	pic.resize(174, 130, Image.INTERPOLATE_BILINEAR)
+	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	for y in range(H):
+		img.fill_rect(Rect2i(0, y, W, 1), Color(0.66, 0.87, 0.95).lerp(Color(0.24, 0.55, 0.74), float(y) / H))
+	img.blend_rect(pic, Rect2i(0, 0, 174, 130), Vector2i(9, -1))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)

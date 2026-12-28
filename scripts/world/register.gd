@@ -1053,25 +1053,16 @@ func _build_overlay() -> void:
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pc := PanelContainer.new()
-	pc.position = Vector2(1600 - 392, 112)
-	pc.custom_minimum_size = Vector2(380, 0)
-	overlay.add_child(pc)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	pc.add_child(v)
-	var title := Label.new()
-	title.text = "Cash Register"
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(1, 0.95, 0.6))
-	v.add_child(title)
+	var r := Fun.game_panel("Cash Register", "coin", Fun.PINK, 380, Vector2(1600 - 394, 62))
+	overlay.add_child(r[0])
+	var v: VBoxContainer = r[1]
 	ov_info = RichTextLabel.new()
 	ov_info.bbcode_enabled = true
 	ov_info.fit_content = true
 	ov_info.scroll_active = false
 	ov_info.custom_minimum_size = Vector2(360, 0)
-	ov_info.add_theme_font_size_override("normal_font_size", 18)
-	ov_info.add_theme_font_size_override("bold_font_size", 18)
+	ov_info.add_theme_font_size_override("normal_font_size", 23)
+	ov_info.add_theme_font_size_override("bold_font_size", 28)
 	v.add_child(ov_info)
 	var hb := HBoxContainer.new()
 	ov_give = Button.new()
@@ -1083,9 +1074,13 @@ func _build_overlay() -> void:
 	var leave_b := Button.new()
 	leave_b.text = "Step away [Esc]"
 	leave_b.pressed.connect(main.hud.close_panel)
+	Fun.key(ov_give, Fun.GREEN)
+	Fun.key(ov_clear, Fun.ORANGE)
+	Fun.key(leave_b, Fun.PURPLE)
 	for b in [ov_give, ov_clear, leave_b]:
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 17)
+		Fun.juice(b)
+		b.add_theme_font_size_override("font_size", 19)
 		hb.add_child(b)
 	v.add_child(hb)
 	var hint_pc := PanelContainer.new()
@@ -1095,7 +1090,9 @@ func _build_overlay() -> void:
 	overlay.add_child(hint_pc)
 	ov_hint = Label.new()
 	ov_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ov_hint.add_theme_font_size_override("font_size", 20)
+	ov_hint.add_theme_font_size_override("font_size", 23)
+	ov_hint.add_theme_color_override("font_color", Fun.INK)
+	hint_pc.add_theme_stylebox_override("panel", Fun.card())
 	hint_pc.add_child(ov_hint)
 	hint_pc.visible = false
 

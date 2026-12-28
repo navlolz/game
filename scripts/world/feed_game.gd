@@ -9,8 +9,9 @@ var tank
 var main
 var cam: Camera3D
 var overlay: Control
-var info: RichTextLabel
-var full_bar: ProgressBar
+var info: Label
+var full_bar: Fun.Gauge
+var full_num: Label
 var tub: Node3D
 var target := Vector3.ZERO
 var pouring := false
@@ -45,6 +46,7 @@ func setup(t, m) -> void:
 	_now = [view_at, view_dist * 1.25, view_yaw, view_tilt + 0.12]          # eases in over the tank
 	_move_view(0.0)
 	cam.make_current()
+	tank.cared_for = true
 	target = Vector3(0, tank.water_h, 0)
 	anchor = target + Vector3(0, MOUTH_H, 0)
 	tub.position = anchor + Vector3(0, 0.05, 0)
@@ -77,32 +79,20 @@ func _build_overlay() -> void:
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pc := PanelContainer.new()
-	pc.position = Vector2(12, 112)
-	pc.custom_minimum_size = Vector2(340, 0)
-	overlay.add_child(pc)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	pc.add_child(v)
-	var title := Label.new()
-	title.text = "Feeding Time"
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
-	v.add_child(title)
-	info = RichTextLabel.new()
-	info.bbcode_enabled = true
-	info.fit_content = true
-	info.scroll_active = false
-	info.custom_minimum_size = Vector2(320, 0)
-	info.add_theme_font_size_override("normal_font_size", 17)
-	info.add_theme_font_size_override("bold_font_size", 17)
+	var r := Fun.game_panel("Feeding Time", "food", Fun.ORANGE, 356)
+	overlay.add_child(r[0])
+	var v: VBoxContainer = r[1]
+	var mk := func(a): return Game.key_name(a)
+	v.add_child(Fun.keys([[["Left mouse"], "shake, click = pinch"], [["Wheel"], "zoom"], [["Right mouse"], "turn"],
+		[[mk.call("move_forward"), mk.call("move_left"), mk.call("move_back"), mk.call("move_right")], "move"], [["R"], "reset the view"]]))
+	var m := Fun.meter("fish", "Full", Fun.GREEN)
+	full_bar = m[1]
+	full_num = m[2]
+	full_bar.shown = (100.0 - start_hunger) / 100.0
+	v.add_child(m[0])
+	info = Fun.wrap(Fun.small("", Color(1, 0.96, 0.88), 20), 320)
 	v.add_child(info)
-	full_bar = ProgressBar.new()
-	full_bar.show_percentage = false
-	full_bar.custom_minimum_size = Vector2(320, 18)
-	full_bar.value = 100.0 - start_hunger
-	v.add_child(full_bar)
-	var b := Button.new()
+	var b := Fun.done(Button.new())
 	b.text = "Done [E]"
 	b.pressed.connect(func(): main.hud.close_panel())
 	v.add_child(b)
@@ -115,15 +105,15 @@ func _update_overlay() -> void:
 	for fb in tank.food_bits:
 		if is_instance_valid(fb) and fb.get_meta("hand", false):
 			floating += 1
-	full_bar.value = lerpf(full_bar.value, full, 0.06)
-	full_bar.modulate = Color(1.0, 0.75, 0.4).lerp(Color(0.45, 1.0, 0.6), clampf(full / 85.0, 0.0, 1.0))
-	var s := "[b]Hold left mouse[/b] to shake in %s, click for a pinch.\n[b]%s%s%s%s[/b] move, [b]wheel[/b] zoom, [b]right mouse[/b] turn, [b]R[/b] reset\n\n" % [
-		"meaty chunks" if chunky else "flakes", Game.key_name("move_forward"), Game.key_name("move_left"), Game.key_name("move_back"), Game.key_name("move_right")]
-	s += "In the water: [b]%d[/b]     Fish full: [b]%d%%[/b]" % [floating, int(full)]
-	if floating > 25 or (full > 92.0 and floating > 6):
-		s += "\n[color=#ffb070]That's plenty - leftovers rot and dirty the water.[/color]"
+	full_bar.put(full / 100.0, Fun.RED.lerp(Fun.ORANGE, clampf(full / 40.0, 0.0, 1.0)) if full < 40.0 else (Fun.ORANGE if full < 70.0 else Fun.GREEN))
+	full_num.text = "%d%%" % int(full)
+	var plenty: bool = floating > 25 or (full > 92.0 and floating > 6)
+	var s := "%d %s in the water" % [floating, "chunks" if chunky else "flakes"]
+	if plenty:
+		s = "%d left over: that's plenty, it rots and dirties the water." % floating
 	if info.text != s:
 		info.text = s
+		info.add_theme_color_override("font_color", Color(1.0, 0.8, 0.5) if plenty else Color(1, 0.96, 0.88))
 
 # ------------------------------------------------------------------ the view
 const PANEL_W := 384.0        # screen taken by the panel on the left
@@ -346,6 +336,8 @@ func _fly(delta: float) -> void:
 			_airborne.remove_at(i)
 
 func finish() -> void:
+	if is_instance_valid(tank):
+		tank.cared_for = false
 	if finished:
 		return
 	finished = true

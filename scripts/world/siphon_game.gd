@@ -17,7 +17,6 @@ var tank
 var main
 var cam: Camera3D
 var overlay: Control
-var info: RichTextLabel
 var cells := PackedFloat32Array()
 var nx := 0
 var nz := 0
@@ -93,6 +92,7 @@ func setup(t, m) -> void:
 	_reset_view()
 	_move_view(1.0)
 	cam.make_current()
+	tank.cared_for = true
 	tank.front_glass.visible = false        # you are leaning in: nothing hazy in front of the gravel
 	target = Vector3(0, floor_top, 0)
 	# look down into the bucket from just in front of it, in the tank's own frame
@@ -143,7 +143,7 @@ const CLEAN_AT := 0.35        # a patch below a third of its dirt is "clean" (an
 var start_cells := PackedFloat32Array()
 var sweep := 0.0              # seconds left of the last bits whisking away once it is nearly clean
 var shown := 0.0              # the percentage on screen runs up to the real one
-var bar: ProgressBar
+var bar: Fun.Gauge
 var sparks: Array[CPUParticles3D] = []
 var _spark_i := 0
 const GOOD_ENOUGH := 0.85     # corners and spots under the decorations can't be reached: the rest comes along
@@ -610,35 +610,19 @@ func _build_overlay() -> void:
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pc := PanelContainer.new()
-	pc.position = Vector2(12, 112)
-	pc.custom_minimum_size = Vector2(360, 0)
-	overlay.add_child(pc)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	pc.add_child(v)
-	var title := Label.new()
-	title.text = "Gravel Vacuum"
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(0.6, 0.9, 1.0))
-	v.add_child(title)
-	info = RichTextLabel.new()
-	info.bbcode_enabled = true
-	info.fit_content = true
-	info.scroll_active = false
-	info.custom_minimum_size = Vector2(340, 0)
-	info.add_theme_font_size_override("normal_font_size", 17)
-	info.add_theme_font_size_override("bold_font_size", 17)
-	v.add_child(info)
-	bar = ProgressBar.new()
-	bar.custom_minimum_size = Vector2(340, 26)
-	bar.add_theme_font_size_override("font_size", 17)
-	for q in [["background", Color(0.24, 0.15, 0.38)], ["fill", Color(0.05, 0.62, 0.66)]]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = q[1]
-		sb.set_corner_radius_all(4)
-		bar.add_theme_stylebox_override(q[0], sb)
-	v.add_child(bar)
+	var r := Fun.game_panel("Gravel Vacuum", "siphon", Fun.BLUE, 364)
+	overlay.add_child(r[0])
+	var v: VBoxContainer = r[1]
+	v.add_child(Fun.keys([[["Left mouse"], "hold to vacuum"], [["Wheel"], "zoom"], [["Right mouse"], "turn"],
+		[[Game.key_name("move_forward"), Game.key_name("move_left"), Game.key_name("move_back"), Game.key_name("move_right")], "move"], [["R"], "reset the view"]]))
+	var m := Fun.meter("gravel", "Clean", Fun.TEAL)
+	bar = m[1]
+	num = m[2]
+	v.add_child(m[0])
+	m = Fun.meter("drop", "Bucket", Fun.ORANGE)
+	bucket_bar = m[1]
+	bucket_num = m[2]
+	v.add_child(m[0])
 	# close-up of the bucket so you can watch it fill
 	var svc := SubViewportContainer.new()
 	svc.custom_minimum_size = Vector2(340, 200)
@@ -651,26 +635,25 @@ func _build_overlay() -> void:
 	inset_cam.fov = 50
 	inset_cam.near = 0.02
 	sv.add_child(inset_cam)
-	var lbl := Label.new()
-	lbl.text = "Bucket"
-	lbl.add_theme_font_size_override("font_size", 15)
-	v.add_child(lbl)
 	v.add_child(svc)
-	var b := Button.new()
+	var b := Fun.done(Button.new())
 	b.text = "Done - refill the tank [E]"
 	b.pressed.connect(func(): main.hud.close_panel())
 	v.add_child(b)
 
 func _update_overlay() -> void:
-	if info == null:
+	if bar == null:
 		return
-	var s := "Move the mouse to steer the siphon.\n[b]Hold left mouse[/b] to push it into the gravel and suck up the dirt.\n[b]%s%s%s%s[/b] move the view, [b]wheel[/b] zooms, [b]right mouse[/b] turns it, [b]R[/b] resets.\n\n" % [Game.key_name("move_forward"),
-		Game.key_name("move_left"), Game.key_name("move_back"), Game.key_name("move_right")]
-	s += "[b]Sparkling clean![/b]\n" if spotless else "Gravel cleaned: [b]%d%%[/b]\n" % int(shown)
-	bar.value = shown
-	bar.modulate = Color(1, 1, 1).lerp(Color(0.6, 1.35, 1.0), shown / 100.0)
-	s += "Bucket: [b]%d%%[/b] full%s" % [int(bucket_fill * 100.0), "  - nearly full!" if bucket_fill > 0.85 else ""]
-	info.text = s
+	bar.put(shown / 100.0, Fun.TEAL if shown < 95.0 else Fun.GREEN)
+	num.text = "%d%%" % int(shown)
+	if spotless and num.text != "Wow!":
+		num.text = "Wow!"
+	bucket_bar.put(bucket_fill, Fun.ORANGE if bucket_fill < 0.85 else Fun.RED)
+	bucket_num.text = "%d%%" % int(bucket_fill * 100.0)
+
+var num: Label
+var bucket_bar: Fun.Gauge
+var bucket_num: Label
 
 # ------------------------------------------------------------------ the view: WASD moves it, the wheel zooms, right mouse turns it
 const PANEL_W := 384.0        # screen taken by the panel on the left
@@ -920,6 +903,8 @@ func _process(delta: float) -> void:
 
 ## Ends the mini-game: dirt removed from the gravel comes off the tank, then fresh water goes in.
 func finish() -> void:
+	if is_instance_valid(tank):
+		tank.cared_for = false
 	if finished:
 		return
 	finished = true

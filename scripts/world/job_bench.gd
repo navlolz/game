@@ -277,22 +277,15 @@ func open() -> void:
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pc := PanelContainer.new()
+	var r := Fun.game_panel("Jobs board", "calendar", Fun.TEAL, 540, Vector2(12, 100))
+	var pc: PanelContainer = r[0]
 	pc.anchor_bottom = 1.0
-	pc.offset_left = 12
-	pc.offset_top = 100
 	pc.offset_right = 552
 	pc.offset_bottom = -14
 	overlay.add_child(pc)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	pc.add_child(v)
-	var head: HBoxContainer = main.hud._hbox([main.hud._lbl("Jobs board", 26, Color(1, 0.86, 0.5))])
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(gap)
-	head.add_child(main.hud._btn("Close [Esc]", main.hud.close_panel))
-	v.add_child(head)
+	var v: VBoxContainer = r[1]
+	v.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(Fun.key(main.hud._btn("Close [Esc]", main.hud.close_panel), Fun.RED))
 	var sc: Array = main.hud._scroll(100)
 	v.add_child(sc[0])
 	box = sc[1]
@@ -330,7 +323,7 @@ func _fill() -> void:
 	var hud = main.hud
 	hud._clear(box)
 	if Game.jobs.is_empty():
-		box.add_child(_text("Nothing on the board right now. People text you when they need something: special orders from day %d, aquariums built to order from day %d." % [Jobs.SPECIAL_DAY, Jobs.SETUP_DAY]))
+		_card().add_child(_text("Nothing on the board right now. People text you when they need something: special orders from day %d, aquariums built to order from day %d." % [Jobs.SPECIAL_DAY, Jobs.SETUP_DAY], 21, Fun.INK))
 	for j in Game.jobs:
 		if j.kind == "special":
 			_fill_special(j)
@@ -338,47 +331,58 @@ func _fill() -> void:
 		if j.kind == "setup":
 			_fill_setup(j)
 
+func _card() -> VBoxContainer:
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", Fun.card(Fun.PAPER, 10.0))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	box.add_child(pc)
+	return v
+
 func _fill_special(j: Dictionary) -> void:
 	var hud = main.hud
-	box.add_child(_text("Special order for %s" % j.who, 20, Color(1, 0.95, 0.7)))
-	box.add_child(_text("%s  -  pays %s, due day %d" % [Jobs.what(j), Mk.money(float(j.pay)), int(j.due)]))
+	var into := _card()
+	into.add_child(_text("Special order for %s" % j.who, 20, Fun.INK))
+	into.add_child(_text("%s  -  pays %s, due day %d" % [Jobs.what(j), Mk.money(float(j.pay)), int(j.due)], 17, Fun.INK))
 	if j.state == "ready":
-		box.add_child(_text("Packed. %s is coming to get it." % j.who, 16, Color(0.6, 1, 0.7)))
+		into.add_child(_text("Packed. %s is coming to get it." % j.who, 16, Color(0.13, 0.45, 0.25)))
 	else:
 		var n: int = main.jobs.stock(j.id, j.type)
 		if n >= int(j.qty):
-			box.add_child(hud._btn("Pack it", func():
+			into.add_child(hud._btn("Pack it", func():
 				if main.jobs.pack(j):
 					Sfx.play("carton", -8.0)))
 		else:
 			var where := "in your tanks" if j.type == "fish" else "in the store"
-			box.add_child(_text("You have %d %s. Order more on the computer." % [n, where], 16, Color(1, 0.75, 0.6)))
-	box.add_child(HSeparator.new())
+			into.add_child(_text("You have %d %s. Order more on the computer." % [n, where], 16, Fun.RED))
 
 func _fill_setup(j: Dictionary) -> void:
 	var hud = main.hud
+	var into := _card()
 	var jobs = main.jobs
-	box.add_child(_text("Aquarium for %s: %s" % [j.who, j.title], 20, Color(0.7, 0.92, 1)))
+	into.add_child(_text("Aquarium for %s: %s" % [j.who, j.title], 20, Fun.INK))
 	if j.state == "ready":
-		box.add_child(_text("Finished: %d of 5 stars. %s is coming to get it and pays %s." % [int(j.stars), j.who, Mk.money(float(j.pay))], 16, Color(0.6, 1, 0.7)))
+		into.add_child(_text("Finished: %d of 5 stars. %s is coming to get it and pays %s." % [int(j.stars), j.who, Mk.money(float(j.pay))], 16, Color(0.13, 0.45, 0.25)))
 		return
-	box.add_child(_text("\"%s\"" % Jobs.brief(j).text, 17, Color(1, 0.95, 0.82)))
-	box.add_child(_text("Due day %d. The closer you get to what they describe, the more they pay." % int(j.due), 15, Color(0.7, 0.78, 0.86)))
+	into.add_child(_text("\"%s\"" % Jobs.brief(j).text, 17, Fun.INK))
+	into.add_child(_text("Due day %d. The closer you get to what they describe, the more they pay." % int(j.due), 15, Fun.SOFT))
 	for i in range(JobData.PARTS.size()):
 		var k := i
 		var cur: String = j.parts[i]
-		var name_l: Label = hud._fixed(hud._lbl(JobData.PARTS[i][1], 17, Color(0.75, 0.85, 0.95)), 120)
+		var name_l: Label = hud._fixed(hud._lbl(JobData.PARTS[i][1], 17, Fun.INK), 120)
 		var b: Button = hud._btn(Data.item_name(cur) if cur != "" else ("Choose..." if open_part != i else "Pick one:"), func():
 			open_part = -1 if open_part == k else k
 			_fill())
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if cur != "":
-			b.modulate = Color(0.8, 1.15, 0.85)
+			Fun.key(b, Fun.GREEN)
 		var row: HBoxContainer = hud._hbox([name_l, b])
 		if cur != "":
 			row.add_child(hud._btn("Take out", func():
 				jobs.remove(j, k)))
-		box.add_child(row)
+		into.add_child(row)
 		if open_part != i:
 			continue
 		var any := false
@@ -392,17 +396,19 @@ func _fill_setup(j: Dictionary) -> void:
 				open_part = _next_empty(j, k)
 				jobs.place(j, k, pid))
 			o.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			Fun.key(o, Fun.BLUE)
 			var pad := Control.new()
 			pad.custom_minimum_size.x = 120
 			o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			box.add_child(hud._hbox([pad, o]))
+			into.add_child(hud._hbox([pad, o]))
 		if not any:
-			box.add_child(_text("None in stock. Order some on the computer.", 16, Color(1, 0.75, 0.6)))
+			into.add_child(_text("None in stock. Order some on the computer.", 16, Fun.RED))
 	if jobs.complete(j):
 		var fin: Button = hud._btn("Fill it with water and finish  (%s)" % Mk.money(jobs.setup_pay(j)), func(): jobs.finish_setup(j))
+		Fun.key(fin, Fun.GREEN)
 		fin.custom_minimum_size.y = 46
 		fin.add_theme_font_size_override("font_size", 19)
-		box.add_child(fin)
+		into.add_child(fin)
 
 func _next_empty(j: Dictionary, after: int) -> int:
 	for d in range(1, 6):

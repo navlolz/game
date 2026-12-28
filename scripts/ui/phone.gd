@@ -817,10 +817,12 @@ func _order_row(type: String, id: String, have: int) -> Control:
 	var card := _card(Color(1, 1, 1, 0.08))
 	var row := HBoxContainer.new()
 	card.add_child(row)
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(Thumbs.rect(id, Vector2(48, 40)))
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var units: int = int(d.box) if type == "product" else int(d.batch)
-	var nm := _wrap("%s  x%d" % [d.name, units], 14, Color.WHITE, SW - 170)
+	var nm := _wrap("%s  x%d" % [d.name, units], 14, Color.WHITE, SW - 226)
 	info.add_child(nm)
 	var cost := Game.unit_order_cost(type, id) * (1.0 + Game.MOBILE_FEE)
 	var off := Game.deal_for(type, id)

@@ -8,5 +8,5 @@ void fragment() {
 	float rim = smoothstep(0.5, 0.68, r) * smoothstep(1.0, 0.68, r);
 	float side = -q.y / max(r, 0.001);
 	ALBEDO = side > 0.0 ? vec3(0.93, 0.98, 1.0) : vec3(0.02, 0.05, 0.07);
-	ALPHA = rim * (0.05 + 0.3 * abs(side));
+	ALPHA = rim * (0.02 + 0.15 * abs(side));
 }

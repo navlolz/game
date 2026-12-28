@@ -35,5 +35,7 @@ func _ready() -> void:
 	hud.comp_open("")
 	await get_tree().process_frame
 	hud.close_panel()
+	for id in Data.PRODUCTS.keys() + Data.FISH.keys() + Data.FIXTURES.keys() + Data.PLANTS.keys() + Data.DECOR.keys():
+		assert(Thumbs.path(id) != "", "no photo of " + id)      # run tests/photo_studio.tscn
 	print("COMPUTER OK")
 	get_tree().quit()

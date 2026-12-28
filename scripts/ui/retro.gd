@@ -61,6 +61,17 @@ static func box(face: Color, up := true, w := 3, margin := 8.0) -> StyleBoxTextu
 	sb.content_margin_right = margin + 5.0
 	return sb
 
+const PAPERY := Color(1.0, 0.95, 0.85)
+static func _knob(col: Color) -> ImageTexture:
+	var im := Image.create(26, 26, false, Image.FORMAT_RGBA8)
+	for y in range(26):
+		for x in range(26):
+			var d := Vector2(x - 12.5, y - 12.5).length()
+			var c := Fun.INK if d > 9.5 else (col.lightened(0.35) if y < 9 else col)
+			c.a = clampf(12.7 - d, 0.0, 1.0)
+			im.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(im)
+
 static func theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = mono()
@@ -69,26 +80,50 @@ static func theme() -> Theme:
 		t.set_color("font_color", c, CREAM)
 	t.set_color("default_color", "RichTextLabel", CREAM)
 	t.set_stylebox("panel", "PanelContainer", box(FACE, true, 3, 14.0))
-	t.set_stylebox("normal", "Button", box(KEY, true, 3, 4.0))
-	t.set_stylebox("hover", "Button", box(KEY.lightened(0.16), true, 3, 4.0))
-	t.set_stylebox("pressed", "Button", box(KEY.darkened(0.25), false, 3, 4.0))
-	t.set_stylebox("disabled", "Button", box(Color(0.2, 0.14, 0.16), true, 2, 4.0))
-	t.set_color("font_disabled_color", "Button", Color(0.62, 0.53, 0.5))
-	t.set_color("font_hover_color", "Button", GOLD)
-	t.set_stylebox("normal", "LineEdit", box(Color(0.09, 0.045, 0.06), false, 3, 5.0))
+	var coral := Color(0.86, 0.38, 0.32)
+	for c in ["Button", "OptionButton"]:
+		for q in [["normal", Fun.flat(coral, 9, 5.0, 5)], ["hover", Fun.flat(coral.lightened(0.14), 9, 5.0, 5)], ["pressed", Fun.flat(coral.darkened(0.15), 9, 5.0, 2)],
+				["disabled", Fun.flat(Color(0.52, 0.45, 0.48), 9, 5.0, 4)]]:
+			q[1].content_margin_left = 12
+			q[1].content_margin_right = 12
+			t.set_stylebox(q[0], c, q[1])
+		t.set_color("font_disabled_color", c, Color(0.86, 0.8, 0.78))
+		t.set_color("font_hover_color", c, Color.WHITE)
+	for q in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		t.set_stylebox(q, "CheckButton", StyleBoxEmpty.new())
+	# sliders: a fat groove with a round yellow knob
+	var groove := Fun.flat(Color(0.33, 0.2, 0.3), 6, 0.0, 0)
+	groove.content_margin_top = 6
+	groove.content_margin_bottom = 6
+	t.set_stylebox("slider", "HSlider", groove)
+	var full := Fun.flat(Fun.TEAL, 6, 0.0, 0)
+	full.content_margin_top = 6
+	full.content_margin_bottom = 6
+	t.set_stylebox("grabber_area", "HSlider", full)
+	t.set_stylebox("grabber_area_highlight", "HSlider", full)
+	for q in [["grabber", GOLD], ["grabber_highlight", GOLD.lightened(0.3)], ["grabber_disabled", Fun.GREY]]:
+		t.set_icon(q[0], "HSlider", _knob(q[1]))
+	var field := Fun.flat(Color(1.0, 0.99, 0.95), 9, 5.0, 0)
+	field.border_width_top = 3
+	field.border_color = Color(0.62, 0.48, 0.5)
+	field.content_margin_left = 12
+	t.set_stylebox("normal", "LineEdit", field)
+	t.set_color("font_color", "LineEdit", Fun.INK)
+	t.set_color("caret_color", "LineEdit", Fun.INK)
+	t.set_color("font_placeholder_color", "LineEdit", Color(0.5, 0.4, 0.44, 0.8))
+	t.set_color("clear_button_color", "LineEdit", Fun.SOFT)
 	t.set_stylebox("focus", "LineEdit", StyleBoxEmpty.new())
 	for c in ["VScrollBar", "HScrollBar"]:
-		t.set_stylebox("scroll", c, box(Color(0.12, 0.065, 0.085), false, 2, 7.0))
-		t.set_stylebox("grabber", c, box(KEY, true, 2, 4.0))
-		t.set_stylebox("grabber_highlight", c, box(KEY.lightened(0.16), true, 2, 4.0))
-		t.set_stylebox("grabber_pressed", c, box(KEY.darkened(0.2), true, 2, 4.0))
+		t.set_stylebox("scroll", c, Fun.flat(Color(0, 0, 0, 0.22), 6, 7.0, 0))
+		for q in [["grabber", PAPERY], ["grabber_highlight", Color.WHITE], ["grabber_pressed", GOLD]]:
+			t.set_stylebox(q[0], c, Fun.flat(q[1], 6, 4.0, 3))
 	return t
 
 ## The coloured bar on top of a window.
-static func title_bar(text: String, close: Callable) -> PanelContainer:
+static func title_bar(text: String, close: Callable, col := Color(0.82, 0.24, 0.36), icon := "") -> PanelContainer:
 	var bar := PanelContainer.new()
 	var g := Gradient.new()
-	g.colors = PackedColorArray([Color(0.93, 0.5, 0.2), Color(0.82, 0.24, 0.36), Color(0.4, 0.14, 0.36)])
+	g.colors = PackedColorArray([col.lightened(0.18), col, col.darkened(0.35).lerp(Color(0.35, 0.1, 0.4), 0.25)])
 	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
@@ -102,18 +137,25 @@ static func title_bar(text: String, close: Callable) -> PanelContainer:
 	sb.content_margin_bottom = 4
 	bar.add_theme_stylebox_override("panel", sb)
 	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
 	bar.add_child(h)
+	if icon != "":
+		h.add_child(Fun.pic(icon, 32))
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_override("font", HEAD)
-	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_font_size_override("font_size", 23)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
+	l.add_theme_constant_override("shadow_offset_y", 2)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
 	var x := Button.new()
 	x.text = "X"
 	x.tooltip_text = "Close (Esc)"
 	x.focus_mode = Control.FOCUS_NONE
-	x.custom_minimum_size = Vector2(38, 30)
+	x.custom_minimum_size = Vector2(42, 34)
+	Fun.key(x, Fun.RED, Color.WHITE, 1.0)
+	Fun.juice(x)
 	x.pressed.connect(close)
 	h.add_child(x)
 	bar.set_meta("close", x)

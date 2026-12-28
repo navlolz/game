@@ -33,6 +33,7 @@ var decor_nodes := []
 var food_bits := []
 var _food_turn := 0
 const WATER_LAYER := 1 << 11
+const GLASS_LAYER := 1 << 12
 var rings := []              # [where, when, how strong] the last touches of the surface, for what floats on it
 var skin: MultiMeshInstance3D
 var water_t := 0.0           # seconds, for the gusts of the current
@@ -92,6 +93,7 @@ func _build() -> void:
 	glass_mat.set_shader_parameter("half_size", Vector3(W * 0.5, H * 0.5, D * 0.5))
 	glass_mat.set_shader_parameter("center_y", gy)
 	front_glass = Mk.box(self, Vector3(W, H, 0.008), glass_mat, Vector3(0, gy, D * 0.5))
+	front_glass.layers = GLASS_LAYER
 	Mk.box(self, Vector3(W, H, 0.008), glass_mat, Vector3(0, gy, -D * 0.5))
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(W * 0.5, gy, 0))
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(-W * 0.5, gy, 0))
@@ -146,6 +148,7 @@ func _build() -> void:
 	light.light_cull_mask = 0xFFFFF & ~WATER_LAYER
 	add_child(light)
 	spill = OmniLight3D.new()
+	spill.light_cull_mask = 0xFFFFF & ~GLASS_LAYER       # algae on the glass would burn out into a white-green spot
 	spill.position = Vector3(0, STAND_H + H * 0.5, D * 0.5 + 0.15)
 	spill.omni_range = maxf(W, 0.8) * 1.4
 	spill.omni_attenuation = 1.6
@@ -936,10 +939,10 @@ func feed(pid := "") -> void:
 			fn.on_food()
 	refresh_visuals()
 
-# fish flakes: thin, irregular, slightly curled and see-through, in the usual mix of colours
-const FLAKE_VARIANTS := 10
-const FLAKE_COLORS := [Color(0.85, 0.3, 0.15), Color(0.93, 0.55, 0.18), Color(0.85, 0.7, 0.35),
-	Color(0.45, 0.6, 0.22), Color(0.72, 0.45, 0.28), Color(0.95, 0.78, 0.3)]
+# fish flakes: paper-thin, crinkled, ragged sheets in the usual mix of colours (flake.gdshader does the surface)
+const FLAKE_VARIANTS := 14
+const FLAKE_COLORS := [Color(0.6, 0.2, 0.1), Color(0.72, 0.38, 0.13), Color(0.7, 0.54, 0.25),
+	Color(0.34, 0.44, 0.13), Color(0.52, 0.29, 0.14), Color(0.84, 0.62, 0.18)]
 static var _flake_mesh_cache := []
 static var _flake_mat_cache := []
 
@@ -948,20 +951,35 @@ static func _flake_meshes() -> Array:
 		for k in range(FLAKE_VARIANTS):
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			var n := randi_range(6, 9)
-			var size := randf_range(0.004, 0.007)
-			var curl := randf_range(-60.0, 60.0)
-			var ring := []
-			for i in range(n):
-				var a := TAU * i / n + randf_range(-0.25, 0.25)
-				var r := size * randf_range(0.55, 1.15)
-				var x := cos(a) * r
-				var z := sin(a) * r * randf_range(0.7, 1.0)
-				ring.append(Vector3(x, curl * x * x + randf_range(-0.0003, 0.0003), z))
-			for i in range(n):
-				st.add_vertex(Vector3.ZERO)
-				st.add_vertex(ring[i])
-				st.add_vertex(ring[(i + 1) % n])
+			st.set_smooth_group(0)
+			var n := 14
+			var size := lerpf(0.0035, 0.0085, pow(randf(), 1.4))
+			var bend := Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized()
+			var curl := randf_range(12.0, 55.0) * (1.0 if randf() < 0.75 else -0.5)        # dry edges mostly turn up
+			var long := randf_range(0.62, 1.0)
+			var ph := [randf() * TAU, randf() * TAU, randf() * TAU]
+			var pts := []
+			for r: float in [0.0, 0.4, 0.75, 1.0]:
+				var ring := []
+				for i in range(n):
+					var a := TAU * i / n
+					# a broken-off shape: a few lobes and corners, no two sides alike
+					var out: float = 0.86 + 0.16 * sin(a * 2.0 + float(ph[0])) + 0.13 * sin(a * 3.0 + ph[1]) + 0.08 * sin(a * 5.0 + ph[2])
+					var q: Vector2 = Vector2(cos(a), sin(a) * long) * out * size * r
+					var along := q.dot(bend)
+					var y: float = curl * along * along + sin(q.x * 900.0 + ph[0]) * sin(q.y * 1100.0 + ph[1]) * 0.00032 * minf(1.0, r * 2.0)
+					ring.append(Vector3(q.x, y, q.y))
+				pts.append(ring)
+			var rims := [0.0, 0.4, 0.75, 1.0]
+			for r in range(3):
+				for i in range(n):
+					var i2 := (i + 1) % n
+					for q in [[r, i], [r + 1, i], [r + 1, i2], [r, i], [r + 1, i2], [r, i2]]:
+						if r == 0 and q[0] == 0:
+							q = [0, 0]
+						st.set_uv(Vector2(float(k) / FLAKE_VARIANTS, rims[q[0]]))
+						st.add_vertex(pts[q[0]][q[1]])
+			st.index()
 			st.generate_normals()
 			_flake_mesh_cache.append(st.commit())
 	return _flake_mesh_cache
@@ -969,26 +987,29 @@ static func _flake_meshes() -> Array:
 static func _flake_mats() -> Array:
 	if _flake_mat_cache.is_empty():
 		for c in FLAKE_COLORS:
-			var m := StandardMaterial3D.new()
-			# wet food is dark and rich in colour (and the lamp right above it is strong)
-			m.albedo_color = Color(c.r * 0.66, c.g * 0.52, c.b * 0.4, 0.94)
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			m.roughness = 0.6
+			var m := ShaderMaterial.new()
+			m.shader = preload("res://shaders/flake.gdshader")
+			m.set_shader_parameter("albedo", c)
 			_flake_mat_cache.append(m)
 	return _flake_mat_cache
 
 ## The same flake once it has soaked: darker, and shiny with water.
 static var _wet_mats := {}
 static func wet_mat(m: Material) -> Material:
-	if not m is StandardMaterial3D:
+	if not m is ShaderMaterial:
 		return m
 	if not _wet_mats.has(m):
-		var w: StandardMaterial3D = m.duplicate()
-		w.albedo_color = Color(m.albedo_color.r * 0.72, m.albedo_color.g * 0.7, m.albedo_color.b * 0.68, 0.97)
-		w.roughness = 0.5
+		var w: ShaderMaterial = m.duplicate()
+		w.set_shader_parameter("wet", 1.0)
 		_wet_mats[m] = w
+		_wet_mats[w] = w
 	return _wet_mats[m]
+
+static func food_col(b: MeshInstance3D) -> Color:
+	var m = b.material_override
+	if m is ShaderMaterial:
+		return m.get_shader_parameter("albedo")
+	return m.albedo_color if m is StandardMaterial3D else Color(0.8, 0.5, 0.3)
 
 ## One flake (or chunk of meat) landing on the water at `at` (water_root space).
 func drop_flake(at: Vector3, chunky := false, hand := false) -> MeshInstance3D:
@@ -1016,14 +1037,38 @@ func drop_flake(at: Vector3, chunky := false, hand := false) -> MeshInstance3D:
 	food_bits.append(b)
 	return b
 
+## A flake too big for a small mouth: it bites a piece out and the rest comes off in crumbs that drift on.
+func _tear(bit: MeshInstance3D, fish) -> void:
+	if cam_d > 3.5 or bit.has_meta("worth") or not bit.material_override is ShaderMaterial or food_bits.size() > 70:
+		return
+	var across: float = bit.mesh.get_aabb().size.x * bit.scale.x
+	if across < fish.L * 0.16 or randf() < 0.35:
+		return
+	for i in range(randi_range(1, 2)):
+		var off := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * across * 0.4
+		var c := drop_flake(bit.position + off - Vector3(0, 0.0211, 0), false)       # (under the surface: no splash)
+		c.position = bit.position + off
+		c.mesh = bit.mesh
+		c.material_override = wet_mat(bit.material_override)
+		c.scale = bit.scale * randf_range(0.28, 0.45)
+		c.set_meta("worth", 1.0)
+		c.set_meta("float", minf(float(bit.get_meta("float", 0.0)), randf_range(0.3, 2.5)))
+		c.set_meta("life", randf_range(18.0, 30.0))
+		if float(c.get_meta("float")) > 0.0:
+			FlakeFloat.start(c, false)
+			(c.get_meta("surf") as Dictionary).v = Vector2(off.x, off.z).normalized() * 0.03
+
 func eat_food(bit, fish) -> void:
 	if is_instance_valid(bit):
 		var hand: bool = bit.get_meta("hand", false)
+		var worth: float = bit.get_meta("worth", 12.0 if hand else 6.0)
 		food_bits.erase(bit)
+		if fish != null and is_instance_valid(fish):
+			_tear(bit, fish)
 		bit.queue_free()
 		if fish != null and is_instance_valid(fish) and fish.data.has("hunger"):
 			# hand-fed flakes are the whole meal, so each one counts for more
-			fish.data.hunger = maxf(0.0, float(fish.data.hunger) - (12.0 if hand else 6.0))
+			fish.data.hunger = maxf(0.0, float(fish.data.hunger) - worth)
 
 # ---- algae eaten off the glass: a small picture of the front, right and left panes, white where it's clean
 const EAT_W := 256
@@ -2398,6 +2443,11 @@ func _particles(pos: Vector3, dir: Vector3, speed: float, life: float, amount: i
 	equip_root.add_child(p)
 	return p
 
+var cared_for := false:      # you are busy at this tank: no floating words in the picture
+	set(v):
+		cared_for = v
+		warn_label.visible = not v and warn_label.text != ""
+
 func _update_labels() -> void:
 	var counts := species_counts()
 	var lines := PackedStringArray()
@@ -2420,7 +2470,7 @@ func _update_labels() -> void:
 	info_label.pixel_size = minf(minf(0.0013, 0.235 / (lines.size() * info_label.font.get_height(48))), (minf(W * 0.94, 1.5) - 0.05) / wide)
 	var nd := needs()
 	warn_label.text = "\n".join(nd)
-	warn_label.visible = not nd.is_empty()
+	warn_label.visible = not nd.is_empty() and not cared_for
 
 var _vis_timer := 0.0
 var water_temp := randf_range(24.9, 26.1)
@@ -2720,7 +2770,7 @@ func _process(delta: float) -> void:
 			b.set_meta("landed", false)
 			var c2 := debris.caught(b.position)
 			if c2 >= 0:
-				var fc: Color = b.material_override.albedo_color if b.material_override is StandardMaterial3D else Color(0.8, 0.5, 0.3)
+				var fc := food_col(b)
 				debris.add(TankDebris.CRUMB, b.position, Vector3.ZERO, Vector3(0.004, 0.0008, 0.003), fc, 6.0)
 				debris.items[-1][8] = 2.2 if _intakes[c2][3] else 0.15
 				filter_gulp(_intakes[c2], b.position)
@@ -2749,8 +2799,8 @@ func _process(delta: float) -> void:
 				if not b.has_meta("whole"):
 					b.set_meta("whole", b.scale)
 				b.scale = (b.get_meta("whole") as Vector3) * clampf(0.25 + life * 0.15, 0.25, 1.0)
-				if debris and cam_d < 3.0 and randf() < delta * 0.9 and b.material_override is StandardMaterial3D:
-					var mush: Color = b.material_override.albedo_color.lerp(Color(0.55, 0.42, 0.3, 0.8), 0.5)
+				if debris and cam_d < 3.0 and randf() < delta * 0.9:
+					var mush: Color = food_col(b).lerp(Color(0.55, 0.42, 0.3, 0.8), 0.5)
 					debris.add(TankDebris.CRUMB, b.position + Vector3(0, 0.002, 0), Vector3(0, 0.006, 0), Vector3(0.0011, 0.0007, 0.0009), mush, randf_range(8.0, 14.0))
 		if life <= 0.0:
 			food_bits.erase(b)

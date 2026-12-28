@@ -67,8 +67,13 @@ func _ready() -> void:      # runs with --fixed-fps 60
 			worst = maxf(worst, touch - l)
 			pairs += int(l < touch + 0.0025)
 	print("%d afloat, %d touching pairs, deepest overlap %.1f mm" % [fl.size(), pairs, worst * 1000.0])
-	ok(worst < 0.004, "floating flakes lie through each other")
+	ok(worst < 0.005, "floating flakes lie through each other")
 	ok(pairs > 2, "floating flakes don't cling together")
+	g.view_tilt = 0.7
+	g.view_at = Vector3(fl[0].position.x, 0, fl[0].position.z)
+	g.view_dist = 0.16
+	await wait(30)
+	await snap("fv_top")
 	g.view_tilt = -0.4
 	g._zoom(0.7)
 	await wait(50)

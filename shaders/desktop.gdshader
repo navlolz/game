@@ -1,5 +1,6 @@
 shader_type canvas_item;
-// The computer's wallpaper: a little aquarium by lamplight in big pixels, with fish drifting by.
+// The computer's wallpaper: a little aquarium by lamplight in big pixels, behind the swimming fish (desk_tank.gd).
+uniform float night = 0.0;
 const vec2 N = vec2(258.0, 148.0);
 float h1(float n) { return fract(sin(n * 91.7) * 4375.5); }
 float dots(vec2 p) {          // ordered dither
@@ -40,28 +41,7 @@ void fragment() {
 		float g = h1(floor(p.x / 2.0) + floor(p.y / 2.0) * 57.0);
 		c = mix(vec3(0.3, 0.17, 0.13), vec3(0.55, 0.35, 0.22), g) * (p.y < bed + 2.0 ? 1.25 : 1.0);
 	}
-	// fish
-	for (float i = 0.0; i < 7.0; i += 1.0) {
-		float dir = h1(i + 3.0) > 0.5 ? 1.0 : -1.0;
-		float x = mod(h1(i) * 300.0 + t * (4.0 + h1(i + 9.0) * 5.0), 300.0) - 20.0;
-		if (dir < 0.0) x = N.x - x;
-		float y = 84.0 + h1(i + 5.0) * 40.0 + sin(t * 0.6 + i * 2.0) * 3.0;
-		vec2 q = floor(p - vec2(x, y));
-		q.x *= dir;
-		float body = (q.x * q.x) / 30.0 + (q.y * q.y) / 7.0;
-		bool tail = q.x < -4.0 && q.x > -9.0 && abs(q.y) <= -q.x - 4.0 - (mod(floor(t * 4.0 + i), 2.0));
-		if (body < 1.0 || tail) {
-			vec3 f = i < 3.0 ? vec3(0.96, 0.52, 0.2) : (i < 5.0 ? vec3(0.95, 0.4, 0.42) : vec3(0.98, 0.8, 0.42));
-			c = q.y > 0.0 ? f * 0.8 : f;
-			if (i < 3.0 && abs(q.x) < 1.0) c = vec3(0.98, 0.92, 0.84);
-			if (q == vec2(3.0, -1.0)) c = vec3(0.1, 0.05, 0.08);
-		}
-	}
-	// bubbles
-	for (float i = 0.0; i < 9.0; i += 1.0) {
-		float up = mod(t * (7.0 + h1(i) * 6.0) + h1(i + 2.0) * 140.0, 140.0);
-		vec2 q = abs(p - floor(vec2(226.0 + sin(up * 0.1 + i) * 3.0 + h1(i + 7.0) * 6.0, 132.0 - up)));
-		if (max(q.x, q.y) == 1.0 && q.x + q.y < 2.0) c = mix(c, vec3(0.9, 0.95, 0.9), 0.55);
-	}
+	// after closing time only the moon shines in
+	c = mix(c, c * vec3(0.4, 0.5, 0.85) + vec3(0.0, 0.01, 0.05), night);
 	COLOR = vec4(c, 1.0);
 }

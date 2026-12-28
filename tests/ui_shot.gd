@@ -13,6 +13,19 @@ func _ready() -> void:
 	var h = main.hud
 	h._cart_add("product", "flakes")
 	Game.bills.append({"kind": "Water", "amount": 20.0, "issued": Game.day, "due": Game.day + 3, "paid": false, "late": false})
+	if OS.get_environment("RICH") != "":          # a store that has been running for a while
+		Game.money = 4820.0
+		Game.today.merge({"revenue": 612.4, "customers": 31, "items_sold": 44, "fish_sold": 19, "stock_spent": 210.0, "other_spent": 80.0, "complaints": {"Tank is dirty": 2}}, true)
+		Game.accrued = {"Electricity": 42.0, "Water": 18.0, "Rent": 90.0}
+		Game.stats["customers"] = 31
+		for q in [["discus", 1], ["sponge_filter", 1], ["hob_filter", 2]]:
+			if Data.FISH.has(q[0]) or Data.PRODUCTS.has(q[0]):
+				h._cart_add("fish" if Data.FISH.has(q[0]) else "product", q[0], )
+		for k in Data.PRODUCTS.keys().slice(0, 9):
+			Game.backstock[k] = 6
+		main.social.publish_own("", "Fresh neons in the big tank today!", 6.0)
+		for q in [["reefkid_92", "#d85a8a", "Got two guppies here and they are dancing around already. Super clean tanks!", 5], ["old_man_pike", "#4a8ad8", "Nice shop, but the line was a bit long.", 3], ["mossball", "#3aa870", "They helped me pick a filter. Thank you!!", 5]]:
+			Game.posts.push_front({"id": Game.next_uid(), "user": q[0], "color": q[1], "text": q[2], "stars": q[3], "day": 1, "min": 700.0, "likes": 14, "liked": q[3] == 5, "photo": ""})
 	var only := OS.get_environment("ONLY").split(",", false)
 	for nm in ["hud", "desk", "Shop", "Equipment", "Prices", "Upgrades", "Expansion", "Staff", "Bills", "Decorate", "FinFeed", "Achievements", "Store", "pause", "gfx", "keys", "tank", "storage", "report", "help", "things"]:
 		if not only.is_empty() and not nm in only:

@@ -20,7 +20,7 @@ static func start(b: MeshInstance3D, chunky: bool, fall := 0.0) -> void:
 	var s: Vector3 = b.mesh.get_aabb().size * b.scale
 	b.set_meta("surf", {"v": Vector2.ZERO, "r": clampf((s.x + s.z) * 0.25, 0.0015, 0.012), "spin": randf_range(-0.6, 0.6), "yaw": b.rotation.y,
 		"rock": Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized() * (0.25 if chunky else 0.55), "t": randf() * 9.0, "chunk": chunky, "dip": randf() * TAU,
-		"soak": 0.0, "plunge": 0.006 if chunky else 0.0, "n": 0, "v0": fall})
+		"soak": 0.0, "on": randf() * 0.0009, "plunge": 0.006 if chunky else 0.0, "n": 0, "v0": fall})
 
 ## Every floating piece of a tank, once a frame.
 static func step(tank, list: Array, delta: float) -> void:
@@ -66,12 +66,12 @@ static func step(tank, list: Array, delta: float) -> void:
 				var touch: float = float(s.r) + (float(so.r) if so != null else 0.004)
 				if l < 0.00001:
 					push += Vector2(randf() - 0.5, randf() - 0.5) * 0.02
-				elif l < touch:                      # side by side, never through each other
-					shift -= d / l * (touch - l) * 0.45
+				elif l < touch * 0.94:                      # side by side, never through each other
+					shift -= d / l * (touch * 0.94 - l) * 0.5       # an edge may lie on an edge
 					if so != null:
 						s.v = (s.v as Vector2).lerp(so.v, minf(1.0, dt * 5.0))       # a raft drifts as one
 				elif l < touch + REACH:
-					push += d / l * 0.042 * exp(-(l - touch) / (CAPILLARY * 2.0))
+					push += d / l * 0.042 * exp(-maxf(l - touch, 0.0) / (CAPILLARY * 2.0))
 		# the climbing water at the glass draws airy flakes in
 		var soaked := clampf(float(s.soak), 0.0, 1.0)
 		var gx := hx - absf(p.x)
@@ -97,7 +97,7 @@ static func step(tank, list: Array, delta: float) -> void:
 			if l < reach * 1.8:
 				push += (Vector2(f.vel.x, f.vel.z) * 0.45 + d / maxf(l, 0.001) * 0.012) * exp(-pow(l / reach, 2.0))
 		s.v = (s.v as Vector2).lerp((want + push).limit_length(0.16), minf(1.0, dt * (4.0 if s.chunk else 9.0)))
-		at += (s.v as Vector2) * dt + shift.limit_length(0.25 * dt)
+		at += (s.v as Vector2) * dt + shift.limit_length(0.4 * dt)
 		p.x = clampf(at.x, -hx, hx)
 		p.z = clampf(at.y, -hz, hz)
 		# rocking to rest, then taking on water
@@ -111,7 +111,7 @@ static func step(tank, list: Array, delta: float) -> void:
 		var slope := (tip + rock + lean.limit_length(0.35))
 		s.yaw += (float(s.spin) * 0.35 + (s.v as Vector2).length() * 6.0 * signf(s.spin)) * dt
 		s.plunge = lerpf(float(s.plunge), 0.0, minf(1.0, dt * 7.0))
-		p.y = top + 0.0006 + clampf(lift, -0.004, 0.004) - float(s.plunge) * absf(cos(s.t * 11.0)) - dive * 0.005 - (0.002 if s.chunk else 0.0)
+		p.y = top + 0.0009 + float(s.on) * (1.0 - s.soak * 0.7) + clampf(lift, -0.004, 0.004) - float(s.plunge) * absf(cos(s.t * 11.0)) - dive * 0.005 - (0.002 if s.chunk else 0.0)
 		b.position = p
 		b.quaternion = Quaternion(Vector3(slope.y, 0, -slope.x).normalized(), slope.length()) * Quaternion(Vector3.UP, s.yaw) if slope.length() > 0.0001 else Quaternion(Vector3.UP, s.yaw)
 		if not s.chunk and s.soak > 0.55 and not s.has("wet"):
@@ -152,6 +152,6 @@ static func _draw_skin(tank, list: Array, show: bool) -> void:
 	for i in range(n):
 		var b: MeshInstance3D = list[i]
 		var s: Dictionary = b.get_meta("surf")
-		var r: float = float(s.r) * 1.05 + CAPILLARY * 0.75
+		var r: float = float(s.r) * 0.95 + CAPILLARY * 0.55
 		r *= clampf(float(b.get_meta("float", 0.0)) / 0.25, 0.05, 1.0)
 		mi.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(r, 1, r)), Vector3(b.position.x, tank.water_h + 0.0004, b.position.z)))

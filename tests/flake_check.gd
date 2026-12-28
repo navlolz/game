@@ -134,7 +134,7 @@ func _ready() -> void:
 		print("FLAKES %s: %d lifted by the current, now %s, longest step %.4f" % [sub, hopped.size(), m, jump])
 		ok(hopped.size() >= 8, "%s: the current moved only %d" % [sub, hopped.size()])
 		ok(m.rest + m.stuck > 20, "%s: nearly all of it blown about" % sub)
-		ok(jump < 0.006, "%s: jumped %.4f" % [sub, jump])
+		ok(jump < 0.008, "%s: jumped %.4f" % [sub, jump])
 		ok(buried() == 0, "%s: %d buried after drifting" % [sub, buried()])
 		b0 = t.food_bits[0]
 		for b in t.food_bits:

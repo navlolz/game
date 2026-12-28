@@ -14,7 +14,7 @@ var tank
 var main
 var cam: Camera3D
 var overlay: Control
-var info: RichTextLabel
+var info: Label
 var pad: Node3D
 var sponge: MeshInstance3D
 var sponge_mat: ShaderMaterial
@@ -94,6 +94,7 @@ func _aim_camera() -> void:
 	cam.far = 60.0
 	cam.transform = Transform3D(Basis.looking_at(c - from, Vector3.UP), from)
 	cam.make_current()
+	tank.cared_for = true
 
 # ------------------------------------------------------------------ what there is to clean
 ## The shader draws the algae; this is the same rule without its fine noise: thickest along the edges.
@@ -199,42 +200,46 @@ func _build_overlay() -> void:
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pc := PanelContainer.new()
-	pc.position = Vector2(12, 112)
-	pc.custom_minimum_size = Vector2(340, 0)
-	overlay.add_child(pc)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	pc.add_child(v)
-	var title := Label.new()
-	title.text = "Scrub the Glass"
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(0.7, 1.0, 0.7))
-	v.add_child(title)
-	info = RichTextLabel.new()
-	info.bbcode_enabled = true
-	info.fit_content = true
-	info.scroll_active = false
-	info.custom_minimum_size = Vector2(320, 0)
-	info.add_theme_font_size_override("normal_font_size", 17)
-	info.add_theme_font_size_override("bold_font_size", 17)
+	var r := Fun.game_panel("Scrub the Glass", "sponge", Fun.GREEN, 344)
+	overlay.add_child(r[0])
+	var v: VBoxContainer = r[1]
+	v.add_child(Fun.keys([[["Left mouse"], "hold and wipe"]]))
+	var m := Fun.meter("check", "Clean", Fun.TEAL)
+	bar = m[1]
+	num = m[2]
+	v.add_child(m[0])
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	spots_chip = Fun.chip("", Fun.PAPER, Fun.INK, "leaf", 16)
+	streak_chip = Fun.chip("", Fun.YELLOW, Fun.INK, "star", 16)
+	row.add_child(spots_chip)
+	row.add_child(streak_chip)
+	v.add_child(row)
+	info = Fun.small("Rub back and forth over dark spots", Color(1, 0.96, 0.88), 19)
 	v.add_child(info)
-	var b := Button.new()
+	var b := Fun.done(Button.new())
 	b.text = "Done [E]"
 	b.pressed.connect(func(): main.hud.close_panel())
 	v.add_child(b)
 
+var bar: Fun.Gauge
+var num: Label
+var spots_chip: PanelContainer
+var streak_chip: PanelContainer
+var _streak_was := 0
+
 func _update_overlay() -> void:
 	if info == null:
 		return
-	var s := "[b]Hold left mouse[/b] and wipe the algae off.\n"
-	if not spots.is_empty():
-		s += "Rub back and forth over the dark spots.\n"
-	s += "\nGlass cleaned: [b]%d%%[/b]\n" % int(cleaned_fraction() * 100.0)
-	s += "Hard spots left: [b]%d[/b]\n" % spots.size()
-	s += "Streak: [b]%d[/b]" % streak
-	if s != info.text:
-		info.text = s
+	var c: float = cleaned_fraction()
+	bar.put(c, Fun.TEAL if c < 0.95 else Fun.GREEN)
+	num.text = "%d%%" % int(c * 100.0)
+	info.modulate.a = 0.0 if spots.is_empty() else 1.0
+	spots_chip.get_meta("label").text = "%d hard spots" % spots.size()
+	streak_chip.get_meta("label").text = "Streak %d" % streak
+	if streak > _streak_was:
+		Fun.pop(streak_chip)
+	_streak_was = streak
 
 # ------------------------------------------------------------------ input
 func _unhandled_input(event: InputEvent) -> void:
@@ -482,6 +487,8 @@ func _spotless() -> void:
 	Game.emit_signal("notify", "Crystal clear! Best streak: %d." % best, Color(0.7, 1, 0.8))
 
 func finish() -> void:
+	if is_instance_valid(tank):
+		tank.cared_for = false
 	if finished:
 		return
 	finished = true
