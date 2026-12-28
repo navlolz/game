@@ -13,6 +13,7 @@ func setup(p_main, p_info: Dictionary) -> void:
 	info = p_info
 	type = info.type
 	walk_speed = Staff.walk(info)
+	polite = true
 	if not info.has("look"):
 		info.look = randi() % 1000000
 	dress(type, int(info.look))
@@ -113,6 +114,8 @@ func _aquarist(delta: float) -> void:
 					resting = true
 					state = "to_back"
 					go_to(main.aquarist_rest_point())
+				elif not arrived:
+					state = "to_back"
 				return
 			resting = false
 			if task.kind == "fishbox":
@@ -121,11 +124,14 @@ func _aquarist(delta: float) -> void:
 				go_to(task.box.global_position)
 				return
 			state = "going"
-			go_to(task.tank.approach_point())
+			go_to(main.stand_at(task.tank, global_position, self))
 		"to_back":
+			wait_t -= delta
 			if arrived:
 				face(main.storage_rack_pos)
 				state = "idle"
+			elif wait_t <= 0.0:
+				state = "idle"          # something may have come up on the way
 		"going":
 			if not is_instance_valid(task.tank):
 				_release_task()
@@ -155,7 +161,7 @@ func _aquarist(delta: float) -> void:
 				fish_box = b
 				say("Bringing %s to a tank" % Data.FISH[b.content.id].name, 2.0, Color(0.7, 0.9, 1))
 				state = "carry_fish"
-				go_to(task.tank.approach_point())
+				go_to(main.stand_at(task.tank, global_position, self))
 		"carry_fish":
 			if fish_box == null or not is_instance_valid(task.tank):
 				_drop_fish_box()
@@ -191,7 +197,7 @@ func _aquarist(delta: float) -> void:
 				task.tank = t2
 				t2.set_meta("claimed", self)
 				state = "carry_fish"
-				go_to(t2.approach_point())
+				go_to(main.stand_at(t2, global_position, self))
 				return
 			say("No room for more %s" % Data.FISH[sp].name, 2.5, Color(1, 0.8, 0.5))
 			state = "box_to_back"
@@ -223,7 +229,7 @@ func _release_task() -> void:
 			task.tank.remove_meta("claimed")
 	task = {}
 	state = "idle"
-	wait_t = 1.0
+	wait_t = 0.4
 
 # ------------------------------------------------------------------ stocker
 func _stocker(delta: float) -> void:
@@ -231,6 +237,11 @@ func _stocker(delta: float) -> void:
 		"idle":
 			wait_t -= delta
 			if wait_t > 0.0:
+				return
+			if _next_load():
+				return
+			if not flats.is_empty():
+				_to_bin()
 				return
 			task = main.find_stock_task(self)
 			if task.is_empty():
@@ -240,6 +251,8 @@ func _stocker(delta: float) -> void:
 					resting = true
 					state = "to_back"
 					go_to(main.stocker_rest_point(self))
+				elif not arrived:
+					state = "to_back"
 				return
 			resting = false
 			if task.get("kind", "stock") == "trash":
@@ -255,9 +268,12 @@ func _stocker(delta: float) -> void:
 			state = "to_storage"
 			go_to(main.storage_point)
 		"to_back":
+			wait_t -= delta
 			if arrived:
 				face(main.storage_rack_pos)
 				state = "idle"
+			elif wait_t <= 0.0:
+				state = "idle"          # something may have come up on the way
 		"to_box":
 			wait_t -= delta
 			if not is_instance_valid(task.box) or task.box.get_parent() != main.box_root or wait_t <= 0.0:
@@ -320,7 +336,8 @@ func _stocker(delta: float) -> void:
 				add_child(f)
 				f.position = Vector3(0, 1.0, -0.4)      # where the box was
 				_take_flat(f)
-				_to_bin()
+				if not _next_load():
+					_to_bin()
 		"to_bin":
 			if arrived:
 				face(main.recycling.global_position)
@@ -355,9 +372,10 @@ func _stocker(delta: float) -> void:
 				say("Got %d %s" % [task.qty, Data.item_name(task.pid)], 2.0)
 				carried = main.spawn_box({"type": "product", "id": task.pid, "count": task.qty}, global_position)
 				_carry(carried)
+				_load_more(task.shelf)
 				state = "to_shelf"
 				_fumble()
-				go_to(task.shelf.approach_point())
+				go_to(main.stand_at(task.shelf, global_position, self))
 		"to_shelf":
 			if not is_instance_valid(task.shelf):
 				Game.backstock[task.pid] = Game.backstock.get(task.pid, 0) + task.qty
@@ -424,6 +442,51 @@ func _carry(b) -> void:
 	b.position = Vector3(0, 1.0, -0.38)
 	b.rotation = Vector3.ZERO
 
+## One trip, more than one shelf: a second carton on top (a third for a strong back) for the nearest other gap.
+## Its goods stay in storage until its turn comes, so nothing is lost if the day ends halfway.
+var more := []       # [task, box]
+func _load_more(first) -> void:
+	for k in range(2 if Staff.has(info, "strong_back") else 1):
+		var t: Dictionary = main.next_gap(first.global_position)
+		if t.is_empty():
+			return
+		var b = main.spawn_box({"type": "product", "id": t.pid, "count": t.qty}, global_position)
+		_carry(b)
+		b.position.y = 1.0 + 0.32 * (k + 1)
+		more.append([t, b])
+
+func _next_load() -> bool:
+	while not more.is_empty():
+		var m: Array = more.pop_front()
+		var t: Dictionary = m[0]
+		var have: int = int(Game.backstock.get(t.pid, 0))
+		var gap := 0
+		if is_instance_valid(t.shelf):
+			var sl: Dictionary = t.shelf.sd.slots[t.slot]
+			if sl.pid == t.pid:
+				gap = Data.slot_capacity(t.pid) - int(sl.count)
+		t.qty = mini(mini(int(t.qty), have), gap)
+		if t.qty <= 0 or not is_instance_valid(m[1]):
+			main.stock_claims.erase(t.key)
+			if is_instance_valid(m[1]):
+				m[1].queue_free()
+			continue
+		Game.backstock[t.pid] = have - int(t.qty)
+		if Game.backstock[t.pid] <= 0:
+			Game.backstock.erase(t.pid)
+		task = t
+		carried = m[1]
+		carried.content.count = int(t.qty)
+		carried.show_left(int(t.qty))
+		create_tween().tween_property(carried, "position", Vector3(0, 1.0, -0.38), 0.3)
+		for q in range(more.size()):
+			if is_instance_valid(more[q][1]):
+				create_tween().tween_property(more[q][1], "position", Vector3(0, 1.32 + 0.32 * q, -0.38), 0.3)
+		state = "to_shelf"
+		go_to(main.stand_at(t.shelf, global_position, self))
+		return true
+	return false
+
 func _drop_carried() -> void:
 	if carried != null and is_instance_valid(carried):
 		carried.queue_free()
@@ -435,7 +498,7 @@ func _take_flat(f: Node3D) -> void:
 		f.reparent(self)
 	flats.append(f)
 	var tw := f.create_tween().set_parallel()
-	tw.tween_property(f, "position", Vector3(0, 0.95 + flats.size() * 0.016, -0.36), 0.25)
+	tw.tween_property(f, "position", Vector3(0, (0.95 if more.is_empty() else 0.79) + flats.size() * 0.016, -0.36), 0.25)
 	tw.tween_property(f, "rotation", Vector3(0, 0.1 * (flats.size() % 3 - 1), 0), 0.25)
 
 func _to_bin() -> void:
@@ -451,7 +514,7 @@ func _release_stock() -> void:
 		task.box.remove_meta("claimed")
 	task = {}
 	state = "idle"
-	wait_t = 1.0
+	wait_t = 0.4
 
 ## Stock a stocker has taken off the storage rack and is carrying to a shelf: [pid, qty], or [].
 func held_stock() -> Array:

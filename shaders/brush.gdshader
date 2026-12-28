@@ -15,7 +15,7 @@ float vn(vec3 p) {
 		mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 void vertex() {
-	vcol = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
+	vcol = mix(COLOR.rgb / 12.92, pow((max(COLOR.rgb, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
 	lp = VERTEX;
 	float t = clamp(1.0 - VERTEX.z / 0.0115, 0.0, 1.0);
 	float k = t * t;

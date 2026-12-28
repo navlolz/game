@@ -43,8 +43,8 @@ void sky() {
 	vec3 hor_dusk = mix(vec3(0.95, 0.45, 0.25), vec3(1.0, 0.7, 0.4), max(sun_d, 0.0));
 	vec3 top_night = vec3(0.004, 0.008, 0.025);
 	vec3 hor_night = vec3(0.025, 0.035, 0.07);
-	float hz = pow(1.0 - up, 4.0);
-	vec3 dcol = mix(mix(top_day, hor_day, hz), mix(top_dusk, hor_dusk, pow(1.0 - up, 2.5)), dusk);
+	float hz = pow(clamp(1.0 - up, 0.0, 1.0), 4.0);
+	vec3 dcol = mix(mix(top_day, hor_day, hz), mix(top_dusk, hor_dusk, pow(clamp(1.0 - up, 0.0, 1.0), 2.5)), dusk);
 	vec3 ncol = mix(top_night, hor_night, hz);
 	vec3 col = mix(ncol, dcol, day);
 	// warm glow around the sun near the horizon
@@ -58,7 +58,7 @@ void sky() {
 		star *= smoothstep(0.0, 0.25, y);
 		vec3 star_c = mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.9, 0.75), h3(sc + 3.0));
 		col += star_c * star * 1.6 * night * (1.0 - storm * 0.97);
-		float band = exp(-pow(dot(dir, normalize(vec3(0.6, 0.3, 0.75))) * 3.2, 2.0));
+		float band = exp(-pow(abs(dot(dir, normalize(vec3(0.6, 0.3, 0.75)))) * 3.2, 2.0));
 		col += vec3(0.12, 0.13, 0.2) * band * fbm(dir.xz * 9.0 + dir.y * 4.0) * night * smoothstep(0.0, 0.3, y);
 	}
 	// --- sun disc and halo

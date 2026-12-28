@@ -8,7 +8,7 @@ varying vec3 vcol;
 void vertex() {
 	lp = VERTEX;
 	ln = NORMAL;
-	vcol = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
+	vcol = mix(COLOR.rgb / 12.92, pow((max(COLOR.rgb, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
 }
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) {
@@ -38,7 +38,7 @@ void fragment() {
 		float bend = fb(vec2(q.x * 2.2, q.y * 11.0)) * 0.05 + kn * 0.03;
 		float ring = (q.y + bend) * 150.0 + fb(vec2(q.x * 5.0, q.y * 40.0)) * 2.4;
 		g = 0.5 + 0.5 * sin(ring);
-		g = mix(pow(g, 1.6), fb(vec2(q.x * 7.0, q.y * 330.0)), 0.5);
+		g = mix(pow(max(g, 0.0), 1.6), fb(vec2(q.x * 7.0, q.y * 330.0)), 0.5);
 		g = mix(g, 0.0, kn * 0.9);
 		pore = smoothstep(0.66, 0.86, n(vec2(q.x * 42.0, q.y * 1500.0)));
 	}
@@ -61,7 +61,7 @@ void fragment() {
 			vec2 c = vec2(h(vec2(float(k), 11.0)) * 1.8 - 0.9, h(vec2(float(k), 13.0)) * 0.56 - 0.28);
 			float d = length(lp.xz - c), r = 0.034 + 0.014 * h(vec2(float(k), 17.0));
 			float a = atan(lp.z - c.y, lp.x - c.x);
-			float ringed = exp(-pow((d - r) / 0.0022, 2.0)) * smoothstep(0.2, 0.6, n(vec2(a * 1.4, float(k) * 5.0)));
+			float ringed = exp(-pow(abs(d - r) / 0.0022, 2.0)) * smoothstep(0.2, 0.6, n(vec2(a * 1.4, float(k) * 5.0)));
 			col *= 1.0 - 0.38 * ringed * worn;
 		}
 		// scratches

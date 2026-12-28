@@ -42,7 +42,7 @@ var tanks := []
 var shelves := []
 var basket_rack               # shopping baskets just inside the door
 var hand_truck                # carries up to eight boxes in one trip
-var jobs                      # advice, special orders, aquariums built to order
+var jobs                      # special orders, repairs, aquariums built to order
 var job_bench                 # the workbench and jobs board in the back room
 var decor_root: Node3D
 var placer                    # moves decorations around
@@ -1378,6 +1378,7 @@ func rebake_nav() -> void:
 		NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _use_nav.bind(nm, _bake_id))
 
 var _bake_id := 0
+var nav_version := 0         # people on their way look for a new route when it changes
 
 func _use_nav(nm: NavigationMesh, id: int) -> void:
 	if id != _bake_id:
@@ -1388,6 +1389,7 @@ func _use_nav(nm: NavigationMesh, id: int) -> void:
 	nav_region = NavigationRegion3D.new()
 	nav_region.navigation_mesh = nm
 	add_child(nav_region)
+	nav_version += 1
 	if old != null:
 		old.queue_free()
 
@@ -1485,7 +1487,8 @@ func find_tank_task(emp) -> Dictionary:
 	# good fish keepers feed little and often, poor ones wait until the fish are begging
 	var hungry: float = [40.0, 55.0, 48.0, 40.0, 34.0, 28.0][Staff.skill(emp.info, 1)] if emp is Node and "info" in emp else 40.0
 	var best := {}
-	var best_p := 0
+	var best_p := 0.0
+	var here: Vector3 = emp.global_position if emp is Node3D else Vector3.ZERO
 	for t in tanks:
 		if claimed_by_other(t, emp):
 			continue
@@ -1506,11 +1509,46 @@ func find_tank_task(emp) -> Dictionary:
 			p = 2; kind = "scrub"; label = "Scrubbing algae"
 		elif not t.replant_spot().is_empty():
 			p = 1; kind = "replant"; label = "Replanting"
-		if p > best_p:
-			best_p = p
+		# equally urgent: the closest one first, instead of criss-crossing the shop
+		var score := p - minf(here.distance_to(t.global_position), 60.0) * 0.015
+		if p > 0 and score > best_p:
+			best_p = score
 			best = {"tank": t, "kind": kind, "label": label}
 	if not best.is_empty():
 		best.tank.set_meta("claimed", emp)
+	return best
+
+## The best free spot to work at a tank or shelf, for somebody coming from `from`: in front of it, or a step to the
+## side when something (or somebody) is in the way.
+func stand_at(piece, from: Vector3, who = null) -> Vector3:
+	var mid: Vector3 = piece.approach_point()
+	if NavigationServer3D.map_get_iteration_id(nav_map) == 0:
+		return mid
+	var side: Vector3 = piece.global_basis.x.normalized()
+	var room := 0.45
+	if "W" in piece:
+		room = maxf(0.3, piece.W * 0.5 - 0.15)
+	var best := mid
+	var best_cost := INF
+	for k: float in [0.0, 0.5, -0.5, 1.0, -1.0]:
+		var p := mid + side * room * k
+		var q := NavigationServer3D.map_get_closest_point(nav_map, p)
+		var off := Vector2(q.x - p.x, q.z - p.z).length()
+		if off > 0.3:
+			continue
+		q.y = mid.y
+		var way := NavigationServer3D.map_get_path(nav_map, from, q, true)
+		if way.is_empty() or Vector2(way[-1].x - q.x, way[-1].z - q.z).length() > 0.3:
+			continue
+		var cost := absf(k) * 0.4 + off * 2.0
+		for i in range(1, way.size()):
+			cost += way[i].distance_to(way[i - 1])
+		for o in customers + staff_nodes + [player]:
+			if o != who and is_instance_valid(o) and Vector2(o.global_position.x - q.x, o.global_position.z - q.z).length() < 0.6:
+				cost += 1.5
+		if cost < best_cost:
+			best_cost = cost
+			best = q
 	return best
 
 ## Where the aquarist waits when no tank needs work: the back room, next to the storage rack.
@@ -1663,7 +1701,7 @@ func find_stock_task(_emp) -> Dictionary:
 			continue
 		if not Data.PRODUCTS.has(b.content.id):
 			continue
-		if haul == null:
+		if haul == null or _emp is Node3D and b.global_position.distance_to(_emp.global_position) < haul.global_position.distance_to(_emp.global_position):
 			haul = b
 		if sold_out.has(b.content.id):      # customers are asking for this one: it goes first
 			haul = b
@@ -1688,6 +1726,28 @@ func find_stock_task(_emp) -> Dictionary:
 				stock_claims[key] = true
 				return {"kind": "stock", "shelf": s, "slot": i, "pid": sl.pid, "qty": gap, "key": key}
 	return {}
+
+## Another half-empty slot that storage can fill, nearest to `from`: the stocker takes it along on the same trip.
+func next_gap(from: Vector3) -> Dictionary:
+	var best := {}
+	var near := INF
+	for s in shelves + vendors:
+		var d: float = s.global_position.distance_to(from)
+		if d >= near:
+			continue
+		for i in range(s.sd.slots.size()):
+			var sl: Dictionary = s.sd.slots[i]
+			var key := "%d_%d" % [s.fdata.uid, i]
+			if sl.pid == "" or stock_claims.has(key) or int(Game.backstock.get(sl.pid, 0)) <= 0:
+				continue
+			var gap: int = Data.slot_capacity(sl.pid) - int(sl.count)
+			if gap >= maxi(1, Data.slot_capacity(sl.pid) / 4):
+				near = d
+				best = {"kind": "stock", "shelf": s, "slot": i, "pid": sl.pid, "qty": mini(gap, int(Game.backstock[sl.pid])), "key": key}
+				break
+	if not best.is_empty():
+		stock_claims[best.key] = true
+	return best
 
 func stocker_rest_point(emp) -> Vector3:
 	# side by side in the back room when there are two

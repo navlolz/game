@@ -1,53 +1,5 @@
 class_name JobData
-## What customers ask: questions at the shelves, and the aquariums they want built for them.
-
-## [question, right answers, wrong answers, why]. One right answer that is on sale here is offered next to two wrong ones.
-const QUESTIONS := [
-	["There's green slime all over the inside of my glass. What takes it off?", ["algae_scraper"], ["net", "gravel_vac", "flakes", "heater_50"], "A scraper takes algae off glass in minutes."],
-	["What fish cleans algae and won't outgrow my 29 gallon tank?", ["pleco", "otocinclus"], ["fancy_goldfish", "neon_tetra", "betta", "comet"], "It spends its day grazing algae off the glass and wood."],
-	["My fish are covered in little white spots! Help!", ["medicine"], ["plant_fert", "flakes", "bacteria", "algae_wafers"], "White spots mean ich. Medicine cures it if you start early."],
-	["I'm filling my tank from the kitchen tap. What do I add so it's safe for fish?", ["conditioner"], ["plant_fert", "medicine", "test_kit", "bloodworms"], "Conditioner takes out the chlorine that burns their gills."],
-	["My tank is brand new. What gets the good bacteria going?", ["bacteria"], ["medicine", "plant_fert", "algae_scraper", "flakes"], "Starter bacteria turn fish waste into something harmless."],
-	["How do I find out if my water is safe?", ["test_kit"], ["thermometer", "net", "conditioner", "air_stone"], "You can't see ammonia. A test kit shows it."],
-	["My room gets cold in winter and I keep tetras in 10 gallons. What do I need?", ["heater_50"], ["led_basic", "air_stone", "filter_sponge", "thermometer"], "Tetras are tropical: they need steady warm water."],
-	["How can I check my tank isn't too cold?", ["thermometer", "thermometer_glass"], ["test_kit", "led_basic", "net", "conditioner"], "A few dollars, and you know the temperature at a glance."],
-	["I have baby shrimp and my filter keeps sucking them in. Which filter is safe?", ["filter_sponge"], ["filter_hob", "gravel_vac", "filter_canister", "heater_50"], "A sponge filter pulls gently, and shrimp even graze on it."],
-	["I want a filter that hangs on the back of my 29 gallon.", ["filter_hob"], ["filter_sponge", "air_pump", "heater_150", "filter_media"], "Easy to reach and plenty for a tank that size."],
-	["My filter is running but the water isn't as clear as it was. What should I replace?", ["filter_media"], ["heater_50", "net", "thermometer", "algae_wafers"], "Old media clogs up. Fresh media clears the water again."],
-	["My fish hang at the surface gasping. What puts more air in the water?", ["air_pump"], ["heater_150", "led_basic", "bloodworms", "algae_wafers"], "An air pump stirs the surface, and that brings in oxygen."],
-	["I have an air pump already. What makes the tiny bubbles?", ["air_stone"], ["filter_media", "net", "thermometer", "conditioner"], "The stone breaks the air up into fine bubbles."],
-	["There's dirt stuck down in my gravel. How do I get it out?", ["gravel_vac"], ["net", "algae_scraper", "air_stone", "bacteria"], "It lifts the dirt out while you change the water."],
-	["How do I move a fish without hurting it?", ["net"], ["algae_scraper", "gravel_vac", "air_stone", "test_kit"], "A soft net, and be quick about it."],
-	["What do I feed a pleco? It never comes up for flakes.", ["algae_wafers"], ["flakes", "betta_food", "goldfish_food", "bloodworms"], "Wafers sink right to where a pleco eats."],
-	["My corydoras never get any food, the others eat it all!", ["pellets"], ["flakes", "betta_food", "goldfish_food"], "Sinking pellets reach the bottom before the others notice."],
-	["What should I feed my betta every day?", ["betta_food"], ["goldfish_food", "algae_wafers", "pellets"], "Bettas eat meat, and these float right where they feed."],
-	["I'd like a treat for my betta, something it would hunt in the wild.", ["bloodworms", "frozen_brine"], ["algae_wafers", "goldfish_food", "plant_fert"], "Bettas love insects and larvae. Once or twice a week is plenty."],
-	["What's a good everyday food for guppies and tetras?", ["flakes"], ["algae_wafers", "goldfish_food", "bacteria"], "Flakes float, and small mouths can manage them."],
-	["What do I feed my kids' goldfish?", ["goldfish_food"], ["betta_food", "bloodworms", "medicine"], "Goldfish need more plants and less protein than tropical fish."],
-	["My plants are turning yellow. What do they need?", ["plant_fert"], ["medicine", "bacteria", "algae_scraper"], "Yellow leaves usually mean they've run out of nutrients."],
-	["I want a carpet of plants with lots of roots. What goes on the bottom?", ["aqua_soil"], ["gravel_pink", "gravel_blue", "crushed_coral"], "Plant soil feeds the roots. Coloured gravel doesn't."],
-	["I keep corydoras. What's soft enough for their whiskers?", ["gravel_white", "gravel_black"], ["crushed_coral", "gravel_blue", "gravel_pink"], "They dig with their faces, so smooth sand is kindest."],
-	["My room is dark and I kill every plant. Which one would survive?", ["plant_anubias", "plant_java_fern", "plant_java_moss"], ["plant_ludwigia", "plant_rotala", "plant_hairgrass", "led_rgb"], "It grows slowly and hardly needs any light."],
-	["I want a plant I can tie to driftwood instead of planting it.", ["plant_java_fern", "plant_anubias", "plant_java_moss"], ["plant_amazon_sword", "plant_vallisneria", "plant_crypt"], "It holds on to wood and rots if you bury it."],
-	["I need a tall plant to hide the back of my tank.", ["plant_vallisneria", "plant_amazon_sword", "plant_water_wisteria"], ["plant_moss_ball", "plant_java_moss", "plant_anubias"], "It grows right up to the surface."],
-	["Something fast-growing that soaks up fish waste?", ["plant_hornwort", "plant_water_wisteria"], ["plant_anubias", "plant_moss_ball", "decor_castle"], "Fast growers use up waste before algae can."],
-	["My daughter wants a round, fluffy plant she can hold.", ["plant_moss_ball"], ["plant_hornwort", "plant_vallisneria", "plant_amazon_sword"], "A marimo. Give it a gentle roll now and then."],
-	["My fish is shy. What could it hide in?", ["decor_skull", "decor_coconut", "decor_rock_cave", "decor_log", "decor_castle"], ["decor_diver", "decor_chest", "led_rgb"], "Fish that can hide feel safe, so you'll see them more."],
-	["I want a natural look, like the bottom of a river.", ["decor_driftwood", "decor_log"], ["decor_diver", "decor_castle", "gravel_pink"], "Wood gives you the river look right away."],
-	["Which of these can live in a 10 gallon tank?", ["guppy", "neon_tetra", "cherry_shrimp", "harlequin"], ["comet", "fancy_goldfish", "clown_loach", "angelfish"], "The others get far too big for 10 gallons."],
-	["I don't have a heater. Which fish is fine in cool water?", ["fancy_goldfish", "comet"], ["neon_tetra", "betta", "angelfish", "guppy"], "Goldfish like it cool. The others are tropical."],
-	["I want one fish with personality, all on its own in a small tank.", ["betta"], ["neon_tetra", "harlequin", "zebra_danio", "comet"], "A betta is happy alone. Those others need a group or a bigger tank."],
-	["I have neon tetras. Who could keep the bottom company?", ["cory"], ["comet", "tiger_barb", "fancy_goldfish"], "Corydoras are gentle and stay on the bottom. Get a few."],
-	["I keep killing fish. Which one is hard to get wrong?", ["zebra_danio", "platy", "cherry_barb"], ["neon_tetra", "otocinclus", "cardinal_tetra"], "Tough little fish that forgive beginner mistakes."],
-	["I want a whole shoal that swims together.", ["neon_tetra", "cardinal_tetra", "harlequin"], ["betta", "pleco", "mystery_snail"], "Six or more and they'll move as one."],
-	["I'd like something tiny that eats leftovers and leaves my plants alone.", ["cherry_shrimp", "amano_shrimp"], ["fancy_goldfish", "comet", "betta"], "Shrimp pick at leftovers and algae and leave healthy plants alone."],
-	["Is there anything slow and peaceful that eats algae? Not a fish.", ["mystery_snail"], ["zebra_danio", "tiger_barb", "betta"], "A mystery snail. Calm, tidy, and fun to watch."],
-	["I want to see my fish's colors better. My tank has no light.", ["led_basic", "led_full"], ["heater_50", "air_pump", "test_kit"], "A decent light makes the colors pop."],
-	["We're new to this. What's a good first tank for the living room?", ["kit_29", "kit_10"], ["betta_bowl", "net", "gravel_natural"], "A bigger tank is easier: the water stays steadier than in a bowl."],
-	["What salt do I mix for my reef tank?", ["salt_mix"], ["conditioner", "reef_supplement", "plant_fert"], "Reef salt has everything the ocean has, not just salt."],
-	["How do I measure how salty my water is?", ["refractometer"], ["thermometer", "test_kit", "wavemaker"], "One drop on the glass and you can read it off."],
-	["Which fish can live in a small saltwater tank?", ["clownfish", "firefish", "royal_gramma"], ["blue_tang", "neon_tetra", "foxface"], "It stays small and is happy in a cosy reef."],
-]
+## The aquariums customers want built for them.
 
 ## Aquariums built to order. likes: product ids that fit what they describe, per part.
 const BRIEFS := [

@@ -915,6 +915,8 @@ func load_game() -> bool:
 		decor.items = []
 		for it in dd.items:
 			if it.get("kind", "") in Data.DECOR_PLACED and Data.DECOR_KINDS[it.kind].has(it.get("id", "")):
+				if it.kind == "poster" and it.id == "koi" and absf(float(it.get("y", 0.0)) - 2.1) < 0.001 and absf(float(it.get("z", 9.0))) < 0.001:
+					it.y = 1.98       # it used to hang over the edge of the neon sign above it
 				decor.items.append(it)
 	else:
 		# older saves had numbered poster spots

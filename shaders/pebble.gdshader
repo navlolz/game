@@ -87,7 +87,7 @@ void fragment() {
 		vec3 q = op + id * 20.0 + 20.0;
 		// real stone, projected from three sides (every pebble gets its own piece of it)
 		float big = noise(q * 1.5);
-		vec3 side = pow(abs(normalize(op)), vec3(4.0));
+		vec3 side = pow(abs(normalize(op + vec3(1e-5))) + 1e-4, vec3(4.0));
 		side /= side.x + side.y + side.z;
 		vec3 t = q * (make == 3 ? 0.3 : 0.2);
 		vec3 scan = texture(rock, t.zy).rgb * side.x + texture(rock, t.xz).rgb * side.y + texture(rock, t.xy).rgb * side.z;
@@ -129,7 +129,7 @@ void fragment() {
 		float det = dot(dx, r1);
 		float size = length(fwidth(VERTEX)) / max(length(fwidth(op)), 0.0001);
 		vec3 grad = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2) * size;
-		NORMAL = normalize(abs(det) * NORMAL - grad * 0.42 * see);
+		NORMAL = normalize(max(abs(det), 1e-9) * NORMAL - grad * 0.42 * see);
 	}
 	col = mix(col, vec3(0.25, 0.3, 0.1), dirt * 0.5);
 	col *= mix(0.68, 0.62, sandy);          // looked at from above under the lamp: keep the colour, no glare

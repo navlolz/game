@@ -1,32 +1,27 @@
 class_name Jobs
 extends Node
-## Jobs only the owner can do: shoppers who ask for advice, special orders, aquariums built to order, and repairs.
+## Jobs only the owner can do: special orders, aquariums built to order, and repairs.
 ## Orders live in Game.jobs (saved). Goods that are packed wait on the workbench; the customer comes in for them
 ## and pays at the till like everybody else.
 
-const ASK_SECS := 45.0        # how long a shopper waits for an answer
 const SPECIAL_DAY := 3
 const SETUP_DAY := 5
-const REPAIR_DAY := 4
+const REPAIR_DAY := 3
+const MOST_REPAIRS := 2       # on the bench at the same time
 var main
-var asker = null
-var ask_left := 0.0
-var next_ask := 0.0           # game minute
-var question := {}
-var recent := []              # questions asked lately
+var next_drop := 0.0          # game minute somebody may bring in another repair
+var _wish_t := 1.0
 var _coming := {}             # job id -> seconds until the customer drops in
-var _told := false
 
 func setup(p_main) -> void:
 	main = p_main
 	Game.new_day.connect(func(_d): morning())
-	_plan_next_ask()
+	_plan_drop()
 
 # ------------------------------------------------------------------ the day's requests
 func morning() -> void:
-	drop_ask()
 	_coming.clear()
-	_plan_next_ask()
+	_plan_drop()
 	for j in Game.jobs.duplicate():
 		if j.state != "open":
 			continue
@@ -41,10 +36,11 @@ func morning() -> void:
 		new_special()
 	if Game.day >= SETUP_DAY and Game.day % 3 == SETUP_DAY % 3 and count("setup") == 0:
 		new_setup()
-	# one repair at a time, most days; two once the store is big
-	var most := 2 if Game.expansion >= 3 else 1
-	if Game.day >= REPAIR_DAY and count("repair") < most and randf() < 0.7:
-		new_repair()
+	# a repair every morning, now and then two
+	if repairs_open():
+		for k in range(2 if randf() < 0.35 else 1):
+			if count("repair") < MOST_REPAIRS:
+				new_repair()
 	changed()
 
 func count(kind: String) -> int:
@@ -98,7 +94,7 @@ func new_setup() -> Dictionary:
 func new_repair(gear := "", fault := "?") -> Dictionary:
 	var last: String = Game.stats.get("last_repair", "")
 	if gear == "":
-		var able := RepairBuild.GEAR.keys().filter(func(k): return Game.day >= int(RepairBuild.GEAR[k].day) and k != last \
+		var able := RepairBuild.GEAR.keys().filter(func(k): return maxi(Game.day, REPAIR_DAY) >= int(RepairBuild.GEAR[k].day) and k != last \
 			and not Game.jobs.any(func(j): return j.kind == "repair" and j.gear == k))
 		if able.is_empty():
 			return {}
@@ -211,6 +207,73 @@ func stock(id: String, type := "product") -> int:
 			if sl.pid == id:
 				n += int(sl.count)
 	return n
+
+## How many are on their way: ordered, or on the truck. And when the first of them gets here ("" = nothing coming).
+func coming(id: String, type := "product") -> int:
+	var n := 0
+	for o in _orders():
+		for it in o.items:
+			if it.type == type and it.id == id:
+				n += int(it.count) * _per_box(id, type)
+	return n
+
+func coming_at(id: String, type := "product") -> String:
+	for o in _orders():
+		if o.items.any(func(it): return it.type == type and it.id == id):
+			return ("tomorrow, " if int(o.arrive_day) > Game.day else "around ") + Game.fmt_time(float(o.arrive_min))
+	return ""
+
+func _orders() -> Array:
+	var out: Array = Game.pending_orders.duplicate()
+	if main.truck != null and is_instance_valid(main.truck) and not main.truck_order.is_empty() and not out.has(main.truck_order):
+		out.append(main.truck_order)
+	return out
+
+static func _per_box(id: String, type: String) -> int:
+	return int(Data.FISH[id].batch) if type == "fish" else int(Data.PRODUCTS[id].box)
+
+## Boxes to order for `short` more of them.
+static func boxes_for(id: String, type: String, short: int) -> int:
+	return maxi(1, ceili(float(short) / _per_box(id, type)))
+
+func can_order(id: String, type := "product") -> bool:
+	return Game.is_unlocked(Data.FISH[id].lic if type == "fish" else Data.PRODUCTS[id].lic)
+
+## Orders straight from the jobs board, at the same price as on the computer.
+func order(id: String, type: String, boxes: int) -> bool:
+	if not can_order(id, type) or not Game.place_order([{"type": type, "id": id, "count": boxes}]):
+		return false
+	changed()
+	return true
+
+## The part picked for an aquarium to order isn't in stock: it is ordered, and goes in by itself once it is here.
+func order_part(j: Dictionary, part: int, id: String) -> bool:
+	if coming(id) <= 0 and not order(id, "product", 1):
+		return false
+	if not j.has("wish"):
+		j["wish"] = {}
+	j.wish[str(part)] = id
+	changed()
+	return true
+
+func _wishes() -> void:
+	for j in Game.jobs:
+		if j.kind != "setup" or j.state != "open" or not j.has("wish"):
+			continue
+		for k in j.wish.keys():
+			var part := int(k)
+			var id: String = j.wish[k]
+			if j.parts[part] != "":
+				j.wish.erase(k)
+			elif stock(id) > 0 and place(j, part, id):
+				j.wish.erase(k)
+				Game.emit_signal("notify", "%s arrived: it's in the aquarium for %s." % [Data.item_name(id), j.who], Color(0.6, 1, 0.7))
+			elif coming(id) <= 0 and _boxes_any(id) == 0:
+				j.wish.erase(k)            # sold or used up meanwhile
+				changed()
+
+func _boxes_any(id: String) -> int:
+	return main.box_root.get_children().filter(func(b): return not b.is_queued_for_deletion() and b.content.get("id", "") == id).size() + int(main.player.held != null and is_instance_valid(main.player.held) and main.player.held.content.get("id", "") == id)
 
 func _take(id: String, type: String, want: int) -> int:
 	var got := 0
@@ -357,111 +420,35 @@ func paid(j: Dictionary, c) -> void:
 		Game.emit_signal("notify", "%s picked up the special order." % j.who, Color(0.6, 1, 0.7))
 	changed()
 
-# ------------------------------------------------------------------ advice
-func _plan_next_ask() -> void:
-	next_ask = maxf(Game.minutes, float(Game.OPEN_MIN)) + randf_range(45.0, 90.0) / (1.0 + 0.4 * Game.expansion)
-
 func _process(delta: float) -> void:
 	if main == null or not main.world_ready:
 		return
-	if asker != null:
-		var talking: bool = main.hud.current_panel != null and main.hud.current_panel.has_meta("advice")
-		if not is_instance_valid(asker) or asker.state != "ask":
-			drop_ask()
-		elif not talking:
-			ask_left -= delta
-			if ask_left <= 0.0:
-				asker.say("Never mind, I'll look around.", 2.5)
-				drop_ask()
+	if not Game.stats.has("repairs_open") and repairs_open():
+		Game.stats["repairs_open"] = 1
+		if count("repair") == 0:
+			new_repair()
+		if Game.stats.get("repaired", 0) == 0:
+			Game.emit_signal("notify", "You now fix equipment for customers! The first piece is on the workbench in the back room.", Color(1, 0.9, 0.5))
+	_wish_t -= delta
+	if _wish_t <= 0.0:
+		_wish_t = 1.0
+		_wishes()
 	if not Game.store_open:
 		return
 	_pickups(delta)
-	if asker == null and Game.minutes >= next_ask and Game.minutes < 19.0 * 60.0:
-		_find_asker()
+	# a finished repair doesn't leave you idle until tomorrow: people drop things off during the day too
+	if Game.minutes >= next_drop:
+		_plan_drop()
+		if repairs_open() and _waiting_repairs() == 0 and count("repair") < MOST_REPAIRS and Game.minutes < 18.0 * 60.0:
+			new_repair()
 
-func _find_asker() -> void:
-	if Game.staff_count("cashier") == 0:        # alone at the till there is no time to chat
-		next_ask = Game.minutes + 10.0
-		return
-	for c in main.customers:
-		if is_instance_valid(c) and c.job.is_empty() and c.state == "to_item" and c.current.get("kind", "") != "snack" \
-				and c.global_position.z < 4.3 and c.global_position.z > -5.0:
-			question = make_question()
-			if question.is_empty():
-				next_ask = Game.minutes + 30.0
-				return
-			asker = c
-			ask_left = ASK_SECS
-			c.ask()
-			Sfx.play_3d("chime", c.global_position + Vector3.UP * 1.5, -10.0, 1.4)
-			if not _told and Game.stats.get("advice_given", 0) == 0:
-				_told = true
-				Game.emit_signal("notify", "A customer has a question! Look for the yellow ? and talk to them.", Color(1, 0.9, 0.5))
-			return
+## From day 3 on, or as soon as somebody works at the till, at the tanks and at the shelves: then you have the time.
+static func repairs_open() -> bool:
+	return Game.day >= REPAIR_DAY or Game.stats.has("repairs_open") \
+		or Data.STAFF.keys().all(func(t): return Game.staff_count(t) > 0)
 
-## {text, options: [{id, kind, right}], why}: one right answer that is on sale here, two wrong ones.
-func make_question() -> Dictionary:
-	var here := {}
-	for a in main.available_items():
-		here[a.id] = a.kind
-	var able := []
-	for i in range(JobData.QUESTIONS.size()):
-		var q: Array = JobData.QUESTIONS[i]
-		if q[1].any(func(id): return here.has(id)) and q[2].filter(_known).size() >= 2:
-			able.append(i)
-	if able.is_empty():
-		return {}
-	var fresh := able.filter(func(i): return not i in recent)
-	if fresh.is_empty():
-		recent = recent.slice(-1)
-		fresh = able.filter(func(i): return not i in recent)
-	if fresh.is_empty():
-		fresh = able
-	var pick: int = fresh.pick_random()
-	recent.append(pick)
-	if recent.size() > 24:
-		recent.pop_front()
-	var qq: Array = JobData.QUESTIONS[pick]
-	var right: String = qq[1].filter(func(id): return here.has(id)).pick_random()
-	var wrong: Array = qq[2].filter(_known)
-	wrong.shuffle()
-	var opts := [{"id": right, "kind": here[right], "right": true}]
-	for id in wrong.slice(0, 2):
-		opts.append({"id": id, "kind": "fish" if Data.FISH.has(id) else "product", "right": false})
-	opts.shuffle()
-	return {"text": qq[0], "options": opts, "why": qq[3]}
+func _waiting_repairs() -> int:
+	return Game.jobs.filter(func(j): return j.kind == "repair" and j.state == "open").size()
 
-func _known(id: String) -> bool:
-	return Game.is_unlocked(Data.FISH[id].lic if Data.FISH.has(id) else Data.PRODUCTS[id].lic)
-
-## Returns whether it was the right answer. The shopper then goes and gets it.
-func answer(i: int) -> bool:
-	if asker == null or not is_instance_valid(asker) or asker.state != "ask":
-		return false
-	var o: Dictionary = question.options[i]
-	if o.right:
-		var w := {"kind": o.kind, "id": o.id, "qty": 1}
-		if o.kind == "fish" and Data.FISH[o.id].school:
-			w.qty = randi_range(3, 6)
-		asker.wants = asker.wants.filter(func(x): return x.id != o.id)
-		if asker.current.get("id", "") != o.id:
-			asker.wants.push_front(asker.current)
-		asker.current = {}
-		asker.wants.push_front(w)
-		asker.say("Perfect, thank you!", 3.0, Color(0.7, 1, 0.8))
-		Game.change_rep(0.5)
-		Game.track("advice_given")
-		Sfx.play("coin", -8.0, 1.2)
-	else:
-		asker.say("Hmm... I'm not so sure about that.", 3.0, Color(1, 0.8, 0.6))
-		Sfx.play("error", -14.0)
-	drop_ask()
-	return o.right
-
-## The question is over, answered or not: they get on with their shopping.
-func drop_ask() -> void:
-	var c = asker
-	asker = null
-	_plan_next_ask()
-	if c != null and is_instance_valid(c) and not c.is_queued_for_deletion():
-		c.asked()
+func _plan_drop() -> void:
+	next_drop = maxf(Game.minutes, float(Game.OPEN_MIN)) + randf_range(100.0, 170.0)

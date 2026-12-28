@@ -113,5 +113,5 @@ void fragment() {
 	float det = dot(px, r1);
 	float k = clamp(1.3 - fw * 90.0, 0.0, 1.0);
 	vec3 gr = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2) * k;
-	NORMAL = normalize(abs(det) * NORMAL - gr);
+	NORMAL = normalize(max(abs(det), 1e-9) * NORMAL - gr);
 }

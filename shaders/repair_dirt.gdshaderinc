@@ -33,7 +33,7 @@ void vertex() {
 	ln = NORMAL;
 	stuff = COLOR.a;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vcol = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
+	vcol = mix(COLOR.rgb / 12.92, pow((max(COLOR.rgb, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
 	vcol = vcol * vec3(0.9, 0.88, 0.84) + vec3(0.053, 0.052, 0.032) * (abs(COLOR.a - 0.4) < 0.03 ? 0.1 : 1.0);      // plastic is never pitch black under a lamp
 }
 
@@ -204,9 +204,9 @@ void gunk_look(float far, out vec3 col, out float thick, out float ro, out float
 			hard *= 0.45 + 0.75 * fbm(lp * 90.0);
 			// fainter lines from when it slowly dried out
 			float tide = 0.0;
-			tide = max(tide, exp(-pow((line - 0.66) / 0.006, 2.0)) * 0.8);
-			tide = max(tide, exp(-pow((line - 0.52) / 0.004, 2.0)) * 0.55);
-			tide = max(tide, exp(-pow((line - 0.31) / 0.005, 2.0)) * 0.65);
+			tide = max(tide, exp(-pow(abs(line - 0.66) / 0.006, 2.0)) * 0.8);
+			tide = max(tide, exp(-pow(abs(line - 0.52) / 0.004, 2.0)) * 0.55);
+			tide = max(tide, exp(-pow(abs(line - 0.31) / 0.005, 2.0)) * 0.65);
 			tide *= 0.35 + 0.9 * vn(lp * vec3(40.0, 5.0, 40.0));
 			// runs down from the crust
 			float run = smoothstep(0.52, 0.86, vn(vec3(lp.x * 120.0, lp.y * 5.0, lp.z * 120.0))) * 0.6 + smoothstep(0.6, 0.9, vn(vec3(lp.x * 320.0, lp.y * 9.0, lp.z * 320.0))) * 0.4;

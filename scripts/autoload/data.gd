@@ -310,7 +310,6 @@ var ACHIEVEMENTS := [
 	{"id": "fish_25", "name": "Fish Monger", "desc": "Sell 25 fish.", "stat": "fish_sold", "goal": 25, "reward": 15},
 	{"id": "fish_250", "name": "School's In", "desc": "Sell 250 fish.", "stat": "fish_sold", "goal": 250, "reward": 75},
 	{"id": "items_100", "name": "Stocked Up", "desc": "Sell 100 supplies.", "stat": "items_sold", "goal": 100, "reward": 30},
-	{"id": "advice_25", "name": "Ask the Expert", "desc": "Give 25 customers good advice.", "stat": "advice_given", "goal": 25, "reward": 40},
 	{"id": "jobs_10", "name": "Made to Order", "desc": "Finish 10 jobs from the jobs board.", "stat": "jobs_done", "goal": 10, "reward": 75},
 	{"id": "rev_1k", "name": "Four Figures", "desc": "Earn $1,000 in total sales.", "stat": "revenue", "goal": 1000, "reward": 20},
 	{"id": "rev_10k", "name": "Big Fish", "desc": "Earn $10,000 in total sales.", "stat": "revenue", "goal": 10000, "reward": 125},
@@ -659,7 +658,7 @@ const DECOR_START := {"wall": "grape", "trim": "teal", "floor": "carpet", "mural
 	{"kind": "neon", "id": "fish_pink", "x": 5.3, "y": 2.35, "z": -5.988, "yaw": 0.0},
 	{"kind": "neon", "id": "weed", "x": 7.988, "y": 1.95, "z": -4.0, "yaw": -PI * 0.5}, {"kind": "neon", "id": "fish_blue", "x": 7.988, "y": 2.15, "z": -2.7, "yaw": -PI * 0.5},
 	{"kind": "poster", "id": "neon", "x": -3.4, "y": 2.15, "z": -5.988, "yaw": 0.0}, {"kind": "poster", "id": "reef", "x": 2.5, "y": 2.15, "z": -5.988, "yaw": 0.0},
-	{"kind": "poster", "id": "koi", "x": -7.988, "y": 2.1, "z": 0.0, "yaw": PI * 0.5}, {"kind": "poster", "id": "plants", "x": 7.988, "y": 2.1, "z": 0.0, "yaw": -PI * 0.5}]}
+	{"kind": "poster", "id": "koi", "x": -7.988, "y": 1.98, "z": 0.0, "yaw": PI * 0.5}, {"kind": "poster", "id": "plants", "x": 7.988, "y": 2.1, "z": 0.0, "yaw": -PI * 0.5}]}
 
 ## Posters: drawn in code. bg = gradient top/bottom, fish = body colour, accent = fin/stripe colour.
 const POSTERS := {

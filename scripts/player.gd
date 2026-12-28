@@ -235,12 +235,6 @@ func _update_look() -> void:
 	_look_at_what()
 	if pushing != null and (look_target == null or look_target == pushing):
 		look_target = _box_near_truck(1.7)      # no need to aim over the truck: the box next to it will do
-	# you can walk right up to people, and then you'd look straight through the one with a question
-	if look_target == null and held == null and main.jobs != null and is_instance_valid(main.jobs.asker):
-		var d: Vector3 = main.jobs.asker.global_position - global_position
-		if Vector2(d.x, d.z).length() < 0.6:
-			look_target = main.jobs.asker
-
 	# a box of goods opens up in front of a shelf it can go on
 	if held != null and is_instance_valid(held) and held.content.type == "product" and look_target is Shelf and not look_target.from_behind(self) and look_target.accepts(held.content.id):
 		held.set_open(true)

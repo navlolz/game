@@ -150,7 +150,7 @@ func _build() -> void:
 	light.light_cull_mask = 0xFFFFF & ~WATER_LAYER
 	add_child(light)
 	spill = OmniLight3D.new()
-	spill.light_cull_mask = 0xFFFFF & ~GLASS_LAYER       # algae on the glass would burn out into a white-green spot
+	spill.light_cull_mask = 0xFFFFF & ~GLASS_LAYER & ~WATER_LAYER       # algae on the glass would burn out into a white-green spot
 	spill.position = Vector3(0, STAND_H + H * 0.5, D * 0.5 + 0.15)
 	spill.omni_range = maxf(W, 0.8) * 1.4
 	spill.omni_attenuation = 1.6

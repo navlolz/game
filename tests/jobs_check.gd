@@ -52,23 +52,17 @@ func _ready() -> void:
 		Game.achievements[a.id] = 1        # no rewards mixed in with the payments
 	RenderingServer.render_loop_enabled = OS.get_environment("SHOTS_DIR") == ""
 	var jobs = main.jobs
-	for q in JobData.QUESTIONS:
-		ok(q[1].size() >= 1 and q[2].size() >= 2, "too few answers: " + q[0])
-		for id in q[1] + q[2]:
-			ok(Data.PRODUCTS.has(id) or Data.FISH.has(id), "unknown item " + id)
-		for id in q[1]:
-			ok(not id in q[2], "both right and wrong: " + id)
 	for b in JobData.BRIEFS:
 		for i in range(6):
 			var key: String = JobData.PARTS[i][0]
 			for id in (JobData.CARE if key == "care" else b[key]):
 				ok(id in JobData.options(i) and Data.PRODUCTS.has(id), "%s: %s can't be picked" % [b.title, id])
 				ok(key == "tank" or Game.is_unlocked(Data.PRODUCTS[id].lic), "%s needs a licence for %s" % [b.title, id])
-	# nothing asked before a cashier is hired, and nothing on the board in the first days
+	# nothing on the board in the first days
 	Game.minutes = 9 * 60
 	Game.set_open(true)
 	await frames(10)
-	ok(Game.jobs.is_empty() and jobs.asker == null, "jobs on day one")
+	ok(Game.jobs.is_empty(), "jobs on day one")
 	Game.money = 5000.0
 	Game.hire("cashier")
 	await frames(5)
@@ -222,56 +216,5 @@ func _ready() -> void:
 				if int(s.sd.slots[i].count) == 0:
 					s.add(i, id, 6)
 					break
-	var asked := 0
-	for round in range(3):
-		main._spawn_customer()
-		c = main.customers[-1]
-		c.wants = [{"kind": "product", "id": "net", "qty": 1}, {"kind": "product", "id": "conditioner", "qty": 1}]
-		if c.state == "to_item":
-			c._next_item()
-		jobs.next_ask = 0.0
-		if not await until(func(): return jobs.asker != null, 60):
-			ok(false, "nobody asked anything")
-			break
-		asked += 1
-		c = jobs.asker
-		ok(c.get_prompt(main.player) != "", "no prompt on them")
-		if round == 2:      # nobody comes
-			ok(await until(func(): return jobs.asker == null, 60), "waits forever")
-			ok(c.state != "ask", "stuck asking")
-			break
-		# standing right inside them, looking away: still possible to talk
-		main.player.enabled = true
-		main.player.global_position = c.global_position + Vector3(0.05, 0, 0.05)
-		main.player.cam.rotation.x = 1.3        # at the ceiling, or a shelf in front would rightly win
-		await frames(4)
-		ok(main.player.look_target == c, "can't talk to them from up close")
-		main.hud.open_advice()
-		if round == 0:
-			main.player.global_position = c.global_position + Vector3(0, 0, 1.6)
-			await shot("jobs_advice")
-		var n: int = 0
-		for i in range(3):
-			if jobs.question.options[i].right == (round == 0):
-				n = i
-		var id: String = jobs.question.options[n].id
-		main.hud.current_panel.get_meta("picks")[n].pressed.emit()
-		main.hud.current_panel.get_meta("picks")[n].pressed.emit()
-		if round == 0:
-			await shot("jobs_advice_done")
-			ok(c.current.id == id, "went for %s, not %s" % [c.current, id])
-		main.hud.close_panel()
-		ok(jobs.asker == null and c.state != "ask", "question still open")
-		if round == 0:
-			ok(await until(func(): return not is_instance_valid(c) or c.cart.any(func(x): return x.id == id), 60), "didn't take the " + id)
-	ok(asked == 3, "asked %d times" % asked)
-	# closing time with a question open
-	main._spawn_customer()
-	jobs.next_ask = 0.0
-	await until(func(): return jobs.asker != null, 60)
-	c = jobs.asker
-	c.give_up()
-	await frames(5)
-	ok(jobs.asker == null and not is_instance_valid(c.ask_mark), "question mark left on somebody leaving")
 	print("JOBS OK" if bad == 0 else "JOBS FAIL")
 	get_tree().quit(bad)

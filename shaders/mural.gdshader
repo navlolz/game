@@ -123,13 +123,10 @@ void fragment() {
 		tide_line(x, y, aa, wall.rgb, trim.rgb, col);
 		rough = mix(rough, 0.45, panelling(x, y, 0.88, aa, col));
 	} else if (mode == 6) {
-		// wood behind the till up to the neon, then midnight blue, then deep teal on the far wall
-		bool boards = x < 12.0;
-		if (!boards && x < 20.0 + shop_r) { col = vec3(0.03, 0.05, 0.25); }
-		else if (!boards && x < 33.0 + shop_r) { col = vec3(0.015, 0.2, 0.215); }
-		col *= 0.9 + 0.35 * noise(vec2(x, y) * 30.0) * noise(vec2(x, y) * 3.0);      // rolled paint
-		rough = mix(rough, 0.5, panelling(x, y, boards ? 3.04 : 1.02, aa, col));
-		if (boards && y < 3.04) { col *= 0.8; }
+		// walnut boards all round the shop, up to the neon
+		col *= 0.9 + 0.35 * noise(vec2(x, y) * 30.0) * noise(vec2(x, y) * 3.0);      // rolled paint above them
+		rough = mix(rough, 0.5, panelling(x, y, 3.04, aa, col));
+		if (y < 3.04) { col *= 0.8; }
 		col = mix(col, vec3(0.03, 0.03, 0.04), cover(y - 0.13, aa));              // black skirting
 	} else {
 		rough = mix(rough, 0.45, panelling(x, y, 1.12, aa, col));

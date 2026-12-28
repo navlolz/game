@@ -117,7 +117,7 @@ func _update_overlay() -> void:
 
 # ------------------------------------------------------------------ the view
 const PANEL_W := 384.0        # screen taken by the panel on the left
-const NEAREST := 0.13
+const NEAREST := 0.36         # any closer and the tub is out of the picture
 var view_at := Vector3.ZERO   # the spot on the water you look at
 var view_dist := 1.5
 var view_yaw := 0.0
@@ -169,7 +169,7 @@ func _move_view(delta: float) -> void:
 	var near := 1.0 - clampf((dist - NEAREST) / maxf(_farthest() - NEAREST, 0.01), 0.0, 1.0)
 	var pitch := clampf(lerpf(0.72, 0.52, near * near) + float(_now[3]), 0.16, 1.35)
 	var back := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-	var c: Vector3 = tank.water_root.position + Vector3(at.x, tank.water_h - 0.12 * tank.H * (1.0 - near), at.z)
+	var c: Vector3 = tank.water_root.position + Vector3(at.x, tank.water_h - 0.12 * tank.H * (1.0 - near) + 0.055 * near * near, at.z)
 	var eye := c + back * dist
 	# never through the lid standing open at the back
 	eye.z = maxf(eye.z, -tank.D * 0.5 + 0.1)

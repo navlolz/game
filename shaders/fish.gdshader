@@ -397,7 +397,7 @@ void fragment() {
 		col *= 1.0 - 0.75 * on * smoothstep(0.3, 0.1, abs(g - 0.5));
 	}
 	float facing = clamp(dot(nn, VIEW), 0.0, 1.0);
-	float fres = pow(1.0 - facing, 3.0);
+	float fres = pow(clamp(1.0 - facing, 0.0, 1.0), 3.0);
 	// guanine shimmer: colour slides from scale to scale as you move
 	float shift = 0.5 + 0.5 * sin(facing * 9.0 + spark * 6.0 + z * 5.0);
 	col += irid * shift * (0.05 + 0.16 * spark) * shine * (1.0 - dead);

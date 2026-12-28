@@ -16,7 +16,6 @@ var reviewed := false
 var account := {}            # their FinFeed account (regulars come back with the same one)
 var has_basket := false      # one from the rack by the door
 var job := {}                # here for an order from the jobs board: it's waiting at the till
-var ask_mark: Node3D         # the question mark over their head
 var hands_mode := "carry"   # carry = basket + bags, counter = items put down, paid = shopping bag + bags
 
 func setup(p_main, p_wants: Array) -> void:
@@ -80,48 +79,6 @@ func _basket_process(delta: float) -> void:
 		else:
 			state = "leave"
 			go_to(main.exit_point)
-
-## Stops in the aisle with a question for the owner (see jobs.gd).
-func ask() -> void:
-	state = "ask"
-	go_to(global_position)
-	say("Excuse me, can you help me?", 6.0)
-	ask_mark = Node3D.new()
-	add_child(ask_mark)
-	var q := Mk.label(ask_mark, "?", 150, Vector3(0, 2.32, 0), Color(1, 0.86, 0.2), true)
-	q.outline_size = 26
-	var area := Area3D.new()
-	area.collision_layer = 2
-	area.collision_mask = 0
-	area.monitoring = false
-	area.set_meta("interact", self)
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.32
-	cap.height = 1.85
-	cs.shape = cap
-	cs.position.y = 0.92
-	area.add_child(cs)
-	ask_mark.add_child(area)
-
-## The question is settled, or nobody came: back to shopping.
-func asked() -> void:
-	if is_instance_valid(ask_mark):
-		ask_mark.queue_free()
-	ask_mark = null
-	if state != "ask":
-		return            # already leaving
-	if not current.is_empty():
-		wants.push_front(current)
-		current = {}
-	_next_item()
-
-func get_prompt(_player, _hit := Vector3.ZERO) -> String:
-	return "[E] Help this customer" if state == "ask" else ""
-
-func interact(_player, action: String, _hit := Vector3.ZERO) -> void:
-	if state == "ask" and action == "interact":
-		main.hud.open_advice()
 
 func _next_item() -> void:
 	if Game.locked_out:
@@ -558,11 +515,6 @@ func _process(delta: float) -> void:
 			if arrived:
 				say("Hi! I'm here for my order.", 3.5)
 				_next_item()
-		"ask":
-			if main.player:
-				face(main.player.global_position)
-			if is_instance_valid(ask_mark):
-				ask_mark.get_child(0).position.y = 2.32 + 0.05 * sin(Time.get_ticks_msec() * 0.005)
 		"thinking":
 			wait_t -= delta
 			if wait_t <= 0.0:

@@ -52,7 +52,7 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < _env("SECS", 45) * 1000:
 		if rng.randf() < 0.2:
-			main.jobs.next_ask = 0.0
+			main.jobs.next_drop = 0.0
 		await _step()
 		_audit()
 		steps += 1
@@ -111,9 +111,6 @@ func _step() -> void:
 				elif j.kind == "special" and j.type == "product":
 					Game.backstock[j.id] = int(Game.backstock.get(j.id, 0)) + 1
 		main.job_bench.open()
-	elif r < 0.625 and main.jobs.asker != null:
-		_use("advice")
-		main.hud.open_advice()
 	elif r < 0.63:
 		main.player.drop()
 	elif r < 0.66 and not main.tanks.is_empty():

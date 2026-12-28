@@ -18,7 +18,7 @@ void fragment() {
 		float f = float(k);
 		float x = 0.4 + 0.2 * f + (n(vec2(y * 2.2 - TIME * 0.45, f * 9.0)) - 0.5) * 0.7 * y;
 		float w = 0.045 + 0.1 * y;
-		a += exp(-pow((UV.x - x) / w, 2.0)) * n(vec2(y * 3.0 - TIME * 0.6, 4.0 + f * 5.0));
+		a += exp(-pow(abs(UV.x - x) / w, 2.0)) * n(vec2(y * 3.0 - TIME * 0.6, 4.0 + f * 5.0));
 	}
 	ALBEDO = vec3(1.0, 0.97, 0.92);
 	ALPHA = clamp(a * smoothstep(0.0, 0.12, y) * smoothstep(1.0, 0.35, y) * 0.3, 0.0, 1.0);

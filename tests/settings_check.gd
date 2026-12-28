@@ -64,7 +64,7 @@ func _ready() -> void:
 	main.hud._open_pause()
 	var quit_btn := false
 	for bt in main.hud.find_children("*", "Button", true, false):
-		if bt.text == "Main menu":
+		if bt.text .contains("main menu"):
 			quit_btn = true
 	print("Main menu button: ", quit_btn)
 	ok = ok and quit_btn

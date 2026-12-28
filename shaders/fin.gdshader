@@ -51,7 +51,7 @@ void fragment() {
 	float dark = step(0.7, hash(floor(sp) + 3.0)) * (1.0 - smoothstep(0.12, 0.2, d)) * smoothstep(0.3, 0.6, v) * spots;
 	col = mix(col, vec3(0.04, 0.04, 0.06), dark * 0.75);
 	// iridescent sheen depending on the viewing angle
-	float fres = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
+	float fres = pow(clamp(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.0);
 	col += vec3(0.25, 0.45, 0.6) * fres * 0.18;
 	ALBEDO = col * 0.7;
 	ALPHA = clamp(mix(0.35, 0.88, smoothstep(0.02, 0.35, v)) * mix(1.0, 0.45, smoothstep(0.82, 1.0, v)), 0.0, 1.0);

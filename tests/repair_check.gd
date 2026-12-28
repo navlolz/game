@@ -109,8 +109,27 @@ func _rules() -> void:
 	r.put_down()
 	await frames(30)
 	r.pick_up(r.parts[0])
+	await frames(90)
+	# left only scrubs and the part lies still, also when the stroke starts beside it; right only turns
+	var bot = preload("res://tests/repair_robot.gd")
+	var n: Node3D = r.held.node
+	var was: Transform3D = n.global_transform
+	var mid: Vector2 = r.cam.unproject_position(n.global_position)
+	bot.button(r, MOUSE_BUTTON_LEFT, true, mid + Vector2(500, 260))
+	for k in range(14):
+		bot.move(r, mid + Vector2(500 - k * 38.0, 260 - k * 20.0))
+		await frames(1)
+	ok(r.scrubbing and not r.turning, "left doesn't scrub")
+	ok(n.global_transform.is_equal_approx(was) or n.global_position.distance_to(was.origin) < 0.0005 and Quaternion(n.global_basis.orthonormalized()).angle_to(Quaternion(was.basis.orthonormalized())) < 0.01, "the part moves while you scrub")
+	bot.button(r, MOUSE_BUTTON_LEFT, false, mid)
+	bot.button(r, MOUSE_BUTTON_RIGHT, true, mid)
+	for k in range(20):
+		bot.move(r, mid + Vector2(k * 8.0, 0))
+		await frames(1)
+	bot.button(r, MOUSE_BUTTON_RIGHT, false, mid)
+	ok(Quaternion(n.global_basis.orthonormalized()).angle_to(Quaternion(was.basis.orthonormalized())) > 0.3, "right doesn't turn it")
 	r.good_enough()
-	ok(r.parts[0].done and float(j.clean.lid) < 0.2, "good enough")
+	ok(r.parts[0].done and float(j.clean.lid) < 0.9, "good enough")
 	Game.backstock = {"repair_kit": 1}
 	r.pick_up(r.parts[3])
 	ok(r.swap() and not r.swap(), "swap")

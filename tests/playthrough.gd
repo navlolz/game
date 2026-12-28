@@ -27,7 +27,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	p = main.player
 	if OS.get_environment("NOJOBS") == "1":
-		main.jobs.next_ask = 1e9
+		pass
 		main.jobs.set_process(false)
 		Game.new_day.connect(func(_d): Game.jobs.clear())
 	last_pos = p.global_position
@@ -182,9 +182,6 @@ func waiting() -> bool:
 func turn() -> void:
 	if Game.minutes >= 20 * 60 and Game.store_open and main.customers.size() < 3 or Game.minutes >= 22 * 60:
 		await sign_door()
-		return
-	if main.jobs.asker != null and is_instance_valid(main.jobs.asker) and p.held == null:
-		await advise()
 		return
 	if p.held != null:
 		await place_held()
@@ -733,7 +730,7 @@ func night() -> void:
 		if k != "report":
 			tot += spent[k]
 	var parts := []
-	for k in ["till", "carrying", "tanks", "advice", "special", "setup", "repair", "computer", "door", "idle", "closing"]:
+	for k in ["till", "carrying", "tanks", "special", "setup", "repair", "computer", "door", "idle", "closing"]:
 		parts.append("%s %d%%" % [k, int(round(100.0 * float(spent.get(k, 0.0)) / maxf(tot, 1.0)))])
 	print("DAY %2d  served %3d  sales %6.0f  stock %5.0f  wages+bills %5.0f  cash %6.0f  lvl %d  rep %3.0f  tanks %d shelves %d fish %d  | %s | walked %dm | %s" % [Game.day, t.customers, t.revenue,
 		t.stock_spent, float(t.bills_paid) + Game.employees.reduce(func(a, e): return a + Data.STAFF[e.type].wage, 0.0), Game.money, Game.level(), Game.reputation, main.tanks.size(), main.shelves.size(),
@@ -763,30 +760,6 @@ func night() -> void:
 
 # ------------------------------------------------------------------ jobs
 var job_totals := {}
-
-func advise() -> void:
-	doing = "advice"
-	var c = main.jobs.asker
-	await walk(c.global_position, 1.3)
-	if main.jobs.asker != c or not is_instance_valid(c):
-		return
-	if not await use(c, [c.global_position + Vector3(0, 1.4, 0), c.global_position + Vector3(0, 1.0, 0), c.global_position + Vector3(0, 0.6, 0)]):
-		fuss("could not talk to the customer who asked")
-		var hit = p.ray.get_collider()
-		print("TALK %s from %s, state %s, in the way: %s" % [c.global_position, p.global_position, c.state, hit.get_path() if hit != null else "nothing"])
-		await wait(1.0)
-		return
-	await wait(5.0)      # read and choose; now and then the wrong one
-	if main.hud.current_panel == null or not main.hud.current_panel.has_meta("picks"):
-		return
-	var picks: Array = main.hud.current_panel.get_meta("picks")
-	var want := randf() < 0.85
-	for i in range(3):
-		if main.jobs.question.options[i].right == want:
-			picks[i].pressed.emit()
-			break
-	await wait(1.5)
-	main.hud.close_panel()
 
 func to_bench() -> bool:
 	await walk(Vector3(6.3, 0, -8.35))

@@ -21,7 +21,7 @@ void fragment() {
 	vec2 g = vec2(wave(q + vec2(e, 0.0), TIME) - h, wave(q + vec2(0.0, e), TIME) - h) / (e * vec2(0.145, 0.095));
 	vec3 n = normalize(vec3(-g.x * 1.5, 1.0, -g.y * 1.5));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz) * (FRONT_FACING ? 1.0 : -1.0);
-	float f = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);
+	float f = pow(clamp(1.0 - abs(dot(NORMAL, VIEW)), 0.0, 1.0), 3.0);
 	ALBEDO = vec3(0.45, 0.72, 0.8);
 	ROUGHNESS = 0.04;
 	SPECULAR = 0.9;

@@ -76,6 +76,7 @@ var waiting_path := false
 
 func go_to(target: Vector3) -> void:
 	goal = target
+	_nav_seen = main.nav_version
 	path_i = 0
 	arrived = false
 	path = PackedVector3Array()
@@ -92,8 +93,29 @@ func _try_path() -> void:
 	waiting_path = false
 	path = p
 	path_i = 0
-	if path.size() > 0 and Vector2(path[-1].x, path[-1].z).distance_to(Vector2(goal.x, goal.z)) > 0.6:
+	# the goal lies off the floor map: the last bit straight on, but never through a shelf or a wall
+	if path.size() > 0 and Vector2(path[-1].x, path[-1].z).distance_to(Vector2(goal.x, goal.z)) > 0.6 and _clear(path[-1], goal):
 		path.append(goal)
+
+var _nav_seen := 0
+
+func _clear(a: Vector3, b: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(a + Vector3.UP * 0.5, b + Vector3.UP * 0.5, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+## The spot on the route `dist` further on: people look and turn towards where they are going to be, not at the next corner.
+func _ahead(dist: float) -> Vector3:
+	var at := global_position
+	for i in range(path_i, path.size()):
+		var p := Vector3(path[i].x, at.y, path[i].z)
+		var d := at.distance_to(p)
+		if d >= dist:
+			return at + (p - at) * (dist / d)
+		dist -= d
+		at = p
+	return at
+
+var _pace := 0.0             # walking speed right now: people start and stop, they don't slide off at full speed
 
 ## Fallback route through the doors, used only if navigation is unavailable for a while.
 func _door_route() -> PackedVector3Array:
@@ -146,6 +168,13 @@ func walk_process(delta: float) -> void:
 			return
 	_wait_total = 0.0
 	_around_truck(delta)
+	if not arrived and _nav_seen != main.nav_version:
+		_nav_seen = main.nav_version
+		_repath_in = 0.15          # somebody moved the furniture: look for the way again
+	if _repath_in > 0.0:
+		_repath_in -= delta
+		if _repath_in <= 0.0 and not arrived and not waiting_path:
+			_try_path()
 	if not arrived:
 		if path_i >= path.size():
 			arrived = true
@@ -153,7 +182,9 @@ func walk_process(delta: float) -> void:
 			var tgt: Vector3 = path[path_i]
 			tgt.y = global_position.y
 			var to := tgt - global_position
-			var step := walk_speed * delta
+			var left := to.length() if path_i == path.size() - 1 else 1.0
+			_pace = move_toward(_pace, minf(walk_speed, 0.45 + left * 3.5), delta * 5.0)
+			var step := _pace * delta
 			if to.length() <= step:
 				global_position = tgt
 				path_i += 1
@@ -161,9 +192,15 @@ func walk_process(delta: float) -> void:
 					arrived = true
 			else:
 				global_position += to.normalized() * step
-				face_dir = to
+				face_dir = _ahead(0.45) - global_position
+				if face_dir.length() < 0.05:
+					face_dir = to
 				moving = true
+	if not moving and arrived:
+		_pace = 0.0
 	_animate(moving, delta)
+
+var _repath_in := 0.0
 
 ## Someone left the hand truck in the way: step around it. Only the body moves aside, the route stays.
 var _aside := Vector3.ZERO
@@ -184,8 +221,38 @@ func _around_truck(delta: float) -> void:
 				elif off < 0.0:
 					side = -side
 				want = side * (0.95 - to.dot(side)) * clampf((1.4 - ahead) / 0.6, 0.0, 1.0)
+	if want == Vector3.ZERO and polite and not arrived and face_dir.length() > 0.01:
+		want = _around_people()
 	if want != Vector3.ZERO or _aside.length() > 0.001:
 		_aside = _aside.move_toward(want, delta * 1.6)
+
+var polite := false          # steps round shoppers and colleagues (staff)
+
+## Somebody stands or walks right in front: pass them on the side there is more room, as long as there is floor.
+func _around_people() -> Vector3:
+	var dir := face_dir.normalized()
+	var side := Vector3(-dir.z, 0, dir.x)
+	var best := Vector3.ZERO
+	var near := 1.5
+	for o in main.customers + main.staff_nodes + [main.player]:
+		if o == self or not is_instance_valid(o):
+			continue
+		var to: Vector3 = o.global_position - global_position
+		to.y = 0.0
+		var ahead := to.dot(dir)
+		var off := to.dot(side)
+		if ahead < -0.4 or ahead > near or absf(off) > 0.62:
+			continue
+		near = maxf(ahead, 0.0)
+		var s := -signf(off) if absf(off) > 0.08 else 1.0
+		if _aside.length() > 0.05:
+			s = signf(_aside.dot(side))
+		best = side * s * (0.62 - s * off) * clampf((1.5 - ahead) / 0.7, 0.0, 1.0)
+	if best == Vector3.ZERO:
+		return best
+	var p := global_position + best
+	var q := NavigationServer3D.map_get_closest_point(main.nav_map, p)
+	return Vector3(q.x - global_position.x, 0, q.z - global_position.z)
 
 var _wait_total := 0.0
 var reaching := false   # right arm held out in front
@@ -221,7 +288,7 @@ func _animate(moving: bool, delta: float) -> void:
 		var target_yaw := atan2(-face_dir.x, -face_dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 8.0, 0, 1))
 	if moving:
-		walk_t += delta * walk_speed * 5.0
+		walk_t += delta * maxf(_pace, 0.5) * 5.0
 	else:
 		walk_t = lerpf(walk_t, round(walk_t / PI) * PI, clampf(delta * 6.0, 0, 1))
 	crouch_k = move_toward(crouch_k, 1.0 if crouching else 0.0, delta * 1.7)

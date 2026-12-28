@@ -20,7 +20,7 @@ void fragment() {
 	float x = UV.x * 7.0 + (1.0 - UV.y) * 0.6 + sin(TIME * 0.3 + seed) * 0.25;
 	float bands = n1(x + t * 3.0) * n1(x * 2.3 - t * 2.0 + 5.0);
 	bands = smoothstep(0.12, 0.75, bands);
-	float fall = pow(1.0 - UV.y, 1.6);                   // QuadMesh UV.y is 0 at the top (surface)
+	float fall = pow(clamp(1.0 - UV.y, 0.0, 1.0), 1.6);                   // QuadMesh UV.y is 0 at the top (surface)
 	float side = smoothstep(0.0, 0.12, UV.x) * smoothstep(1.0, 0.88, UV.x);
 	ALBEDO = color.rgb * bands * fall * side * strength;
 }

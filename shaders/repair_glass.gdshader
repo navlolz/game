@@ -12,5 +12,5 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = ro;
 	EMISSION = lights(p.x) + shine;
-	ALPHA = clamp(max((COLOR.a > 0.25 ? 1.0 : COLOR.a) + 0.25 * pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0), max(p.z, p.y * 0.9)) + min(EMISSION.r, 1.0) * 0.6, 0.0, 1.0);
+	ALPHA = clamp(max((COLOR.a > 0.25 ? 1.0 : COLOR.a) + 0.25 * pow(clamp(1.0 - abs(dot(NORMAL, VIEW)), 0.0, 1.0), 3.0), max(p.z, p.y * 0.9)) + min(EMISSION.r, 1.0) * 0.6, 0.0, 1.0);
 }

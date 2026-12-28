@@ -37,7 +37,7 @@ void fragment() {
 	float ray = mix(smoothstep(0.2, 0.08, d), max(smoothstep(0.2, 0.08, d), smoothstep(0.24, 0.1, d2)) * 0.8, split);
 	ray = mix(ray, 0.35, clamp(w * 1.6 - 0.3, 0.0, 1.0));
 	ray *= 1.0 - 0.85 * smooth_skin;
-	vec3 col = pow(COLOR.rgb, vec3(2.2));
+	vec3 col = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	col = mix(col, edge.rgb, edge.a * smoothstep(0.35, 0.95, v));
 	float opaque = 0.0;
 	if (mark == 1) {
@@ -59,7 +59,7 @@ void fragment() {
 	if (mark == 8) opaque = smoothstep(0.7, 0.78, v) * smoothstep(0.1, 0.2, u);
 	col = mix(col, mark_col.rgb, opaque * mark_col.a);
 	col *= mix(1.06, 0.72, ray);
-	float fres = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
+	float fres = pow(clamp(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.0);
 	col += vec3(0.16, 0.22, 0.26) * fres * 0.5;
 	float skin = mix(solid, 1.0, smoothstep(0.35, 0.0, v)) * mix(1.0, 0.62, smoothstep(0.6, 1.0, v) * (1.0 - smooth_skin));
 	float al = mix(skin, min(1.0, skin + 0.35), ray);

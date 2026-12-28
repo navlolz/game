@@ -1,9 +1,5 @@
 extends Node
 ## Pictures of the panels beside the mini-games, the jobs board, a shopper's question and a tank's extra details.
-class Shopper extends Node3D:
-	var state := "ask"
-	var patience := 50.0
-
 func _ready() -> void:
 	RenderingServer.render_loop_enabled = false
 	var main = load("res://scenes/main.tscn").instantiate()
@@ -27,14 +23,6 @@ func _ready() -> void:
 			"more":
 				h.tank_more = true
 				h.open_tank(t)
-			"advice":
-				main.jobs.set_process(false)
-				main.jobs.asker = Shopper.new()
-				add_child(main.jobs.asker)
-				main.jobs.asker.global_position = main.player.global_position + Vector3(0, 0, 1)
-				main.jobs.question = {"text": "My neon tetras look pale and hide all day. What should I get them?", "why": "Neons feel safe among plants.",
-					"options": [{"id": "java_fern", "kind": "product", "right": true}, {"id": "guppy", "kind": "fish", "right": false}, {"id": "gravel_pink", "kind": "product", "right": false}]}
-				h.open_advice()
 			"jobs": main.job_bench.open()
 			"till": main.register.interact(main.player, "interact")
 		for i in range(70):
@@ -44,7 +32,6 @@ func _ready() -> void:
 			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("pan_%s.png" % nm))
 		RenderingServer.render_loop_enabled = false
-		main.jobs.asker = null
 		h.close_panel()
 		for i in range(20):
 			await get_tree().process_frame

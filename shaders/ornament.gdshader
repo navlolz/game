@@ -31,7 +31,7 @@ void fragment() {
 	float big = vn(p * 5.0);
 	float mid = vn(p * 17.0);
 	float grit = mix(0.5, vn(p * 55.0), fine);
-	vec3 col = pow(COLOR.rgb, vec3(1.9));   // vertex colours are stored as sRGB (kept a touch bright)
+	vec3 col = pow(max(COLOR.rgb, vec3(0.0)), vec3(1.9));   // vertex colours are stored as sRGB (kept a touch bright)
 	col = mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))), col, a > 0.9 ? 0.75 : 1.0);
 	float rough = 0.9;
 	float metal = 0.0;

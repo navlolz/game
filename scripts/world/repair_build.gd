@@ -8,28 +8,28 @@ const GLASS := preload("res://shaders/repair_glass.gdshader")
 
 ## name, item it is sold as (what the customer carries home), base pay, what can be wrong: [part, complaint, spare part]
 const GEAR := {
-	"hob": {"name": "hang-on-back filter", "item": "filter_hob", "pay": 40.0, "day": 4, "faults": [
+	"hob": {"name": "hang-on-back filter", "item": "filter_hob", "pay": 40.0, "day": 3, "faults": [
 		["impeller", "My filter hums, but no water comes out.", "repair_kit"],
 		["media", "The water comes out of my filter browner than it goes in.", "filter_media"],
 		["", "My filter still runs, but it hasn't been cleaned in three years.", ""]]},
-	"pump": {"name": "air pump", "item": "air_pump", "pay": 34.0, "day": 4, "faults": [
+	"pump": {"name": "air pump", "item": "air_pump", "pay": 34.0, "day": 3, "faults": [
 		["diaphragm", "My air pump buzzes like an angry bee and makes no bubbles.", "repair_kit"],
 		["stone", "My air pump makes one sad bubble a minute.", "air_stone"],
 		["", "My cat knocked the air pump into the pond.", ""]]},
-	"heater": {"name": "heater", "item": "heater_150", "pay": 32.0, "day": 5, "faults": [
+	"heater": {"name": "heater", "item": "heater_150", "pay": 32.0, "day": 3, "faults": [
 		["core", "My aquarium heater stays ice cold.", "repair_kit"],
 		["", "You can't see the glass of my heater any more, it's all limescale.", ""]]},
-	"canister": {"name": "canister filter", "item": "filter_canister", "pay": 60.0, "day": 7, "faults": [
+	"canister": {"name": "canister filter", "item": "filter_canister", "pay": 60.0, "day": 5, "faults": [
 		["impeller", "My canister filter rattles and nothing comes out.", "repair_kit"],
 		["media", "My canister filter smells like a swamp.", "filter_media"],
 		["", "I found this canister filter at a flea market. Can you get it going?", ""]]},
-	"tank": {"name": "old aquarium", "item": "kit_10", "pay": 60.0, "day": 8, "faults": [
+	"tank": {"name": "old aquarium", "item": "kit_10", "pay": 60.0, "day": 6, "faults": [
 		["lamp", "This was my grandpa's aquarium. The light is dead. Can you save it?", "led_basic"],
 		["", "This aquarium sat in a shed for 20 years. Can it be saved?", ""]]},
 }
 ## The old aquariums come in sizes; the bigger ones bring in more, once people know you.
 const TANKS := [
-	{"name": "7 gallon aquarium", "size": Vector3(0.42, 0.26, 0.24), "item": "kit_10", "pay": 60.0, "day": 8},
+	{"name": "7 gallon aquarium", "size": Vector3(0.42, 0.26, 0.24), "item": "kit_10", "pay": 60.0, "day": 6},
 	{"name": "20 gallon aquarium", "size": Vector3(0.76, 0.31, 0.31), "item": "kit_29", "pay": 72.0, "day": 10},
 	{"name": "29 gallon aquarium", "size": Vector3(0.76, 0.46, 0.31), "item": "kit_29", "pay": 86.0, "day": 13}]
 ## colours of the dirt, dark and light, and which kind it is for the shader

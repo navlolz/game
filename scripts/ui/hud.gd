@@ -249,10 +249,21 @@ func _first_steps() -> Array:
 		for f in tk.td.fish:
 			if f.sp == "guppy":
 				guppies = true
+	# staff may put the starter boxes away before you get to them: then that job is done too
+	var left := {}
+	var boxes: Array = main.box_root.get_children()
+	if main.player.held != null and is_instance_valid(main.player.held):
+		boxes.append(main.player.held)
+	if main.hand_truck != null:
+		boxes.append_array(main.hand_truck.find_children("*", "RigidBody3D", true, false))
+	for b in boxes:
+		if is_instance_valid(b) and not b.is_queued_for_deletion() and "content" in b:
+			left[b.content.get("id", "")] = true
+	var help: bool = main.world_ready and not Game.employees.is_empty()
 	return [
-		["Release the guppies into a tank (box in the back room)", guppies or st.get("fish_sold", 0) > 0],
-		["Plant the Java fern in a tank", st.get("plants_planted", 0) > 0],
-		["Put the skull in a tank", st.get("decor_placed", 0) > 0],
+		["Release the guppies into a tank (box in the back room)", guppies or st.get("fish_sold", 0) > 0 or help and not left.has("guppy")],
+		["Plant the Java fern in a tank", st.get("plants_planted", 0) > 0 or help and not left.has("plant_java_fern")],
+		["Put the skull in a tank", st.get("decor_placed", 0) > 0 or help and not left.has("decor_skull")],
 		["Flip the sign by the front door to OPEN", Game.store_open or st.get("customers", 0) > 0],
 		["Check out a customer at the register", st.get("customers", 0) > 0],
 		["Order stock on the back-room computer", st.get("orders", 0) > 0],
@@ -330,7 +341,7 @@ const HELP := {
 [b]Tank care:[/b] look at a tank and press {interact}. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!""",
 	"Growing": """[b]Grow:[/b] buy more tanks and shelves (Furniture tab), then carry the box to any spot on the floor: the wheel turns the piece, the arrow keys nudge it, [b]{interact}[/b] puts it down. [b]{move}[/b] moves anything you already have, fish and all. Buy upgrades, licenses, store expansions, and hire staff any time from the Staff tab.
 
-[b]Jobs only you can do:[/b] once a cashier works for you, shoppers with a yellow [b]?[/b] want advice: talk to them ({interact}) and pick the right answer, and they buy it. From day 3 people text you [b]special orders[/b], from day 4 they bring in [b]broken equipment to repair[/b] (take it apart, scrub every part, swap what is broken, switch it on), and from day 5 they ask for [b]aquariums built to order[/b]. All of it is on the [color=#9fe]jobs board[/color] on the right-hand wall of the back room. They come in, pick it up and pay at the till.
+[b]Jobs only you can do:[/b] from day 3 people text you [b]special orders[/b] and bring in [b]broken equipment to repair[/b], every day (take it apart, scrub every part, swap what is broken, switch it on). The repairs start sooner if you already have a cashier, an aquarist and a stocker. From day 5 they ask for [b]aquariums built to order[/b]. All of it is on the [color=#9fe]jobs board[/color] on the right-hand wall of the back room. They come in, pick it up and pay at the till.
 
 [b]Hand truck:[/b] the red platform truck in the back room carries [b]8 boxes in one trip[/b]. {interact} takes the handle, {interact} on a box loads it (hold it down to load everything nearby), {drop} lets go. Then take boxes off it right by the shelf, or press {secondary} at the storage rack to store them all.
 
@@ -651,16 +662,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_open_pause()
 		get_viewport().set_input_as_handled()
-	elif current_panel != null and current_panel.has_meta("advice") and event is InputEventKey and event.pressed and not event.echo:
-		# 1 / 2 / 3 answer, the interact key closes it afterwards
-		var picks: Array = current_panel.get_meta("picks", [])
-		var k: int = event.keycode - KEY_1
-		if k >= 0 and k < picks.size() and not picks[k].disabled:
-			picks[k].pressed.emit()
-			get_viewport().set_input_as_handled()
-		elif event.is_action_pressed("interact") and not picks.is_empty() and picks[0].disabled:
-			close_panel()
-			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("phone") and not report_open:
 		if current_panel != null and (current_panel.has_meta("feed") or current_panel.has_meta("phone")):
 			close_panel()
@@ -680,6 +681,10 @@ func _open_pause() -> void:
 	var go := Fun.with_icon(Fun.key(_btn("Back to the store", close_panel), Fun.BLUE), "door", 30)
 	go.custom_minimum_size.y = 58
 	v.add_child(go)
+	if not OS.has_feature("web"):
+		var quit := Fun.with_icon(Fun.key(_btn("Save and quit", save_and_quit), Fun.GREEN), "save", 30)
+		quit.custom_minimum_size.y = 58
+		v.add_child(quit)
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", Fun.card())
 	var cv := VBoxContainer.new()
@@ -715,14 +720,9 @@ func _open_pause() -> void:
 				close_panel()
 				help_panel.visible = true)],
 			[_btn("Export save", export_save_file), _btn("Import save", import_save_file)]]
-	var out := [_btn("Main menu", save_and_quit_to_menu)]
-	if not OS.has_feature("web"):
-		out.append(_btn("Quit game", func():
-			main.save_now()
-			get_tree().quit()))
-	rows.append(out)
+	rows.append([_btn("Save and go to the main menu", save_and_quit_to_menu)])
 	const Q := Color(1, 1, 1, 0.16)
-	var looks := [["photo", Q], ["gear", Q], ["save", Q], ["bulb", Q], ["box", Q], ["box", Q], ["house", Q], ["cross", Q]]
+	var looks := [["photo", Q], ["gear", Q], ["save", Q], ["bulb", Q], ["box", Q], ["box", Q], ["house", Q]]
 	var n := 0
 	for pair in rows:
 		for b in pair:
@@ -730,11 +730,15 @@ func _open_pause() -> void:
 			Fun.with_icon(Fun.key(b, looks[n][1]), looks[n][0])
 			n += 1
 		v.add_child(_hbox(pair))
-	var tip := Fun.small("Leaving always saves first.", Color(1, 1, 1, 0.75))
+	var tip := Fun.small("Closing the window saves too.", Color(1, 1, 1, 0.75))
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(tip)
 	_open(r[0])
 	get_tree().paused = true
+
+func save_and_quit() -> void:
+	main.save_now()
+	get_tree().quit()
 
 ## Saves, then goes back to the title screen (a fresh copy of the main scene shows the main menu).
 func save_and_quit_to_menu() -> void:
@@ -2400,64 +2404,6 @@ func _after_tank() -> void:
 	_refresh_tank(true)
 
 # ================================================================= storage
-## A shopper asks something: three answers, one of them right.
-func open_advice() -> void:
-	var jobs = main.jobs
-	if jobs.asker == null or jobs.question.is_empty():
-		return
-	var q: Dictionary = jobs.question
-	var r := _make_panel("A customer asks...", Vector2(800, 380), Fun.ORANGE, "person")
-	r[0].set_meta("advice", true)
-	var v: VBoxContainer = r[1]
-	v.add_theme_constant_override("separation", 12)
-	var say := PanelContainer.new()
-	say.add_theme_stylebox_override("panel", Fun.card(Color(1, 1, 0.97), 16.0))
-	say.add_child(Fun.wrap(Fun.head("\"%s\"" % q.text, 22), 720))
-	v.add_child(say)
-	var picks := []
-	var cols := [Fun.BLUE, Fun.BLUE, Fun.BLUE]
-	for i in range(q.options.size()):
-		var o: Dictionary = q.options[i]
-		var b := Fun.key(Fun.juice(Button.new()), cols[i % 3])
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(760, 74)
-		b.pressed.connect(_give_advice.bind(i, v, picks))
-		var row := _hbox([Fun.keycap(str(i + 1), 22, Color(0.98, 0.93, 0.84)), Thumbs.rect(o.id, Vector2(84, 58)), Fun.head(Data.item_name(o.id), 21, Color.WHITE)], 16)
-		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 14
-		row.offset_bottom = -5
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(row)
-		picks.append(b)
-		v.add_child(b)
-	_open(r[0])
-	r[0].set_meta("picks", picks)
-
-func _give_advice(i: int, v: VBoxContainer, picks: Array) -> void:
-	if picks[i].disabled:
-		return
-	var q: Dictionary = main.jobs.question
-	var name_right := ""
-	for k in range(picks.size()):
-		picks[k].disabled = true
-		var good: bool = q.options[k].right
-		if good:
-			name_right = Data.item_name(q.options[k].id)
-		if good or k == i:
-			picks[k].add_theme_stylebox_override("disabled", Fun.flat(Fun.GREEN if good else Fun.RED, 9, 6.0, 5))
-			var mark := Fun.pic("check" if good else "cross", 42)
-			mark.position = Vector2(706, 14)
-			picks[k].add_child(mark)
-	var ok: bool = main.jobs.answer(i)
-	var say := PanelContainer.new()
-	say.add_theme_stylebox_override("panel", Fun.card(Color(0.84, 0.95, 0.8) if ok else Color(1.0, 0.86, 0.78)))
-	say.add_child(_hbox([Fun.pic("happy" if ok else "unsure", 46), Fun.wrap(Fun.small(("Good advice! " if ok else "It should have been the %s. " % name_right) + q.why, Fun.INK, 21), 600)], 12))
-	v.add_child(say)
-	var b := Fun.key(_btn("Back to work  [%s]" % Game.key_name("interact"), close_panel), Fun.GREEN)
-	b.custom_minimum_size.y = 46
-	v.add_child(b)
-
-## Picture of an item for buttons: the printed label, a portrait of the fish, or null.
 func open_storage() -> void:
 	var r := _make_panel("Storage Rack", Vector2(1000, 590), Color(0.72, 0.42, 0.22), "box")
 	var v: VBoxContainer = r[1]

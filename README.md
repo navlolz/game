@@ -107,9 +107,9 @@ external art assets.
 - **Food on the bottom:** uneaten flakes flutter down, land on the stones or the sand you see, drift and hop along
   with the filter's current, and slip into the gaps between coarse gravel (never into sand). Near a filter they're
   pulled in; leftovers slowly fall to pieces.
-- **Customer jobs:** the work only you can do. Once a cashier runs the till, shoppers with a yellow **?** want
-  advice: pick the right answer of three and they buy it. From day 3 people text you **special orders**, and from
-  day 4 they bring in **broken equipment to repair**: take it apart, scrub every part until it shines, swap what is
+- **Customer jobs:** the work only you can do. From day 3 people text you **special orders** and bring in
+  **broken equipment to repair** (sooner if you already have a cashier, an aquarist and a stocker). There is
+  something new to fix every day: take it apart, scrub every part until it shines, swap what is
   broken for a spare, put it together and try it out in the little test aquarium on the bench. Old aquariums come in
   7, 20 and 29 gallons; the job says which before you accept, and the big ones get a bigger brush. From day 5 they want **aquariums built to order**: read what they describe, choose tank, gravel, decoration, plants
   and water care from your own stock, and watch it come together on the workbench. The better it fits, the more

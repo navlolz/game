@@ -396,7 +396,9 @@ func _fill_repair(j: Dictionary) -> void:
 	var id := Jobs.spare_for(j)
 	if id != "" and not j.fixed:
 		var n: int = main.jobs.stock(id)
-		into.add_child(_text("Needs a new part: %s (%d in stock)%s" % [Data.item_name(id), n, "" if n > 0 else ". Order one on the computer; you can already clean the rest."], 16, Fun.INK if n > 0 else Fun.RED))
+		into.add_child(_text("Needs a new part: %s (%d in stock)%s" % [Data.item_name(id), n, "" if n > 0 else ". You can already clean the rest."], 16, Fun.INK if n > 0 else Fun.RED))
+		if n < 1:
+			_order_row(into, id, "product", 1)
 	var b: Button = hud._btn("Accept and start" if j.clean.is_empty() and not j.fixed else "Carry on", func(): start_repair(j))
 	Fun.with_icon(Fun.key(b, Fun.ORANGE), "gear", 24)
 	b.custom_minimum_size.y = 46
@@ -407,6 +409,27 @@ func _fill_repair(j: Dictionary) -> void:
 			main.jobs.turn_down(j))
 		no.custom_minimum_size.y = 40
 		into.add_child(no)
+
+func _boxful(id: String, type: String, boxes: int) -> String:
+	var per: int = Jobs._per_box(id, type)
+	return "a box of %d" % per if boxes == 1 else "%d boxes (%d)" % [boxes, per * boxes]
+
+## Order what is missing right here; it comes with the next truck.
+func _order_row(into: VBoxContainer, id: String, type: String, short: int) -> void:
+	var jobs = main.jobs
+	if jobs.coming(id, type) >= short:
+		into.add_child(_text("Ordered: the truck brings it %s." % jobs.coming_at(id, type), 16, Color(0.13, 0.45, 0.25)))
+		return
+	if not jobs.can_order(id, type):
+		return
+	var n: int = Jobs.boxes_for(id, type, short - jobs.coming(id, type))
+	var b: Button = main.hud._btn("Order %s for %s" % [_boxful(id, type, n), Mk.money(Game.unit_order_cost(type, id) * n)], func():
+		if jobs.order(id, type, n):
+			Sfx.play("click", -8.0)
+			_fill())
+	Fun.with_icon(Fun.key(b, Fun.GREEN), "truck", 24)
+	b.custom_minimum_size.y = 44
+	into.add_child(b)
 
 func _fill_special(j: Dictionary) -> void:
 	var hud = main.hud
@@ -423,7 +446,8 @@ func _fill_special(j: Dictionary) -> void:
 					Sfx.play("carton", -8.0)))
 		else:
 			var where := "in your tanks" if j.type == "fish" else "in the store"
-			into.add_child(_text("You have %d %s. Order more on the computer." % [n, where], 16, Fun.RED))
+			into.add_child(_text("You have %d %s." % [n, where], 16, Fun.RED))
+			_order_row(into, j.id, j.type, int(j.qty) - n)
 
 func _fill_setup(j: Dictionary) -> void:
 	var hud = main.hud
@@ -439,7 +463,8 @@ func _fill_setup(j: Dictionary) -> void:
 		var k := i
 		var cur: String = j.parts[i]
 		var name_l: Label = hud._fixed(hud._lbl(JobData.PARTS[i][1], 17, Fun.INK), 120)
-		var b: Button = hud._btn(Data.item_name(cur) if cur != "" else ("Choose..." if open_part != i else "Pick one:"), func():
+		var wish: String = j.get("wish", {}).get(str(i), "") if cur == "" else ""
+		var b: Button = hud._btn(Data.item_name(cur) if cur != "" else ("%s, %s" % [Data.item_name(wish), jobs.coming_at(wish) if jobs.coming(wish) > 0 else "just delivered"] if wish != "" and open_part != i else "Choose..." if open_part != i else "Pick one:"), func():
 			open_part = -1 if open_part == k else k
 			_fill())
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -452,24 +477,28 @@ func _fill_setup(j: Dictionary) -> void:
 		into.add_child(row)
 		if open_part != i:
 			continue
-		var any := false
-		for id in JobData.options(i):
+		var pick: Array = JobData.options(i).filter(func(id): return jobs.stock(id) > 0 or jobs.can_order(id))
+		pick = pick.filter(func(id): return jobs.stock(id) > 0) + pick.filter(func(id): return jobs.stock(id) < 1)       # what is here first
+		for id in pick:
 			var n: int = jobs.stock(id)
-			if n < 1:
-				continue
-			any = true
 			var pid: String = id
-			var o: Button = hud._btn("%s  (%d in stock)" % [Data.item_name(id), n], func():
-				open_part = _next_empty(j, k)
-				jobs.place(j, k, pid))
+			var what := "%d in stock" % n
+			if n < 1:
+				what = "on its way" if jobs.coming(id) > 0 else "order %s for %s" % [_boxful(id, "product", 1), Mk.money(Game.unit_order_cost("product", id))]
+			var o: Button = hud._btn("%s  (%s)" % [Data.item_name(id), what], func():
+				if jobs.stock(pid) > 0:
+					open_part = _next_empty(j, k)
+					jobs.place(j, k, pid)
+				elif jobs.order_part(j, k, pid):
+					Sfx.play("click", -8.0)
+					open_part = _next_empty(j, k)
+					_fill())
 			o.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			Fun.key(o, Fun.BLUE)
+			Fun.key(o, Fun.BLUE if n > 0 else Fun.ORANGE)
 			var pad := Control.new()
 			pad.custom_minimum_size.x = 120
 			o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			into.add_child(hud._hbox([pad, o]))
-		if not any:
-			into.add_child(_text("None in stock. Order some on the computer.", 16, Fun.RED))
 	if jobs.complete(j):
 		var fin: Button = hud._btn("Fill it with water and finish  (%s)" % Mk.money(jobs.setup_pay(j)), func(): jobs.finish_setup(j))
 		Fun.key(fin, Fun.GREEN)
@@ -480,6 +509,6 @@ func _fill_setup(j: Dictionary) -> void:
 func _next_empty(j: Dictionary, after: int) -> int:
 	for d in range(1, 6):
 		var i := (after + d) % 6
-		if j.parts[i] == "":
+		if j.parts[i] == "" and not j.get("wish", {}).has(str(i)):
 			return i
 	return -1

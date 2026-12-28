@@ -26,10 +26,6 @@ var bits                        # flakes of gunk and drops of water (repair_bits
 var _hair: ShaderMaterial       # the bristles
 var _small: Node3D              # the two brushes: one for parts you hold in your hand,
 var _large: Node3D              # and one for the panes of a big aquarium
-var _push := Vector3.ZERO       # how far the brush pushes the part out of your hand: turn, and
-var _push_v := Vector3.ZERO
-var _shove := Vector3.ZERO      # shift; both spring back
-var _shove_v := Vector3.ZERO
 var _drag := Vector2.ZERO
 var _tilt := Vector3(0, 0, 1)
 var _drip := 0.0
@@ -655,15 +651,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					if not p.is_empty():
 						click(p)
 			elif event.pressed:
-				_last = event.position
-				if _ray(held, event.position) == Vector3.INF:      # beside the part: turn it
-					turning = true
-				else:
-					scrubbing = not held.done and not held.broken
-					turning = not scrubbing
+				_last = event.position       # only ever scrubs, also when it starts beside the part
+				spin = Vector2.ZERO
+				scrubbing = not held.done and not held.broken
 			else:
 				scrubbing = false
-				turning = false
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -754,10 +746,6 @@ func _scrub_to(mp: Vector2) -> void:
 		bits.chip(here + out * 0.004, sweep_dir * randf_range(0.1, 0.5) + out * randf_range(0.05, 0.3) + Vector3(0, randf_range(0.0, 0.35), 0), float(p.map.cell) * randf_range(0.25, 0.6), Color(col, 1.0))
 	if took > 0.2 and randf() < 0.3:
 		bits.drop(here + out * 0.006, sweep_dir * 0.3 + out * 0.15, randf_range(0.0012, 0.0024), Color(_mud, 0.55))
-	# the brush pushes: the part gives way a little in your hand
-	var arm: Vector3 = here - hold_at
-	_push_v += arm.cross(sweep_dir * 1.0 - out * 0.7) / maxf(float(p.r), 0.03) * minf(way.length(), 60.0) * 0.012
-	_shove_v += (sweep_dir * 0.5 - out * 0.35) * minf(way.length(), 60.0) * 0.0011
 	var c: float = p.map.cleaned()
 	if c - _chimed > 0.055:          # a note higher for every bit that comes clean
 		_chimed = c
@@ -830,6 +818,8 @@ func _hold(delta: float) -> void:
 	var keys := Vector2(Input.get_axis("move_left", "move_right"), Input.get_axis("move_forward", "move_back"))
 	if keys != Vector2.ZERO:
 		_rotate(keys * delta * 2.4)
+	elif scrubbing:
+		spin = Vector2.ZERO
 	elif not turning and spin.length() > 0.02:
 		_rotate(spin * delta)
 		spin *= exp(-delta * 4.0)
@@ -842,14 +832,7 @@ func _hold(delta: float) -> void:
 	if _idle > 1.6 and p.map.cleaned() > 0.45 and not p.done and not p.broken:
 		_idle = 0.4
 		_flash = 0.8
-	_push_v += (-_push * 190.0 - _push_v * 15.0) * minf(delta, 0.03)
-	_push += _push_v * minf(delta, 0.03)
-	_shove_v += (-_shove * 220.0 - _shove_v * 17.0) * minf(delta, 0.03)
-	_shove += _shove_v * minf(delta, 0.03)
-	_push = _push.limit_length(0.16)
-	_shove = _shove.limit_length(0.02)
-	var give := Basis(_push.normalized(), _push.length()) if _push.length() > 0.0001 else Basis.IDENTITY
-	var want := Transform3D(root.basis.inverse() * give * _basis, root.to_local(to_global(hold_at + _shove)))
+	var want := Transform3D(root.basis.inverse() * _basis, root.to_local(to_global(hold_at)))      # it lies still under the brush
 	# wet from the brush: it drips from its lowest point
 	_drip -= delta
 	if _drip <= 0.0 and p.map.foam.size() > 25:
@@ -1334,7 +1317,7 @@ func _refresh() -> void:
 		keys_box.remove_child(c)
 		c.queue_free()
 	if held != null and not held.broken:
-		keys_box.add_child(Fun.keys([[["Left mouse"], "scrub with the big brush" if _is_large(held) else "scrub"], [["Right mouse"], "turn it"], [["Wheel"], "zoom"], [["F"], "show the dirt"]]))
+		keys_box.add_child(Fun.keys([[["Left click"], "scrub with the big brush" if _is_large(held) else "scrub"], [["Right click"], "turn it"], [["Wheel"], "zoom"], [["F"], "show the dirt"]]))
 	meter.visible = held != null and not held.broken
 	act.visible = held != null or can_switch()
 	act2.visible = running < 0.0 and held == null
