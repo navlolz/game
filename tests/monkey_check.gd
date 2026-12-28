@@ -244,6 +244,29 @@ func _interact() -> void:
 	var o = opts[rng.randi() % opts.size()]
 	if not is_instance_valid(o):
 		return
+	if main.player.enabled and main.mover.can_move(o) and main.player.held == null and rng.randf() < 0.35:
+		main.mover.start_move(o)
+	if main.mover.active and main.player.enabled:
+		_use("move")
+		main.player.global_position = Vector3(rng.randf_range(-7.0, main.right_x() - 1.0), 0.05, rng.randf_range(-4.5, 4.5))
+		main.player.rotation.y = rng.randf() * TAU
+		main.player.pitch = rng.randf_range(-0.9, -0.2)
+		main.player.cam.rotation.x = main.player.pitch
+		for k in range(rng.randi_range(0, 5)):
+			if rng.randf() < 0.5:
+				main.mover.turn(PI / 12.0)
+			else:
+				main.mover.nudge(Vector2(rng.randi_range(-1, 1), rng.randi_range(-1, 1)))
+		await _frames(rng.randi_range(2, 40))
+		if rng.randf() < 0.1:
+			return               # leaves it hanging and does something else
+		if rng.randf() < 0.75:
+			main.player._use("interact")
+			if not main.mover.active:
+				_use("placed")
+		else:
+			main.player.drop()
+		return
 	var hit: Vector3 = o.global_position + Vector3(rng.randf_range(-0.8, 0.8), rng.randf_range(0.1, 1.9), rng.randf_range(-0.4, 0.4))
 	main.player.look_target = o
 	main.player.look_hit = hit

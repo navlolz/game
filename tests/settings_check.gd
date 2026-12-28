@@ -64,9 +64,9 @@ func _ready() -> void:
 	main.hud._open_pause()
 	var quit_btn := false
 	for bt in main.hud.find_children("*", "Button", true, false):
-		if bt.text == "Save & Quit to Main Menu":
+		if bt.text == "Main menu":
 			quit_btn = true
-	print("save & quit to menu button: ", quit_btn)
+	print("Main menu button: ", quit_btn)
 	ok = ok and quit_btn
 	print("SETTINGS OK" if ok else "SETTINGS FAIL")
 	get_tree().quit(0 if ok else 1)
