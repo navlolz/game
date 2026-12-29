@@ -106,6 +106,11 @@ external art assets.
   has a male and a female, clean water, isn't too full or hungry, and has what it needs (some want live plants
   or a cave). Fry start tiny, hide in plants and caves, and grow into sellable adults over 2-3 days - free stock!
   Bigger fish eat fry, so give babies cover. The tank panel shows each species' breeding status.
+- **Parents on guard:** only the kinds that really do it. Kribensis, rams, angelfish and discus raise their fry as a pair,
+  betta and gourami fathers mind the bubble nest, clownfish tend only the eggs, a yellow lab mother carries hers in her
+  mouth. Guarded fry are eaten far less. Sources and evidence per species are in `scripts/world/brood_care.gd`.
+- **Reorder what's low:** one button on the shop computer puts a box of everything running out in your order (it counts
+  storage, boxes and trucks on the way); you check it and place it.
 - **Food on the bottom:** uneaten flakes flutter down, land on the stones or the sand you see, drift and hop along
   with the filter's current, and slip into the gaps between coarse gravel (never into sand). Near a filter they're
   pulled in; leftovers slowly fall to pieces.

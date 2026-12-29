@@ -12,6 +12,7 @@ uniform vec3 irid : source_color = vec3(0.6, 0.8, 1.0);
 uniform float sick = 0.0;
 uniform float dead = 0.0;
 uniform float seed = 0.0;
+uniform float pouch = 0.0;         // a mother carrying her eggs in her mouth: the throat sags
 uniform float bend = 0.0;          // tail-driven sway of the back half (unit-space x)
 uniform float fry = 0.0;           // babies: pale, washed-out colours
 
@@ -42,6 +43,12 @@ void vertex() {
 		VERTEX.y -= low * mouth_open * mouth_r * 0.4 / body_size.y;
 		fwd -= smoothstep(0.75, 0.1, d) * mouth_open * mouth_r * 0.9 * front;       // hollow throat
 		VERTEX.z -= fwd / body_size.z;
+	}
+	if (pouch > 0.0) {
+		float at = (VERTEX.z + 0.34) / 0.105;
+		float sag = pouch * exp(-at * at) * smoothstep(0.06, -0.12, VERTEX.y);
+		VERTEX.y -= sag * 0.13;
+		VERTEX.x *= 1.0 + sag * 0.45;
 	}
 	if (skin >= 70) {        // a wave runs back along the wings
 		float wx = abs(VERTEX.x) * 2.0;

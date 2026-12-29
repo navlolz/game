@@ -328,11 +328,15 @@ func step(x, _delta: float, spd: float) -> Array:
 			var o2: Vector3 = Vector3(0, -1, 0) if bubbles else d.out
 			x.target = d.spot + (o2 + _along(o2) * s * turnd * 1.6).normalized() * L * 0.72 + Vector3(0, sin(t * 2.0 + s) * L * 0.03, 0)
 			x.look_dir = d.spot - x.position
+			if d.sp == "kribensis" and he and d.f != null:       # she fans, he keeps watch further out
+				x.target = tank.clamp_point(d.spot + o2 * L + _along(o2) * sin(x.t * 0.4) * L * 2.2, L)
+				x.look_dir = Vector3.ZERO
+				return [spd * 0.7, false]
 			if x.position.distance_to(x.target) < L * 0.4:
 				x.quiver = 0.25
 				x.mate_o = 0.25 + 0.2 * sin(t * 6.0)
 			for v in tank.fish_nodes:
-				if v != x and is_instance_valid(v) and v.data.sp != d.sp and v.state in CALM and v.position.distance_to(d.spot) < L * 1.6 and v.L < L * 2.0:
+				if v != x and is_instance_valid(v) and (v.data.sp != d.sp or bubbles and not Game.is_fry(v.data)) and v.state in CALM and v.position.distance_to(d.spot) < L * 1.6 and v.L < L * 2.0:
 					v.shy_away(d.spot)
 			return _to(x, spd * 1.2)
 		"nest":                          # he blows bubbles at the surface; she waits below, watching

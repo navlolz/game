@@ -1685,6 +1685,52 @@ func do_tank_task(task: Dictionary, who := {}) -> void:
 				pass
 			refresh_storage_vis()
 
+## Everything that is running out: goods on the shelves and in the snack machines, fish you sell, medicine.
+## Counts what is in storage, in boxes and on the truck. [{type, id, left (0 empty .. 1)}], emptiest first.
+func low_stock() -> Array:
+	var have := {}
+	var on_way := {}
+	for b in box_root.get_children():
+		if not b.is_queued_for_deletion() and b.content.get("type", "") in ["product", "fish"]:
+			have[b.content.id] = int(have.get(b.content.id, 0)) + int(b.content.get("count", 1))
+	for o in jobs._orders():
+		for it in o.items:
+			if it.type in ["product", "fish"]:
+				var per: int = Data.PRODUCTS[it.id].box if it.type == "product" else Data.FISH[it.id].batch
+				on_way[it.id] = int(on_way.get(it.id, 0)) + per * int(it.count)
+	var out := []
+	var room := {}
+	for s in shelves + vendors:
+		for sl in s.sd.slots:
+			if sl.pid != "" and Data.PRODUCTS.has(sl.pid):
+				var r: Array = room.get(sl.pid, [0, 0])
+				room[sl.pid] = [r[0] + int(sl.count), r[1] + Data.slot_capacity(sl.pid)]
+	for pid in room:
+		if Game.is_unlocked(Data.PRODUCTS[pid].lic):
+			var n: float = room[pid][0] + int(Game.backstock.get(pid, 0)) + int(have.get(pid, 0)) + int(on_way.get(pid, 0))
+			if n <= room[pid][1] * 0.4:
+				out.append({"type": "product", "id": pid, "left": n / maxf(room[pid][1], 1.0)})
+	if not room.has("medicine") and Game.is_unlocked(Data.PRODUCTS.medicine.lic) and tanks.any(func(t): return t.sick_count() > 0) \
+			and int(Game.backstock.get("medicine", 0)) + int(have.get("medicine", 0)) + int(on_way.get("medicine", 0)) == 0:
+		out.append({"type": "product", "id": "medicine", "left": 0.0})
+	var seen := {}
+	for t in tanks:
+		var here: Dictionary = t.species_counts()
+		var free: float = float(t.spec.cap) * 1.05 - t.grown_bioload()
+		for sp in t.td.get("kept", {}):
+			if seen.has(sp) or not Data.FISH.has(sp) or not Game.is_unlocked(Data.FISH[sp].lic) or t.can_add_fish(sp) != "":
+				continue
+			var batch: int = Data.FISH[sp].batch
+			var all := int(have.get(sp, 0)) + int(on_way.get(sp, 0))
+			for t2 in tanks:
+				all += int(t2.species_counts().get(sp, 0)) + int(t2.fry_counts().get(sp, 0))
+			if all <= maxi(1, int(batch * 0.25)) and Data.FISH[sp].size * batch <= free:
+				seen[sp] = true
+				free -= Data.FISH[sp].size * batch
+				out.append({"type": "fish", "id": sp, "left": float(all) / batch})
+	out.sort_custom(func(a, b): return a.left < b.left)
+	return out
+
 func find_stock_task(_emp) -> Dictionary:
 	# 1) top up labelled slots that are running low from the storage rack
 	for s in shelves + vendors:

@@ -43,6 +43,7 @@ var plants_move := PlantMotion.new(self)   # how the plants lean, rock and part 
 var body: StaticBody3D
 var egg_nodes := []
 var courtship := Courtship.new(self)      # leads the pairs that are courting, spawning or minding eggs
+var broods := BroodCare.new(self)       # parents and their fry
 var _eggs_seen := []
 
 func setup(p_main, p_fdata: Dictionary) -> void:
@@ -498,6 +499,7 @@ func rebuild_contents() -> void:
 	egg_nodes.clear()
 	_eggs_seen.clear()
 	courtship.dates.clear()
+	broods.reset()
 	if not td.has("eggs"):
 		td.eggs = []
 	for d in td.decor:
@@ -517,6 +519,8 @@ func _spawn_fish(f: Dictionary) -> void:
 	water_root.add_child(n)
 	n.setup(self, f)
 	fish_nodes.append(n)
+	if BroodCare.still(f):          # not swimming yet: still where the eggs were
+		n.position = clamp_point(Vector3(f.nx, f.ny, f.nz), 0.01)
 
 func _spawn_plant(p: Dictionary) -> void:
 	var n := AquaBuild.plant(p.id, float(p.growth), float(p.get("bleach", 0.0)))
@@ -855,6 +859,9 @@ func take_fish(sp: String, n: int) -> int:
 		if f.sp == sp and not f.dead and not f.sick and not Game.is_fry(f):
 			_remove_fish_index(i)
 			taken += 1
+			if not td.has("kept"):
+				td.kept = {}
+			td.kept[sp] = true          # sold here: worth ordering again when it runs out (main.low_stock)
 	if taken > 0:
 		refresh_visuals()
 	return taken
@@ -1432,6 +1439,8 @@ func sim(hours: float, night := false) -> void:
 	for f in alive:
 		var fsp: Dictionary = Data.FISH[f.sp]
 		f.hunger = clampf(f.hunger + (2.0 if night else 5.0) * hours, 0.0, 100.0)
+		if f.has("gravid") and f.sp in BroodCare.MOUTH:       # lives on its reserves meanwhile
+			f.hunger = minf(f.hunger, 60.0)
 		var dmg := 0.0
 		if q < 55.0:
 			dmg += (55.0 - q) * 0.12
@@ -1749,6 +1758,8 @@ func _spread_fish(delta: float) -> void:
 			if push == Vector3.ZERO:
 				continue
 			if a.state == "mate" and b.state == "mate":      # those two want to be this close
+				continue
+			if a.state == "brood" or b.state == "brood":      # a parent and its swarm
 				continue
 			if a.crawler or b.crawler:
 				push.y = 0.0
@@ -2209,10 +2220,11 @@ func _sim_breeding(hours: float, q: float, bio: float) -> void:
 		var grow_h: float = Data.BREED.get(f.sp, {}).get("grow", 48.0)
 		f.age = float(f.age) + hours
 		if f.age >= grow_h:
-			f.erase("age")
+			for k in ["age", "kin", "nx", "ny", "nz", "ox", "oy", "oz"]:
+				f.erase(k)
 			grown += 1
 			continue
-		var risk := 0.012 * minf(big_fish, 6) * cover * hours
+		var risk := 0.012 * minf(big_fish, 6) * cover * hours * (BroodCare.SAFER if broods.guarded(f) else 1.0)
 		if randf() < risk:
 			_remove_fish_index(i)
 			eaten += 1
@@ -2249,7 +2261,7 @@ func _sim_breeding(hours: float, q: float, bio: float) -> void:
 						and not f.has("gravid"):
 					f.gravid = float(b.gest)
 					f.gest_total = float(b.gest)
-					Game.emit_signal("notify", "A %s is pregnant! Fry are on the way." % Data.FISH[sp].name,
+					Game.emit_signal("notify", ("A %s is holding eggs in her mouth! She won't eat until the fry are out." if sp in BroodCare.MOUTH else ("A %s is carrying eggs under her tail!" if sp == "cherry_shrimp" else "A %s is pregnant! Fry are on the way.")) % Data.FISH[sp].name,
 						Color(1, 0.85, 0.6))
 					if cam_d < 5.0 and Courtship.STYLE.has(sp):
 						courtship.start(sp, "lay")
@@ -2270,16 +2282,20 @@ func _sim_breeding(hours: float, q: float, bio: float) -> void:
 		e.t = float(e.t) - hours
 		if q < 50.0 and randf() < 0.1 * hours:
 			e.n = int(e.n) - 1
+		# a clutch that should have a guard and has none gets picked at
+		if BroodCare.abandoned(self, e.sp) and randf() < 0.02 * minf(big_fish, 6) * cover * hours:
+			e.n = int(e.n) - 1
 		if int(e.n) <= 0:
 			td.eggs.erase(e)
 		elif e.t <= 0.0:
 			td.eggs.erase(e)
-			births[e.sp] = births.get(e.sp, 0) + _add_fry(e.sp, int(e.n), Vector3(e.x, e.y, e.z))
+			births[e.sp] = births.get(e.sp, 0) + _add_fry(e.sp, int(e.n), Vector3(e.x, e.y, e.z), e)
 	for sp in births:
 		Game.track("fry_born", births[sp])
 		if births[sp] > 0:
-			Game.emit_signal("notify", "Your %s had %d babies! Fry can be sold once they grow up." % [
-				Data.FISH[sp].name, births[sp]], Color(0.6, 1, 0.75))
+			var minders := broods.who(sp)
+			Game.emit_signal("notify", "Your %s had %d babies! %s" % [Data.FISH[sp].name, births[sp],
+				"Fry can be sold once they grow up." if minders == "" else "Watch %s guard them." % minders], Color(0.6, 1, 0.75))
 	if eaten > 0:
 		Game.emit_signal("notify", "%d fry got eaten! Add plants and caves so babies can hide." % eaten, Color(1, 0.7, 0.4))
 	if grown > 0:
@@ -2287,8 +2303,9 @@ func _sim_breeding(hours: float, q: float, bio: float) -> void:
 		Game.emit_signal("notify", "%d fry grew up and are ready to sell." % grown, Color(0.6, 1, 0.75))
 	_refresh_eggs()
 
-func _add_fry(sp: String, n: int, at: Vector3) -> int:
+func _add_fry(sp: String, n: int, at: Vector3, egg := {}) -> int:
 	var added := 0
+	var kin := Game.next_uid()
 	for k in range(n):
 		# only as many fry survive as the tank can hold once they're grown
 		if grown_bioload() + Data.FISH[sp].size > spec.cap * 1.1:
@@ -2296,6 +2313,10 @@ func _add_fry(sp: String, n: int, at: Vector3) -> int:
 		var f := Game.new_fish(sp)
 		f.age = 0.0
 		f.hunger = 20.0
+		if BroodCare.OF.has(sp):       # brothers and sisters stay together, with their parents
+			f.kin = kin
+			for q in [["nx", at.x], ["ny", at.y], ["nz", at.z], ["ox", egg.get("ox", 0.0)], ["oy", egg.get("oy", 1.0)], ["oz", egg.get("oz", 0.0)]]:
+				f[q[0]] = q[1]
 		td.fish.append(f)
 		_spawn_fish(f)
 		fish_nodes[-1].position = clamp_point(at + Vector3(randf_range(-0.03, 0.03), randf_range(-0.01, 0.02),
@@ -2386,6 +2407,11 @@ func _refresh_eggs() -> void:
 	for e in td.get("eggs", []):
 		var k: float = courtship.fresh.shown if courtship.fresh.get("egg") == e else 1.0
 		sees.append([e.sp, int(e.n), snappedf(k, 0.05), e.x])
+	var hatched := {}           # larvae hang in their bubble nest until they can swim
+	for f in td.fish:
+		if BroodCare.still(f) and Data.BREED[f.sp].spot == "nest":
+			hatched[int(f.kin)] = Vector3(f.nx, f.ny, f.nz)
+	sees.append_array(hatched.values())
 	if sees == _eggs_seen:
 		return
 	_eggs_seen = sees
@@ -2393,7 +2419,16 @@ func _refresh_eggs() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	egg_nodes.clear()
-	for i in range(sees.size()):
+	for id in hatched:
+		var foam := Node3D.new()
+		foam.position = hatched[id]
+		foam.basis = Basis(Vector3.RIGHT, Vector3.DOWN, Vector3.FORWARD)
+		water_root.add_child(foam)
+		egg_nodes.append(foam)
+		var dice := RandomNumberGenerator.new()
+		dice.seed = id
+		_bubble_nest(foam, dice)
+	for i in range(td.get("eggs", []).size()):
 		var e: Dictionary = td.eggs[i]
 		var out := Vector3(e.get("ox", 0.0), e.get("oy", 1.0), e.get("oz", 0.0)).normalized()
 		var root := Node3D.new()
@@ -2487,7 +2522,7 @@ func _breeding_busy(sp: String) -> bool:
 	for e in td.get("eggs", []):
 		if e.sp == sp:
 			return true
-	return false
+	return broods.busy(sp)          # and not while they're raising the last ones
 
 func breeding_text(sp: String) -> String:
 	if not Data.BREED.has(sp):
@@ -2503,11 +2538,13 @@ func breeding_text(sp: String) -> String:
 	var fry: int = fry_counts().get(sp, 0)
 	var parts := []
 	if preg > 0:
-		parts.append("%d pregnant" % preg)
+		parts.append(("%d with a mouthful of eggs" if sp in BroodCare.MOUTH else ("%d carrying eggs" if sp == "cherry_shrimp" else "%d pregnant")) % preg)
 	if eggs > 0:
 		parts.append("%d eggs" % eggs)
 	if fry > 0:
 		parts.append("%d fry growing" % fry)
+		if broods.who(sp) != "":
+			parts.append("guarded by " + broods.who(sp))
 	var block := breed_block(sp)
 	if parts.is_empty():
 		if block == "":
@@ -2881,6 +2918,8 @@ func _process(delta: float) -> void:
 	water_t += delta
 	_update_fish_step(delta)
 	courtship.process(delta)
+	if cam_d < 6.0:
+		broods.process(delta)
 	if cam_d < 6.0 and fish_nodes.size() > 1:
 		_spread_fish(delta)
 	if not plant_nodes.is_empty():

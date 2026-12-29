@@ -340,7 +340,7 @@ const HELP := {
 
 [b]Tank care:[/b] look at a tank and press {interact}. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!
 
-[b]Fish company:[/b] schooling fish need 6 or more of their kind. The bars in the shop show who bullies; plants and hiding places calm them.""",
+[b]Fish company:[/b] schooling fish need 6 or more of their kind. The bars in the shop show who bullies; plants and hiding places calm them. Some parents guard their young: leave them together and more survive.""",
 	"Growing": """[b]Grow:[/b] buy more tanks and shelves (Furniture tab), then carry the box to any spot on the floor: the wheel turns the piece, the arrow keys nudge it, [b]{interact}[/b] puts it down. [b]{move}[/b] moves anything you already have, fish and all. Buy upgrades, licenses, store expansions, and hire staff any time from the Staff tab.
 
 [b]Jobs only you can do:[/b] from day 3 people text you [b]special orders[/b] and bring in [b]broken equipment to repair[/b], every day (take it apart, scrub every part, swap what is broken, switch it on). The repairs start sooner if you already have a cashier, an aquarist and a stocker. From day 5 they ask for [b]aquariums built to order[/b]. All of it is on the [color=#9fe]jobs board[/color] on the right-hand wall of the back room. They come in, pick it up and pay at the till.
@@ -1246,6 +1246,11 @@ func _shop_app(tab: Control) -> void:
 	right.add_theme_constant_override("separation", 10)
 	cp.add_child(right)
 	right.add_child(_hbox([Fun.pic("truck", 36), Fun.head("Your order", 23)], 8))
+	low_btn = Fun.with_icon(Fun.key(_btn("", _add_low), Fun.BLUE), "box", 24)
+	low_btn.name = "ReorderLow"
+	low_btn.custom_minimum_size.y = 46
+	low_btn.tooltip_text = "Puts one box of everything that is running out in your order. Take out what you don't want, then place it."
+	right.add_child(low_btn)
 	var cs := _scroll(200)
 	right.add_child(cs[0])
 	cart_box = cs[1]
@@ -1306,6 +1311,24 @@ func _cart_add(type: String, id: String) -> void:
 	cart.append({"type": type, "id": id, "count": 1})
 	_refresh_cart()
 
+var low_btn: Button
+
+## What is running out and not in the order yet.
+func _low_left() -> Array:
+	return main.low_stock().filter(func(l): return not cart.any(func(c): return c.type == l.type and c.id == l.id))
+
+## One click for the everyday order: the emptiest first, as far as the money goes.
+func _add_low() -> void:
+	var skipped := 0
+	for l in _low_left():
+		if Game.can_afford(Game.order_cost(cart + [{"type": l.type, "id": l.id, "count": 1}])):
+			cart.append({"type": l.type, "id": l.id, "count": 1})
+		else:
+			skipped += 1
+	if skipped > 0:
+		Game.emit_signal("notify", "Not enough money for %d more thing%s that %s running low." % [skipped, "" if skipped == 1 else "s", "is" if skipped == 1 else "are"], Color(1, 0.8, 0.45))
+	_refresh_cart()
+
 func _refresh_cart() -> void:
 	if cart_box == null or not is_instance_valid(cart_box):
 		return
@@ -1332,6 +1355,10 @@ func _refresh_cart() -> void:
 	if cart.is_empty():
 		var hint := Fun.wrap(Fun.small("Click Add on anything you need. The truck brings it all at once."), 200)
 		cart_box.add_child(hint)
+	if is_instance_valid(low_btn):
+		var n := _low_left().size()
+		low_btn.disabled = n == 0
+		low_btn.text = "Reorder what's low (%d)" % n if n > 0 else ("Nothing is running low" if main.low_stock().is_empty() else "All in your order")
 	var total := Game.order_cost(cart)
 	cart_total.text = "Total  %s" % Mk.money(total)
 	cart_total.add_theme_color_override("font_color", Fun.INK if Game.can_afford(total) else Fun.RED)

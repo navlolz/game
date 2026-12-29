@@ -678,7 +678,7 @@ func _move_mouth(delta: float) -> void:
 			quick = 28.0
 		"flare":
 			o = 0.45 if quiver > 0.0 else o
-		"mate":
+		"mate", "guard", "brood":
 			if mate_o >= 0.0:
 				o = mate_o
 				j = 0.55
@@ -1699,7 +1699,7 @@ func _do_sift(delta: float, spd: float) -> Array:
 
 ## Someone came at it: a quick dart away.
 func shy_away(from: Vector3) -> void:
-	if data.dead or data.sick or crawler or sp.shape == "jelly" or state in ["go_door", "go_hide", "hiding", "leave_hide", "eat", "chew", "beg", "spew", "graze", "bury", "flee", "mate"]:
+	if data.dead or data.sick or crawler or sp.shape == "jelly" or state in ["go_door", "go_hide", "hiding", "leave_hide", "eat", "chew", "beg", "spew", "graze", "bury", "flee", "mate", "guard"] or mouth_full() and not visible:
 		return
 	_drop_mouthful()
 	look_up = Vector3.UP
@@ -1718,6 +1718,7 @@ var wary_of := Vector3.ZERO
 var wary_pace := 1.0
 var wary_nosy := false
 func be_wary(to: Vector3, how_fast: float, secs: float, what: Vector3, nosy := false) -> void:
+	visible = true
 	var before := state
 	if before != "wary":
 		if focus != null and is_instance_valid(focus) and focus.has_meta("taken") and focus.get_meta("taken") == self:
@@ -1840,6 +1841,7 @@ static var _ring_mesh: TorusMesh
 
 func _pick_action() -> void:
 	# a fish inside a decoration swims out through the doorway first
+	visible = true
 	if state in ["go_hide", "hiding"] and hide_node != null and is_instance_valid(hide_node) and not data.dead:
 		state = "leave_hide"
 		target = hide_door
@@ -1872,6 +1874,15 @@ func _pick_action() -> void:
 		return
 	if tank.feeding and _beg():
 		return
+	if tank.broods.wants(self):              # minding its young, or being minded
+		state = "brood" if Game.is_fry(data) else "guard"
+		timer = randf_range(4.0, 8.0)
+		return
+	if data.has("gravid") and data.sp in BroodCare.MOUTH:      # a mouthful of eggs: keeps out of the way
+		var hole = tank.get_hide_point(L, crawler) if randf() < 0.6 else null
+		if hole != null:
+			_start_hide(hole, 14.0)
+			return
 	if Game.is_fry(data) and not crawler:
 		# babies stay low and tucked into plants and caves
 		var r0 := randf()
@@ -2013,7 +2024,7 @@ func on_food() -> void:
 ## Feeding time: the tub is over the water. Hungry fish race up under it, jostle and gulp at the surface and
 ## follow it around; bottom dwellers dash about below; sharks circle. Full, sick or hiding ones stay out of it.
 func _beg() -> bool:
-	if crawler or sp.shape in ["jelly", "ray"] or data.sick or data.dead or float(data.hunger) < 8.0:
+	if mouth_full() or crawler or sp.shape in ["jelly", "ray"] or data.sick or data.dead or float(data.hunger) < 8.0:
 		return false
 	state = "beg"
 	beg_low = sp.zone == "bottom" and (sp.shape != "cory" or randf() < 0.75)
@@ -2092,8 +2103,12 @@ func _do_beg(delta: float, spd: float) -> Array:
 
 ## Pick a food bit to chase. Surface and midwater fish go for falling flakes, bottom dwellers
 ## (corys, plecos, loaches, shrimp, snails) clean up what has landed on the gravel.
+## Carrying eggs in the mouth, or being carried in one.
+func mouth_full() -> bool:
+	return data.has("gravid") and data.sp in BroodCare.MOUTH or state == "brood" and not visible
+
 func _go_for_food() -> bool:
-	if tank.food_bits.is_empty():
+	if tank.food_bits.is_empty() or mouth_full():
 		return false
 	var bottom: bool = crawler or sp.zone == "bottom"
 	var full_at := 2 if Game.is_fry(data) else (8 if bottom else 3)
@@ -2197,6 +2212,14 @@ func _process(frame_delta: float) -> void:
 			var hr := _do_habit(delta, spd)
 			spd = hr[0]
 			direct = hr[1]
+		"guard", "brood":
+			mate_o = -1.0
+			var bm: Array = tank.broods.step(self, delta, spd)
+			if bm.is_empty() or timer <= 0.0 and visible:
+				_pick_action()
+			else:
+				spd = bm[0]
+				direct = bm[1]
 		"mate":
 			step_t -= delta
 			if mate == null or date.is_empty():
@@ -2424,7 +2447,7 @@ func _process(frame_delta: float) -> void:
 	else:
 		vel = vel.lerp(desired, clampf(delta * 2.5, 0, 1))
 	# up close to the glass for some things; afterwards they drift back from it instead of snapping away
-	var edge := L * 0.3 if state in ["sift", "nibble"] or (state == "mate" and mate != null and mate.up_close(date)) else L * 0.5
+	var edge := L * 0.3 if state in ["sift", "nibble"] or (state == "mate" and mate != null and mate.up_close(date)) or state == "guard" else (L * 0.08 if state == "brood" else L * 0.5)
 	_edge = edge if _edge < 0.0 else minf(edge, _edge + L * 0.35 * delta)
 	position += vel * delta
 	# the current pushes the fish: small and weak swimmers more, bottom crawlers hardly at all
@@ -2432,6 +2455,8 @@ func _process(frame_delta: float) -> void:
 		var drift := clampf(0.05 / L, 0.3, 1.0)
 		if crawler:
 			drift = 0.08
+		if state == "brood":
+			drift = 0.25                  # in the lee of the parent and close to the bottom
 		if data.sick:
 			drift *= 1.6
 		if riding:
@@ -2506,7 +2531,7 @@ func _process(frame_delta: float) -> void:
 		wings[i].rotation.z = side * sin(t * (2.5 + swim * 2.0) + phase) * (0.12 + 0.12 * swim)
 	if sp.shape == "ray" and tail_pivot:
 		tail_pivot.rotation.y *= 0.3
-	body_root.position.y = sin(t * 2.0 + phase) * L * 0.03 * (1.0 - sink) * (0.0 if state in ["graze", "mate"] else 1.0)
+	body_root.position.y = sin(t * 2.0 + phase) * L * 0.03 * (1.0 - sink) * (0.0 if state in ["graze", "mate", "guard", "brood"] else 1.0)
 	if sink > 0.0:
 		body_root.position.y -= sink * maxf(0.0, position.y - tank.floor_y())
 	if sp.shape == "betta" and data.sp == "betta":
@@ -2599,7 +2624,18 @@ func _update_growth() -> void:
 	if data.has("gravid"):
 		var tot: float = data.get("gest_total", 20.0)
 		belly = 1.0 + 0.4 * clampf(1.0 - float(data.gravid) / tot, 0.0, 1.0)
+	if data.sp in BroodCare.MOUTH:
+		belly = 1.0
+		_full_throat(data.has("gravid"))
 	body_root.scale.x = belly
+
+## A mother carrying her brood: the floor of the mouth sags into a full pouch. She keeps turning the eggs over.
+var pouch := 0.0
+func _full_throat(on: bool) -> void:
+	if not on and pouch == 0.0:
+		return
+	pouch = 1.0 if on else 0.0
+	body_mat.set_shader_parameter("pouch", pouch * (1.0 + 0.12 * maxf(0.0, sin(t * 2.2)) * float(fmod(t + phase, 7.0) < 3.0)))
 
 var _peck_speed := 0.0
 
@@ -2687,7 +2723,7 @@ func update_look(delta := 1.0) -> void:
 	var h := Vector2(d.x, d.z).length()
 	if h < 0.0005:
 		return
-	var slope := 0.27 if sp.shape == "ray" else (1.0 if state in ["sift", "nibble", "air", "eat", "beg", "mate"] else 0.84)
+	var slope := 0.27 if sp.shape == "ray" else (1.0 if state in ["sift", "nibble", "air", "eat", "beg", "mate", "guard", "brood"] else 0.84)
 	d.y = clampf(d.y, -h * slope, h * slope)
 	if d.length() < 0.001:
 		return
