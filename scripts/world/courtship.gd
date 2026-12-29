@@ -32,7 +32,7 @@ const STYLE := {
 }
 const LONG := {"meet": 2.6, "kiss": 5.0, "side": 5.0, "clean": 6.0, "rows": 20.0, "bow": 5.0, "shiver": 5.0, "race": 5.0, "nest": 7.0,
 	"wrap": 5.5, "gather": 4.5, "tee": 4.5, "stick": 3.5, "circle": 9.0, "press": 3.0, "dart": 3.5, "swirl": 8.0, "ride": 18.0, "fan": 14.0}
-const CALM := ["wander", "hover", "pair", "court", "patrol", "play", "current", "chase", "pick", "rest", "host", "go_plant", "graze", "nibble", "root", "sift", "air", "flare", "flee", "peck", "bury"]
+const CALM := ["wander", "school", "hover", "pair", "court", "patrol", "play", "current", "chase", "pick", "rest", "host", "go_plant", "thread", "graze", "nibble", "root", "sift", "air", "flare", "flee", "peck", "bury"]
 
 var tank
 var dates := []

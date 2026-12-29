@@ -8,6 +8,7 @@ uniform float dirt = 0.0;
 uniform float mixed = 0.5;        // how much stone colours vary
 uniform float caustic = 0.0;      // strength of the light ripples (0 when the tank light is off)
 uniform vec3 heat_pos = vec3(0.0); // a heater that's on warms the stones around it (world position)
+uniform vec3 heat_twin = vec3(1e4); // its reflection in the glass beside it, for the mirrored bed (fish_mirror.gd)
 uniform float heat = 0.0;
 uniform vec4 caustic_color : source_color = vec4(1.0);
 #include "res://shaders/caustics.gdshaderinc"
@@ -121,7 +122,7 @@ void fragment() {
 	ROUGHNESS = mix(0.55 + 0.4 * (1.0 - stone), 0.9, sandy);
 	SPECULAR = mix(0.35, 0.08, loose);
 	if (heat > 0.0) {
-		float hd = length((wp - heat_pos) * vec3(1.0, 0.35, 1.0));
+		float hd = min(length((wp - heat_pos) * vec3(1.0, 0.35, 1.0)), length((wp - heat_twin) * vec3(1.0, 0.35, 1.0)));
 		EMISSION += (col + 0.06) * vec3(1.0, 0.33, 0.09) * heat * pow(clamp(1.0 - hd / 0.42, 0.0, 1.0), 1.7);
 	}
 	// light rippling across the bottom from the tank light above the moving surface

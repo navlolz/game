@@ -846,6 +846,7 @@ func _process(delta: float) -> void:
 		fear = SiphonFear.new(tank, bed, TUBE_R, p)
 		fear.arrive()
 	fear.step(delta, p)
+	tank.plants_move.hold("siphon", p, Vector3(p.x, maxf(tank.water_h, p.y + 0.05), p.z), TUBE_R, delta, 1.0 if sucking else 0.0)
 	# water moving through the hose: shift the history along at the flow speed
 	if sucking:
 		hist_acc += delta * FLOW_SPEED / maxf(hose_len + TUBE_LEN, 0.1) * HIST

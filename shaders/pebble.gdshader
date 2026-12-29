@@ -7,6 +7,7 @@ uniform float dirt = 0.0;
 uniform float caustic = 0.0;
 uniform vec4 caustic_color : source_color = vec4(1.0);
 uniform vec3 heat_pos = vec3(0.0);
+uniform vec3 heat_twin = vec3(1e4); // its reflection in the glass beside it, for the mirrored bed (fish_mirror.gd)
 uniform float heat = 0.0;
 uniform float sandy = 0.0;
 uniform float gloss = 0.0;
@@ -137,7 +138,7 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = make == 3 ? 0.1 : 0.35;
 	if (heat > 0.0) {
-		float hd = length((wp - heat_pos) * vec3(1.0, 0.35, 1.0));
+		float hd = min(length((wp - heat_pos) * vec3(1.0, 0.35, 1.0)), length((wp - heat_twin) * vec3(1.0, 0.35, 1.0)));
 		EMISSION += (col + 0.06) * vec3(1.0, 0.33, 0.09) * heat * pow(clamp(1.0 - hd / 0.42, 0.0, 1.0), 1.7);
 	}
 	if (caustic > 0.0) {

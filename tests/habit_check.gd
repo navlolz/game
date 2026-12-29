@@ -45,6 +45,14 @@ func _ready() -> void:
 			me._pick_action()
 			me.position = Vector3(0.0, t.water_h * 0.5, 0.1)
 			var began := false
+			if h[0] == "chase":            # somebody to chase, near enough, and nothing to calm it (fish_temper.gd)
+				for q in range(3):
+					t.fish_nodes[q].data.sex = "m"
+					if q > 0:
+						t.fish_nodes[q].position = me.position + Vector3(0.1 + 0.06 * q, 0, 0)
+						t.fish_nodes[q].state = "wander"
+				if FishTemper.heat(t, sp, 3) <= 0.0:
+					continue
 			for q in range(80):
 				if me._start_habit(h[0]):
 					began = true

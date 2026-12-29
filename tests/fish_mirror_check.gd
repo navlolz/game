@@ -18,6 +18,9 @@ func total() -> int:
 		for f in s.fish:
 			for k in s.fish[f].sets:
 				n += s.fish[f].sets[k].size()
+		for f in s.still:
+			for k in s.still[f].sets:
+				n += s.still[f].sets[k].size()
 	return n
 func _ready() -> void:
 	seed(3)

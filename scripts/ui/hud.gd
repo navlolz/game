@@ -338,7 +338,9 @@ const HELP := {
 
 [b]Equipment:[/b] use filters, LED lights, heaters, air pumps, gravel, medicine and more directly on a tank ({interact} while carrying the box). {secondary} on a tank switches its light; the wall switch by the back-room doors does the store lights and all the tanks. Plants and corals need their light on to stay healthy.
 
-[b]Tank care:[/b] look at a tank and press {interact}. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!""",
+[b]Tank care:[/b] look at a tank and press {interact}. Feed fish, scrub algae, change water, give medicine, remove dead fish. Dirty tanks make fish sick, and sick fish die without medicine!
+
+[b]Fish company:[/b] schooling fish need 6 or more of their kind. The bars in the shop show who bullies; plants and hiding places calm them.""",
 	"Growing": """[b]Grow:[/b] buy more tanks and shelves (Furniture tab), then carry the box to any spot on the floor: the wheel turns the piece, the arrow keys nudge it, [b]{interact}[/b] puts it down. [b]{move}[/b] moves anything you already have, fish and all. Buy upgrades, licenses, store expansions, and hire staff any time from the Staff tab.
 
 [b]Jobs only you can do:[/b] from day 3 people text you [b]special orders[/b] and bring in [b]broken equipment to repair[/b], every day (take it apart, scrub every part, swap what is broken, switch it on). The repairs start sooner if you already have a cashier, an aquarist and a stocker. From day 5 they ask for [b]aquariums built to order[/b]. All of it is on the [color=#9fe]jobs board[/color] on the right-hand wall of the back room. They come in, pick it up and pay at the till.
@@ -849,6 +851,15 @@ func _open_graphics() -> void:
 				var key: String = item[1]
 				cb.toggled.connect(func(on): Sfx.set_gfx(key, on))
 				row.call(item[0], cb)
+		if Sfx.can_hdr():
+			var cb := CheckButton.new()
+			cb.button_pressed = bool(Sfx.gfx.hdr)
+			var word := _lbl(Sfx.hdr_note(), 14, Color(1, 1, 1, 0.68))
+			cb.toggled.connect(func(on):
+				Sfx.set_hdr(on)
+				word.text = Sfx.hdr_note())
+			row.call("HDR", cb)
+			v.add_child(word)
 		sliders.push_front(["Render resolution", "scale", 0.5, 1.0])
 	for item in sliders:
 		var sl := HSlider.new()
@@ -2311,7 +2322,7 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 	var groups := {}
 	for f in td.fish:
 		if not groups.has(f.sp):
-			groups[f.sp] = {"n": 0, "hp": 0.0, "sick": 0, "dead": 0}
+			groups[f.sp] = {"n": 0, "hp": 0.0, "sick": 0, "dead": 0, "bullied": 0, "by": ""}
 		if Game.is_fry(f) and not f.dead:
 			continue   # babies are listed on the breeding line
 		var g: Dictionary = groups[f.sp]
@@ -2321,6 +2332,9 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 			g.n += 1
 			g.hp += f.health
 			g.sick += int(f.sick)
+			if FishTemper.suffers(f):
+				g.bullied += 1
+				g.by = f.bully
 	var notes := []          # [icon, text, colour]
 	if td.medicated > 0:
 		notes.append(["medicine", "Medicated, %d h left" % int(td.medicated), Fun.BLUE])
@@ -2333,7 +2347,7 @@ func _refresh_tank(rebuild_buttons := false) -> void:
 	var sig := [notes, tank_more, td.plants.size(), td.decor.size(), td.filter, td.light, td.air, td.co2, td.heater, td.get("skimmer", false), td.get("wave", false), int(t.water_temp * 2.0) if tank_more else 0, snappedf(t.bioload(), 0.1)]
 	for sp in groups:
 		var g: Dictionary = groups[sp]
-		sig.append([sp, g.n, g.sick, g.dead, int(g.hp / maxf(g.n, 1) / 10.0), t.breeding_text(sp)])
+		sig.append([sp, g.n, g.sick, g.dead, g.bullied, g.by, int(g.hp / maxf(g.n, 1) / 10.0), t.breeding_text(sp)])
 	if rebuild_buttons or str(sig) != tank_sig:
 		tank_sig = str(sig)
 		_fill_tank_info(t, td, groups, notes)
@@ -2372,7 +2386,10 @@ func _tank_buttons(t, td: Dictionary, rebuild: bool) -> void:
 			Game.emit_signal("notify", "Removed %d dead fish." % n, Color(0.8, 0.8, 0.8))
 			_after_tank()), Fun.RED), "net", 34))
 	var med: int = Game.backstock.get("medicine", 0)
-	tank_buttons.add_child(Fun.with_icon(Fun.key(_btn("Medicine  (%d left)" % med, func():
+	var dose := Fun.with_icon(Fun.key(_btn("Medicine  (%d left)" % med, func(): main.start_medicine(t)), Fun.PINK), "medicine", 34)
+	dose.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	dose.custom_minimum_size = Vector2(240, 52)
+	var fast_dose := Fun.key(_btn("Quick", func():
 		if Game.backstock.get("medicine", 0) <= 0:
 			Game.emit_signal("notify", "No Fish Medicine in storage! Order some and put it on the storage rack.",
 				Color(1, 0.6, 0.4))
@@ -2383,7 +2400,13 @@ func _tank_buttons(t, td: Dictionary, rebuild: bool) -> void:
 		t.treat()
 		main.refresh_storage_vis()
 		Game.emit_signal("notify", "Medicine added. Sick fish will recover over the next hours.", Color(0.6, 1, 0.7))
-		_after_tank()), Fun.PINK), "medicine", 34))
+		_after_tank()), Fun.PINK.darkened(0.12))
+	fast_dose.name = "Quick medicine"
+	fast_dose.custom_minimum_size = Vector2(82, 52)
+	fast_dose.add_theme_font_override("font", Retro.HEAD)
+	fast_dose.add_theme_font_size_override("font_size", 19)
+	fast_dose.tooltip_text = "Quick: done at once, a bit less thorough"
+	tank_buttons.add_child(_hbox([dose, fast_dose], 6))
 	if int(td.light) > 0:
 		tank_buttons.add_child(Fun.with_icon(Fun.key(_btn("Light %s" % ("on" if td.get("lamp_off", false) else "off"), func():
 			t.set_lamp(td.get("lamp_off", false))
@@ -2752,8 +2775,30 @@ func _shop_card(type: String, id: String, lic: String) -> Control:
 		if is_instance_valid(ph):
 			Fun.pop(ph)), Fun.GREEN)
 	add.custom_minimum_size = Vector2(70, 42)
+	if type == "fish":
+		v.add_child(_temper_row(id))
 	v.add_child(_hbox([info, add], 4))
 	return card
+
+## How a kind gets on with others: four bars and a word; point at it for who it goes for.
+func _temper_row(sp: String) -> Control:
+	var lv := FishTemper.level(sp)
+	var col: Color = [Fun.GREEN, Fun.GREEN, Fun.YELLOW, Fun.ORANGE, Fun.RED][lv]
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 3)
+	h.mouse_filter = Control.MOUSE_FILTER_STOP
+	h.tooltip_text = FishTemper.OF[sp].say if lv > 0 else "No study shows this one bullying others"
+	for i in range(4):
+		var b := Panel.new()
+		b.custom_minimum_size = Vector2(16, 7)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_theme_stylebox_override("panel", Fun.flat(col if i < lv else Color(0.1, 0.15, 0.25, 0.13), 4, 0.0))
+		h.add_child(b)
+	var w := Fun.cut(Fun.small(FishTemper.WORDS[lv], Fun.SOFT, 15), 140)
+	w.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(w)
+	return h
 
 ## One price: picture, a slider from cheap to dear, and the face your customers would pull.
 func _price_card(id: String) -> Control:
@@ -2886,7 +2931,15 @@ func _fill_tank_info(t, td: Dictionary, groups: Dictionary, notes: Array) -> voi
 			row.add_child(Fun.chip("%d sick" % g.sick, Fun.ORANGE, Color.WHITE, "medicine", 14))
 		if g.dead > 0:
 			row.add_child(Fun.chip("%d dead" % g.dead, Fun.RED, Color.WHITE, "skull", 14))
+		if g.get("bullied", 0) > 0:
+			row.add_child(Fun.chip("%d bullied" % g.bullied, Fun.ORANGE, Color.WHITE, "", 14))
 		v.add_child(row)
+		if FishTemper.level(sp) > 0:
+			v.add_child(_temper_row(sp))
+		if g.n > 0 and Shoal.lonely(t, sp):
+			v.add_child(Fun.small("Nervous alone: keep %d or more" % Shoal.ENOUGH, Fun.SOFT, 16))
+		if g.get("bullied", 0) > 0:
+			v.add_child(Fun.wrap(Fun.small("By %s: %s." % [Data.FISH[g.by].name, FishTemper.advice(t, g.by)], Fun.RED, 16), 220))
 		var bt: String = t.breeding_text(sp)
 		if bt != "":
 			v.add_child(Fun.wrap(Fun.small("Breeding: " + bt, Color(0.75, 0.2, 0.45), 18), 200))

@@ -293,7 +293,7 @@ func _f(id: String, nm: String, cost: float, price: float, size: float, shape: S
 		c3: String, pattern: int, length: float, extra := {}) -> void:
 	var d := {"id": id, "name": nm, "cost": cost, "price": price, "size": size, "shape": shape,
 		"c1": Color(c1), "c2": Color(c2), "c3": Color(c3), "pattern": pattern, "len": length,
-		"water": "fresh", "school": false, "batch": 2, "shy": 0.3, "playful": 0.4, "zone": "mid",
+		"water": "fresh", "school": false, "batch": 2, "shy": 0.3, "zone": "mid",
 		"hardy": 0.5, "lic": "", "algae": 0.0}
 	for k in extra:
 		d[k] = extra[k]
@@ -374,7 +374,7 @@ func _build_fish() -> void:
 	_f("cardinal_tetra", "Cardinal Tetra", 1.5, 4.99, 1, "slim", "7a8594", "1fd0ff", "ff1a1a", 2, 0.04,
 		{"school": true, "batch": 6, "shy": 0.4, "hardy": 0.35})
 	_f("guppy", "Fancy Guppy", 1.2, 4.49, 1, "guppy", "c9d3dd", "ff5ab4", "4da3ff", 5, 0.04,
-		{"school": true, "batch": 4, "playful": 0.7, "zone": "top"})
+		{"school": true, "batch": 4, "zone": "top"})
 	_f("molly", "Black Molly", 1.5, 4.99, 1.5, "slim", "1d1d1d", "2b2b2b", "444444", 0, 0.06,
 		{"batch": 3, "hardy": 0.7, "algae": 0.05})
 	_f("platy", "Sunset Platy", 1.2, 3.99, 1.2, "round", "ff7a1a", "ffd24a", "000000", 4, 0.05,
@@ -382,13 +382,13 @@ func _build_fish() -> void:
 	_f("swordtail", "Red Swordtail", 1.8, 5.49, 1.5, "sword", "e8321e", "ff9a3c", "111111", 0, 0.07,
 		{"batch": 3, "hardy": 0.6})
 	_f("betta", "Betta Splendens", 4.0, 9.99, 2, "betta", "2a1fd6", "c4142c", "6a2cff", 8, 0.065,
-		{"batch": 1, "playful": 0.8, "shy": 0.5, "zone": "top"})
+		{"batch": 1, "shy": 0.5, "zone": "top"})
 	_f("zebra_danio", "Zebra Danio", 0.8, 2.99, 1, "slim", "d9e3ef", "1f3a8c", "000000", 6, 0.045,
 		{"school": true, "batch": 6, "hardy": 0.9, "zone": "top"})
 	_f("cherry_barb", "Cherry Barb", 1.2, 3.49, 1, "slim", "d42a2a", "f05a3a", "000000", 4, 0.045,
 		{"school": true, "batch": 5, "hardy": 0.75})
 	_f("tiger_barb", "Tiger Barb", 1.5, 3.99, 1.2, "round", "f4b02e", "151515", "e5251f", 1, 0.05,
-		{"school": true, "batch": 5, "hardy": 0.8, "playful": 0.6})
+		{"school": true, "batch": 5, "hardy": 0.8})
 	_f("harlequin", "Harlequin Rasbora", 1.3, 3.99, 1, "slim", "ff9d6b", "1b1b1b", "000000", 5, 0.04,
 		{"school": true, "batch": 6})
 	_f("cory", "Bronze Corydoras", 2.0, 5.99, 1.5, "cory", "a2866b", "6b5a49", "000000", 3, 0.05,
@@ -398,9 +398,9 @@ func _build_fish() -> void:
 	_f("otocinclus", "Otocinclus", 2.0, 5.49, 1, "cory", "b7a37f", "2b2b2b", "000000", 6, 0.035,
 		{"batch": 3, "zone": "bottom", "algae": 0.1, "shy": 0.6, "hardy": 0.35})
 	_f("angelfish", "Angelfish", 5.0, 14.99, 3, "angel", "e8e6dc", "1c1c1c", "000000", 1, 0.11,
-		{"batch": 2, "playful": 0.6, "shy": 0.3})
+		{"batch": 2, "shy": 0.3})
 	_f("dwarf_gourami", "Dwarf Gourami", 4.0, 9.99, 2, "gourami", "3b7bff", "ff4a2a", "000000", 1, 0.07,
-		{"batch": 2, "playful": 0.6})
+		{"batch": 2})
 	_f("pearl_gourami", "Pearl Gourami", 4.5, 10.99, 2.5, "gourami", "c9b9a3", "ffffff", "e5642c", 3, 0.09,
 		{"batch": 2})
 	_f("rainbow", "Boesemani Rainbowfish", 6.0, 14.99, 2.5, "round", "3a5bd8", "ff8f1f", "000000", 5, 0.09,
@@ -410,15 +410,15 @@ func _build_fish() -> void:
 	_f("kuhli_loach", "Kuhli Loach", 2.0, 5.99, 1, "eel", "f2a54a", "2b1a10", "000000", 1, 0.08,
 		{"batch": 3, "zone": "bottom", "shy": 0.9})
 	_f("fancy_goldfish", "Fancy Goldfish", 3.0, 9.99, 4, "fancy", "ff8a1f", "ffffff", "000000", 8, 0.09,
-		{"batch": 2, "hardy": 0.8, "playful": 0.5})
+		{"batch": 2, "hardy": 0.8})
 	_f("comet", "Comet Goldfish", 0.5, 1.99, 3, "slim", "ff7f1a", "ffb24a", "000000", 0, 0.08,
 		{"batch": 4, "hardy": 0.95})
 	_f("cherry_shrimp", "Cherry Shrimp", 0.8, 2.99, 0.3, "shrimp", "e8261a", "ff6b5a", "000000", 0, 0.025,
-		{"school": true, "batch": 10, "zone": "bottom", "algae": 0.03, "playful": 0.9, "shy": 0.4})
+		{"school": true, "batch": 10, "zone": "bottom", "algae": 0.03, "shy": 0.4})
 	_f("amano_shrimp", "Amano Shrimp", 1.5, 3.99, 0.5, "shrimp", "c9c0a8", "6b5a49", "000000", 3, 0.04,
-		{"batch": 5, "zone": "bottom", "algae": 0.08, "playful": 0.9})
+		{"batch": 5, "zone": "bottom", "algae": 0.08})
 	_f("mystery_snail", "Mystery Snail", 1.0, 3.49, 0.5, "snail", "f4c430", "6b4a2a", "000000", 0, 0.04,
-		{"batch": 3, "zone": "bottom", "algae": 0.08, "playful": 0.3, "shy": 0.0, "hardy": 0.9})
+		{"batch": 3, "zone": "bottom", "algae": 0.08, "shy": 0.0, "hardy": 0.9})
 	# cichlids
 	_f("ram", "Electric Blue Ram", 6.0, 14.99, 1.5, "round", "2a7cff", "ffd23a", "ff4a2a", 4, 0.055,
 		{"batch": 2, "lic": "lic_cichlid", "hardy": 0.3})
@@ -429,7 +429,7 @@ func _build_fish() -> void:
 	_f("jack_dempsey", "Jack Dempsey", 10.0, 24.99, 5, "round", "2a2f3a", "36e0c8", "000000", 3, 0.14,
 		{"batch": 1, "lic": "lic_cichlid", "hardy": 0.85})
 	_f("oscar", "Tiger Oscar", 12.0, 29.99, 7, "oscar", "2b2b2b", "ff6a1a", "000000", 8, 0.18,
-		{"batch": 1, "lic": "lic_cichlid", "hardy": 0.85, "playful": 0.7})
+		{"batch": 1, "lic": "lic_cichlid", "hardy": 0.85})
 	# exotic
 	_f("discus", "Discus", 25.0, 59.99, 4, "disc", "ff5a2a", "3ad7ff", "000000", 6, 0.13,
 		{"batch": 2, "lic": "lic_exotic", "hardy": 0.25, "shy": 0.5})
@@ -437,7 +437,7 @@ func _build_fish() -> void:
 		{"batch": 1, "lic": "lic_exotic", "zone": "top", "hardy": 0.6, "shy": 0.0})
 	# saltwater
 	_f("clownfish", "Ocellaris Clownfish", 10.0, 24.99, 1.5, "round", "ff6a00", "ffffff", "111111", 7, 0.06,
-		{"water": "salt", "batch": 2, "lic": "lic_reef", "playful": 0.9, "hardy": 0.7})
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "hardy": 0.7})
 	_f("blue_tang", "Blue Tang", 25.0, 59.99, 4, "tang", "1f3fff", "ffe11a", "111111", 5, 0.13,
 		{"water": "salt", "batch": 1, "lic": "lic_reef", "shy": 0.5})
 	_f("yellow_tang", "Yellow Tang", 30.0, 69.99, 4, "tang", "ffe11a", "fff27a", "000000", 0, 0.12,
@@ -449,15 +449,15 @@ func _build_fish() -> void:
 	_f("cleaner_shrimp", "Cleaner Shrimp", 10.0, 24.99, 0.5, "shrimp", "ff2a2a", "ffffff", "000000", 6, 0.05,
 		{"water": "salt", "batch": 2, "lic": "lic_reef", "zone": "bottom", "algae": 0.05})
 	_f("black_clown", "Black Ice Clownfish", 18.0, 39.99, 1.5, "round", "141414", "ffffff", "141414", 7, 0.06,
-		{"water": "salt", "batch": 2, "lic": "lic_reef", "playful": 0.9, "hardy": 0.7})
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "hardy": 0.7})
 	_f("green_chromis", "Green Chromis", 5.0, 12.99, 1, "slim", "3fd6a0", "8ff7ff", "000000", 4, 0.05,
 		{"water": "salt", "school": true, "batch": 3, "lic": "lic_reef", "hardy": 0.8, "zone": "top"})
 	_f("yellowtail_damsel", "Yellowtail Blue Damsel", 4.0, 9.99, 1, "round", "1f4fff", "ffe11a", "000000", 5, 0.05,
-		{"water": "salt", "batch": 3, "lic": "lic_reef", "hardy": 0.95, "playful": 0.6})
+		{"water": "salt", "batch": 3, "lic": "lic_reef", "hardy": 0.95})
 	_f("banggai", "Banggai Cardinalfish", 12.0, 29.99, 1.5, "round", "e4e4e4", "141414", "000000", 1, 0.06,
 		{"water": "salt", "batch": 2, "lic": "lic_reef", "shy": 0.6})
 	_f("sixline", "Six Line Wrasse", 14.0, 32.99, 1, "slim", "ff7a1a", "4a3aff", "000000", 6, 0.05,
-		{"water": "salt", "batch": 1, "lic": "lic_reef", "playful": 0.8})
+		{"water": "salt", "batch": 1, "lic": "lic_reef"})
 	_f("coral_beauty", "Coral Beauty Angelfish", 20.0, 49.99, 2, "round", "3a2aff", "ff7a1a", "000000", 8, 0.07,
 		{"water": "salt", "batch": 1, "lic": "lic_reef", "shy": 0.5})
 	_f("flame_angel", "Flame Angelfish", 35.0, 79.99, 2, "round", "ff2a1a", "1a1a1a", "000000", 1, 0.07,
@@ -469,7 +469,7 @@ func _build_fish() -> void:
 	_f("foxface", "Foxface Rabbitfish", 28.0, 64.99, 3, "tang", "ffd21a", "f2f2f2", "141414", 5, 0.12,
 		{"water": "salt", "batch": 1, "lic": "lic_reef", "algae": 0.12})
 	_f("peppermint_shrimp", "Peppermint Shrimp", 6.0, 14.99, 0.4, "shrimp", "ff5a5a", "ffffff", "000000", 6, 0.04,
-		{"water": "salt", "batch": 2, "lic": "lic_reef", "zone": "bottom", "algae": 0.03, "playful": 0.8})
+		{"water": "salt", "batch": 2, "lic": "lic_reef", "zone": "bottom", "algae": 0.03})
 	_f("hermit_crab", "Scarlet Hermit Crab", 3.0, 7.99, 0.3, "snail", "d8261a", "f2e2c8", "000000", 0, 0.035,
 		{"water": "salt", "batch": 3, "lic": "lic_reef", "zone": "bottom", "algae": 0.06, "hardy": 0.9})
 	_f("turbo_snail", "Turbo Snail", 2.0, 5.99, 0.3, "snail", "6b5a3a", "c9b98a", "000000", 0, 0.04,

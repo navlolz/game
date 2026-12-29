@@ -119,6 +119,18 @@ external art assets.
   and water care from your own stock, and watch it come together on the workbench. The better it fits, the more
   they pay. Everything is on the jobs board on the right-hand wall of the back room; customers pick it up and pay
   at the till.
+- **Every kind follows its own nature:** who likes the current, who avoids it, who eats plants, who only picks at them, who lives in
+  caves or among leaves, and where in the water each one feeds is set per species from studies and reference works
+  (`scripts/world/fish_nature.gd`, every line marked with how well it is backed).
+- **Schooling:** only for schooling fish. New or startled they swim as one, all facing the same way; settled in, they
+  drift apart into a loose shoal. Fewer than 6 of a schooling kind are nervous and hide more (`scripts/world/shoal.gd`).
+- **Temper:** the shop shows how rough each kind is. Those shown in studies to bully do so in the tank, only to the fish they really go
+  for: male bettas fight males, powder blue tangs chase tangs. The bullied hide, eat last and slowly lose health, but never
+  die of it. Plants, hiding places and (for tiger barbs) a bigger group calm things down (`scripts/world/fish_temper.gd`).
+- **Plants move like plants:** ribbons stream in the filter's current, stiff leaves hardly give, and fish, the siphon and the
+  scrub pad push leaves aside (`scripts/world/plant_motion.gd`).
+- **Medicine by hand:** hold the left mouse to fill the measuring cup from the bottle to the red line (right mouse pours some back), then
+  pour it over the water and watch the colour spread. The right dose, well spread, cures some fish right away. **Quick** does it at once.
 - **Courtship:** stand at the glass and watch how each species really does it. Angelfish lock lips and tug
   each other to and fro, clean a leaf, then lay their eggs in rows; clownfish males scrub a spot and fan the
   eggs; betta and gourami males build a bubble nest and wrap themselves around the female under it; cories
@@ -194,6 +206,9 @@ external art assets.
   V-Sync one by one. Lower settings help weaker computers. Settings are remembered.
 - **Ray-traced tanks** (Graphics settings): the inside of the aquarium glass and the underside of the water are mirrors. The two
   tanks nearest you (one on Medium) reflect the real fish models, fins, mouths and all; tanks further off use simple shapes.
+- **HDR** (Graphics settings, Godot 4.7 or newer): for OLED and other HDR screens, off by default. On Windows, turn on HDR for the screen in Windows
+  first; the game then writes a small `override.cfg` that picks DirectX 12 and has to be started again. Should it not
+  start any more, delete that file.
 - **Save & Quit to Main Menu** in the pause menu saves and goes back to the title screen.
 - **Save files:** **Download Save File** in the pause menu saves your game to a file on your computer, and
   **Load Save File...** (pause menu or main menu) loads it back, photos included. Handy for the web version if

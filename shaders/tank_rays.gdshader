@@ -25,9 +25,8 @@ uniform vec4 fish_p[14];                       // centre, half length
 uniform vec4 fish_d[14];                       // heading, height as a share of the length
 uniform vec3 fish_a[14];
 uniform vec3 fish_b[14];
-uniform bool real_fish = false;                // look the fish up in the picture of the real models (fish_mirror.gd)
+uniform bool real_fish = false;                // look everything up in the picture of the real models (fish_mirror.gd)
 uniform sampler2D fish_pic : source_color, filter_linear, repeat_disable, hint_default_transparent;
-uniform vec4 ball[32];                         // round each of them: centre, radius
 uniform mat4 to_clip;                          // tank-local to that picture
 uniform int solid_n = 0;
 uniform vec4 solid_p[14];                      // capsule start, radius
@@ -159,7 +158,7 @@ vec3 trace(vec3 ro, vec3 rd, vec3 first) {
 				col = c * light * (0.55 + 0.5 * up);
 			}
 		}
-		for (int i = 0; i < solid_n; i++) {
+		for (int i = 0; i < (real_fish ? 0 : solid_n); i++) {
 			float t = hit_capsule(ro, rd, solid_p[i].xyz, solid_q[i].xyz, solid_p[i].w);
 			if (t > 0.0 && t < best) {
 				best = t;
@@ -170,7 +169,7 @@ vec3 trace(vec3 ro, vec3 rd, vec3 first) {
 				col = solid_c[i] * light * (0.42 + 0.45 * up) * (0.85 + 0.3 * n3(q * 90.0));
 			}
 		}
-		for (int i = 0; i < plant_n; i++) {
+		for (int i = 0; i < (real_fish ? 0 : plant_n); i++) {
 			// leaf blades drawn on three upright planes crossing at the stem
 			vec3 oc = ro - plant_p[i].xyz;
 			float ph = plant_c[i].w;
@@ -202,22 +201,15 @@ vec3 trace(vec3 ro, vec3 rd, vec3 first) {
 			}
 		}
 		if (real_fish && known) {
-			float ft = best;
+			// fish, plants, ornaments, equipment, gravel. How far off each of them is isn't known, so all get the haze
+			// of the whole way: one distance for the whole ray leaves no edges around things
 			vec4 pic = vec4(0.0);
-			for (int i = 0; i < fish_n; i++) {
-				vec3 oc = ball[i].xyz - ro;
-				float t = dot(oc, rd);
-				if (t < 0.0 || t > ft || dot(oc, oc) - t * t > ball[i].w * ball[i].w) { continue; }
-				vec3 q = ro + rd * t;
-				q = mix(q, 2.0 * fold * half_size - q, abs(fold));
-				vec4 c = to_clip * vec4(q, 1.0);
-				if (c.w <= 0.0) { continue; }
-				vec2 uv = vec2(0.5 + 0.5 * c.x / c.w, 0.5 - 0.5 * c.y / c.w);
-				if (uv != clamp(uv, 0.0, 1.0)) { continue; }
-				vec4 s = textureLod(fish_pic, uv, 0.0);
-				if (s.a > 0.02) { pic = s; ft = t; }
-			}
-			float near = exp(-(gone + ft) * (0.55 + murk * 5.0));
+			vec3 q = ro + rd * best;
+			q = mix(q, 2.0 * fold * half_size - q, abs(fold));
+			vec4 c = to_clip * vec4(q, 1.0);
+			vec2 uv = vec2(0.5 + 0.5 * c.x / c.w, 0.5 - 0.5 * c.y / c.w);
+			if (c.w > 0.0 && uv == clamp(uv, 0.0, 1.0)) { pic = textureLod(fish_pic, uv, 0.0); }
+			float near = exp(-(gone + best) * (0.55 + murk * 5.0));
 			seen += through * mix(fog * pic.a, pic.rgb * lamp_color, near);
 			through *= 1.0 - pic.a;
 			if (through < 0.03) { return seen; }

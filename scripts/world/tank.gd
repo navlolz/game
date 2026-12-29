@@ -39,6 +39,7 @@ var rings := []              # [where, when, how strong] the last touches of the
 var skin: MultiMeshInstance3D
 var water_t := 0.0           # seconds, for the gusts of the current
 var wiggles := {}
+var plants_move := PlantMotion.new(self)   # how the plants lean, rock and part around fish
 var body: StaticBody3D
 var egg_nodes := []
 var courtship := Courtship.new(self)      # leads the pairs that are courting, spawning or minding eggs
@@ -59,6 +60,49 @@ func setup(p_main, p_fdata: Dictionary) -> void:
 func _build_stand() -> void:
 	StandBuild.make(self, W + 0.08, STAND_H, D + 0.08, is_salt())
 
+## The bead of silicone in each corner that holds the panes together: smoothed with a thumb, so it is hollow and a bit
+## uneven. Clear and slightly milky; black on the reef tanks.
+func _build_silicone() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(W * 1000.0) + int(D * 77.0)
+	var low := STAND_H + 0.012
+	var tall := H - 0.004
+	var rows := int(tall / 0.02)
+	const ARC := 5
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var corner := Vector3(sx * (W * 0.5 - 0.0035), 0, sz * (D * 0.5 - 0.0035))
+			var grid := []
+			var leg := 0.0075
+			for j in range(rows + 1):
+				leg = clampf(leg + rng.randf_range(-0.0006, 0.0006), 0.0066, 0.0086)
+				var row := []
+				for k in range(ARC + 1):
+					var a := PI * 0.5 * k / ARC                       # hollow: a quarter of a circle, seen from the water
+					var mid := Vector2(leg, leg)
+					var q := mid - Vector2(cos(a), sin(a)) * leg
+					row.append([corner + Vector3(-sx * q.x, low + tall * j / rows, -sz * q.y), Vector3(-sx * cos(a), 0, -sz * sin(a))])
+				grid.append(row)
+			for j in range(rows):
+				for k in range(ARC):
+					var quad := [grid[j][k], grid[j][k + 1], grid[j + 1][k + 1], grid[j + 1][k]]
+					for i in [0, 1, 2, 0, 2, 3]:
+						st.set_normal(quad[i][1])
+						st.add_vertex(quad[i][0])
+	var m := StandardMaterial3D.new()
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.03, 0.03, 0.035) if is_salt() else Color(0.55, 0.63, 0.65, 0.34)
+	m.roughness = 0.32
+	m.metallic_specular = 0.45
+	if not is_salt():
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.render_priority = 1
+	var mi := Mk._mi(st.commit(), m, Vector3.ZERO, self)
+	mi.name = "Silicone"
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func is_salt() -> bool:
 	return spec.water == "salt"
 
@@ -76,10 +120,11 @@ func _build() -> void:
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(W * 0.5, gy, 0))
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(-W * 0.5, gy, 0))
 	Mk.box(self, Vector3(W, 0.012, D), Color(0.1, 0.1, 0.1), Vector3(0, STAND_H + 0.006, 0))
+	_build_silicone()
 	# painted background on the back pane
 	back_mat = ShaderMaterial.new()
 	back_mat.shader = preload("res://shaders/tank_back.gdshader")
-	back_mat.set_shader_parameter("color", Color(0.10, 0.30, 0.40) if not is_salt() else Color(0.06, 0.24, 0.52))
+	back_mat.set_shader_parameter("color", Color(0.035, 0.045, 0.055) if not is_salt() else Color(0.03, 0.045, 0.075))
 	Mk.box(self, Vector3(W - 0.01, H - 0.01, 0.003), back_mat, Vector3(0, gy, -D * 0.5 - 0.006))
 	water_root = Node3D.new()
 	water_root.position = Vector3(0, STAND_H + 0.012, 0)
@@ -88,7 +133,7 @@ func _build() -> void:
 	water_mat.shader = preload("res://shaders/water_body.gdshader")
 	water_mat.set_shader_parameter("half_size", Vector3(W - 0.012, water_h, D - 0.012) * 0.5)
 	if is_salt():
-		water_mat.set_shader_parameter("deep", Color(0.03, 0.17, 0.36))
+		water_mat.set_shader_parameter("deep", Color(0.02, 0.07, 0.15))
 	var water := Mk.box(water_root, Vector3(W - 0.012, water_h, D - 0.012), water_mat, Vector3(0, water_h * 0.5, 0))
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.layers = WATER_LAYER
@@ -351,10 +396,64 @@ func _push_once(p: Vector3, r: float, skip, flat := false) -> Vector3:
 func inside_decor(p: Vector3, r: float) -> bool:
 	return push_out_of_decor(p, r).distance_to(p) > 0.0005
 
-func get_random_plant():
-	if plant_nodes.is_empty():
-		return null
-	return plant_nodes[randi() % plant_nodes.size()]
+## The plant a leaf at this spot belongs to.
+func _plant_at(p: Vector3):
+	var best = null
+	var bd := 0.02
+	for pl in plant_nodes:
+		if is_instance_valid(pl) and not pl.is_queued_for_deletion():
+			var d := Vector2(pl.position.x - p.x, pl.position.z - p.z).length()
+			if d < bd + float(pl.get_meta("h", 0.1)) * 0.6 and p.y < pl.position.y + float(pl.get_meta("h", 0.1)) * 1.3:
+				bd = d - float(pl.get_meta("h", 0.1)) * 0.6
+				best = pl
+	return best
+
+## Eggs laid on a leaf go wherever it goes.
+func _eggs_on_leaves() -> void:
+	for n in egg_nodes:
+		if is_instance_valid(n) and n.has_meta("leaf"):
+			var pl = n.get_meta("leaf")
+			if is_instance_valid(pl):
+				var home: Vector3 = n.get_meta("home")
+				n.position = home + plants_move.moved(pl, home.y - pl.position.y)
+
+## Among the leaves of a plant close by, on the far side of whatever is coming. INF: nothing suitable.
+func cover_from(p: Vector3, from: Vector3, fish_len: float) -> Vector3:
+	var best := Vector3.INF
+	var bd := 0.4
+	for pl in plant_nodes:
+		if not is_instance_valid(pl) or pl.is_queued_for_deletion() or not pl.get_meta("motion", "") in ["ribbon", "stem", "sword", "fern"]:
+			continue
+		var h: float = pl.get_meta("h", 0.1)
+		var q: Vector3 = clamp_point(pl.position + Vector3(0, h * 0.4, 0), fish_len)
+		var d := q.distance_to(p)
+		if h > 0.08 and d < bd and q.distance_to(from) > p.distance_to(from) and not inside_decor(q, fish_len * 0.4):
+			bd = d
+			best = q
+	return best
+
+## A green plant, or a coral if that's what it wants.
+func get_random_plant(coral := false):
+	var some := plant_nodes.filter(func(p): return is_instance_valid(p) and not p.is_queued_for_deletion() and p.has_meta("coral") == coral and not p.has_meta("anemone"))
+	return some.pick_random() if not some.is_empty() else null
+
+## In among the leaves of a tall plant, not too far away. INF: there is none.
+func leafy_spot(from: Vector3, fish_len: float) -> Vector3:
+	var best := Vector3.INF
+	var bs := 1.2
+	for pl in plant_nodes:
+		if not is_instance_valid(pl) or pl.is_queued_for_deletion() or not pl.get_meta("motion", "") in ["ribbon", "stem", "sword", "fern"]:
+			continue
+		var h: float = pl.get_meta("h", 0.1)
+		if h < maxf(0.08, fish_len * 1.2):
+			continue
+		var a := randf() * TAU
+		var q: Vector3 = clamp_point(pl.position + Vector3(cos(a) * 0.03, h * randf_range(0.35, 0.7), sin(a) * 0.03), fish_len)
+		var s := q.distance_to(from) * randf_range(0.5, 1.5)
+		if s < bs and not inside_decor(q, fish_len * 0.4):
+			bs = s
+			best = q
+	return best
 
 func plant_touch_point(pl: Node3D, fish_len: float, crawl: bool) -> Vector3:
 	var h: float = pl.get_meta("h", 0.1)
@@ -373,16 +472,19 @@ func plant_bite_point(pl: Node3D, from: Vector3) -> Array:
 	var r := clampf(0.012 + 0.3 * y_rel, 0.012, 0.055)   # leaves spread wider higher up
 	var out := Vector3(cos(a), 0, sin(a))
 	var pt := clamp_point(pl.position + out * r + Vector3(0, y_rel, 0), 0.0)
-	return [pt, out]
+	if pl.has_meta("mat"):
+		pt += plants_move.moved(pl, y_rel)          # where the leaning plant has that leaf now
+	return [clamp_point(pt, 0.0), out]
 
-func wiggle_plant(pl: Node3D) -> void:
+func wiggle_plant(pl: Node3D, way := Vector3.ZERO, power := 0.4) -> void:
 	wiggles[pl] = 1.0
+	plants_move.tug(pl, way, power)
 
-func school_leader(sp: String, me):
-	for f in fish_nodes:
-		if is_instance_valid(f) and f.data.sp == sp and not f.data.dead and not f.data.sick:
-			return f
-	return me
+var _shoals := {}
+func shoal(sp: String) -> Shoal:
+	if not _shoals.has(sp):
+		_shoals[sp] = Shoal.new(self, sp)
+	return _shoals[sp]
 
 # ------------------------------------------------------------------ contents
 func rebuild_contents() -> void:
@@ -689,6 +791,18 @@ func fry_counts() -> Dictionary:
 		if not f.dead and Game.is_fry(f):
 			out[f.sp] = out.get(f.sp, 0) + 1
 	return out
+
+var _told := ""
+## Says it once, when a tank gets rough.
+func _tell_bullying(alive: Array) -> void:
+	var by := ""
+	for f in alive:
+		if FishTemper.suffers(f):
+			by = f.bully
+			break
+	if by != "" and by != _told:
+		Game.emit_signal("notify", "%s is bullying other fish: %s." % [Data.FISH[by].name, FishTemper.advice(self, by)], Color(1, 0.7, 0.3))
+	_told = by
 
 func can_add_fish(sp: String) -> String:
 	if Data.FISH[sp].water != spec.water:
@@ -1199,8 +1313,14 @@ func tend_plants(by: float) -> void:
 	for p in td.plants:
 		p.growth = minf(1.0, float(p.growth) + by)
 
-func treat() -> bool:
-	td.medicated = 24.0
+var med_tint := 0.0:          # the faint colour of the medicine, fades as it wears off
+	set(v):
+		med_tint = v
+		if water_mat:
+			water_mat.set_shader_parameter("med", v)
+
+func treat(hours := 24.0) -> bool:
+	td.medicated = maxf(td.medicated, hours)
 	refresh_visuals()
 	return true
 
@@ -1307,6 +1427,8 @@ func sim(hours: float, night := false) -> void:
 	var q := quality()
 	var sick_n := sick_count()
 	var died := []
+	FishTemper.settle(self, alive, hours)
+	_tell_bullying(alive)
 	for f in alive:
 		var fsp: Dictionary = Data.FISH[f.sp]
 		f.hunger = clampf(f.hunger + (2.0 if night else 5.0) * hours, 0.0, 100.0)
@@ -1323,7 +1445,9 @@ func sim(hours: float, night := false) -> void:
 			dmg += 30.0
 		if Game.power_out and fsp.water == "salt":
 			dmg += 2.0
-		if dmg > 0.0:
+		if dmg <= 0.0 and FishTemper.suffers(f) and f.health > 55.0:       # wears it down, but doesn't kill it
+			f.health = maxf(55.0, f.health - 2.0 * f.bullied * hours)
+		elif dmg > 0.0:
 			f.health -= dmg * hours * (1.2 - fsp.hardy * 0.6)
 		elif f.health < 100.0:
 			f.health = minf(100.0, f.health + 4.0 * hours)
@@ -1424,6 +1548,8 @@ func refresh_visuals() -> void:
 	var alg: float = clampf(td.algae / 100.0, 0.0, 1.0)
 	water_mat.set_shader_parameter("murk", clampf(dirt * 0.9 + alg * 0.3, 0.0, 1.0))
 	water_mat.set_shader_parameter("lamp", 1.0 if lamp_on() else 0.0)
+	if not cared_for:
+		med_tint = clampf(td.medicated / 24.0, 0.0, 1.0)
 	back_mat.set_shader_parameter("lamp", 1.0 if lamp_on() else 0.0)
 	glass_mat.set_shader_parameter("algae", alg)
 	glass_mat.set_shader_parameter("inv_tank", Projection(global_transform.affine_inverse()) if is_inside_tree() else Projection.IDENTITY)
@@ -1444,7 +1570,7 @@ func refresh_visuals() -> void:
 	spill.light_energy = lt.energy * 0.35
 	# murky water swallows the light: weaker ripples and shafts
 	var clarity := 1.0 - clampf(dirt * 0.8 + alg * 0.3, 0.0, 0.85)
-	var ray_s: float = (lt.energy * 0.09 * clarity) if on else 0.0
+	var ray_s: float = (lt.energy * 0.042 * clarity) if on else 0.0
 	for r in rays:
 		r.visible = ray_s > 0.0
 		r.material_override.set_shader_parameter("color", lt.color)
@@ -1749,7 +1875,7 @@ func refresh_equipment() -> void:
 		var reach := 0.24
 		var tall := hl + reach * 1.6
 		# [quad size, position, turned to the side glass, strength]
-		for g in [[Vector2(reach * 2.0, tall), Vector3(0, 0, -0.022), false, 0.34], [Vector2(reach * 2.0, tall), Vector3(-0.021, 0, 0), true, 0.26],
+		for g in [[Vector2(reach * 2.0, tall), Vector3(0, 0, -0.022), false, 0.17], [Vector2(reach * 2.0, tall), Vector3(-0.021, 0, 0), true, 0.13],
 				[Vector2(0.075, hl + 0.05), Vector3(0, -hl * 0.06, 0.0), false, 0.2]]:
 			var gm := ShaderMaterial.new()
 			gm.shader = HEAT_SHADER
@@ -2274,6 +2400,9 @@ func _refresh_eggs() -> void:
 		root.position = Vector3(e.x, e.y, e.z)
 		var side := Vector3.RIGHT if absf(out.y) > 0.7 else out.cross(Vector3.UP).normalized()
 		root.basis = Basis(side, out, side.cross(out))        # y points away from the surface
+		root.set_meta("home", root.position)
+		if Data.BREED.get(e.sp, {}).get("spot", "floor") == "plant":
+			root.set_meta("leaf", _plant_at(root.position))
 		water_root.add_child(root)
 		egg_nodes.append(root)
 		var rng := RandomNumberGenerator.new()
@@ -2584,6 +2713,9 @@ func _update_heat() -> void:
 	_sub_set("heat", 2.4 if on else 0.0)
 	if on and is_inside_tree():
 		_sub_set("heat_pos", _heater_glow.global_position)
+		var hl: Vector3 = to_local(_heater_glow.global_position)
+		hl.x = signf(hl.x) * (W - 0.013) - hl.x
+		_sub_set("heat_twin", to_global(hl))
 
 var fish_step := 0.0        # how often the fish here need updating (see fish.gd)
 var _step_timer := randf() * 0.1
@@ -2731,9 +2863,9 @@ func _update_mirrors(everything: bool) -> void:
 	var lt: Dictionary = Data.LIGHT_TIERS[clampi(int(td.light), 0, Data.LIGHT_TIERS.size() - 1)]
 	var lc: Color = lt.color
 	var gc: Color = Data.SUBSTRATE_COLORS.get(String(td.substrate), Color(0.6, 0.5, 0.4))
-	var bc := Color(0.02, 0.045, 0.075) if not is_salt() else Color(0.015, 0.04, 0.15)
+	var bc := Color(0.02, 0.025, 0.03) if not is_salt() else Color(0.015, 0.024, 0.045)
 	var murk := clampf(float(td.dirt) * 0.009 + float(td.algae) * 0.003, 0.0, 1.0)
-	var wc := (Color(0.2, 0.36, 0.45) if not is_salt() else Color(0.12, 0.3, 0.55)).lerp(Color(0.42, 0.46, 0.28), murk)
+	var wc := (Color(0.1, 0.17, 0.2) if not is_salt() else Color(0.07, 0.15, 0.27)).lerp(Color(0.42, 0.46, 0.28), murk)
 	_mirror_mat.set_shader_parameter("lamp", 1.0 if on else 0.0)
 	for pair in [["lamp_color", lc], ["gravel", gc], ["back", bc], ["water_col", wc]]:
 		_mirror_mat.set_shader_parameter(pair[0], Vector3(pair[1].srgb_to_linear().r, pair[1].srgb_to_linear().g, pair[1].srgb_to_linear().b))
@@ -2751,6 +2883,9 @@ func _process(delta: float) -> void:
 	courtship.process(delta)
 	if cam_d < 6.0 and fish_nodes.size() > 1:
 		_spread_fish(delta)
+	if not plant_nodes.is_empty():
+		plants_move.step(delta)
+		_eggs_on_leaves()
 	if _mirror_k > 0.0:
 		_update_mirrors(false)
 	_vis_timer -= delta

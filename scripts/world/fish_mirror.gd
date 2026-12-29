@@ -1,22 +1,29 @@
 class_name FishMirror
 extends Node
-## The real fish in the tank reflections. For the tanks nearest the viewer every fish model is drawn a second
-## time, mirrored behind the glass it reflects in, into a see-through picture of its own. The reflection rays
-## (tank_rays.gdshader) look their fish up in there: same meshes, same materials, so every fin beat, mouth
-## and marking is in the mirror too. Tanks further off keep the simple shapes.
+## The real things in the tank reflections. For the tanks nearest the viewer the fish, plants, ornaments, heater,
+## filter and gravel are drawn a second time, mirrored behind the glass they reflect in, into a see-through picture
+## of its own. The reflection rays (tank_rays.gdshader) look them up in there: same meshes, same materials, so
+## every fin beat, leaf and stone is in the mirror too. Tanks further off keep the simple shapes.
 
 const MAX_FISH := 32
 const SETS := [[0], [1], [2], [3], [4], [0, 2], [1, 2]]      # panes: left, right, surface, back, front; then the corners
+const STONES := [0, 1, 4]                                    # loose stones only where you see them well: they are many
 const EXTRA := 0.03                                         # ripples bend the rays a little
 
 class Slot:
 	var vp: SubViewport
 	var cam: Camera3D
-	var sun: DirectionalLight3D
+	var lamps: Array[SpotLight3D] = []      # the tank light, once in every pane
 	var env: Environment
 	var busy := false              # has a tank (one that was sold counts as null, so ask this instead)
 	var tank = null
 	var fish := {}                 # instance id of the fish -> Copy (a fish that is gone can still be looked up)
+	var still := {}                # the same for everything that stands in the tank: plants, ornaments, equipment, gravel
+	var was := []                  # where viewer and tank were when those were last put in place
+	var age := 0
+	var backs := []                # the painted back pane, mirrored along: it hides what hangs behind the tank
+	var back_quad: QuadMesh
+	var back_mat: StandardMaterial3D
 	var turn := 0
 
 class Copy:
@@ -65,10 +72,11 @@ func _make_slot() -> Slot:
 	s.env.ambient_light_color = Color(0.93, 0.97, 1.0)
 	s.cam.environment = s.env
 	s.vp.add_child(s.cam)
-	s.sun = DirectionalLight3D.new()          # the lamp in the hood
-	s.sun.rotation_degrees = Vector3(-78, 12, 0)
-	s.sun.shadow_enabled = false
-	s.vp.add_child(s.sun)
+	for i in SETS.size():
+		var l := SpotLight3D.new()
+		l.visible = false
+		s.lamps.append(l)
+		s.vp.add_child(l)
 	add_child(s.vp)
 	s.cam.make_current()
 	return s
@@ -77,6 +85,13 @@ func _let_go(s: Slot) -> void:
 	for c in s.fish.values():
 		_drop(c)
 	s.fish.clear()
+	for c in s.still.values():
+		_drop(c)
+	s.still.clear()
+	s.was = []
+	for r in s.backs:
+		RenderingServer.free_rid(r)
+	s.backs.clear()
 	if is_instance_valid(s.tank) and s.tank._mirror_mat:
 		s.tank.real_mirror = false
 		s.tank._mirror_mat.set_shader_parameter("real_fish", false)
@@ -103,7 +118,7 @@ func _choose(cam: Camera3D) -> void:
 	var near := []
 	if n > 0:
 		for t in main.tanks:
-			if not is_instance_valid(t) or t._mirror == null or t._mirror_k <= 0.0 or t.fish_nodes.is_empty():
+			if not is_instance_valid(t) or t._mirror == null or t._mirror_k <= 0.0:
 				continue
 			if not t.is_visible_in_tree() or not _in_view(cam, t):
 				continue
@@ -167,7 +182,6 @@ func _sync() -> void:
 
 func _light(s: Slot) -> void:
 	var on: bool = s.tank.lamp_on()
-	s.sun.light_energy = 1.0 if on else 0.0
 	s.env.ambient_light_energy = 0.55 if on else 0.06
 
 ## A point mirrored in a set's panes (tank-local, from the water's centre).
@@ -212,9 +226,9 @@ func _place(s: Slot, eye: Transform3D) -> void:
 		flips.append(g * _flip(half, q) * back)
 	var world := s.vp.find_world_3d().scenario
 	var alive := {}
-	var balls := PackedVector4Array()
+	var many := 0
 	for f in t.fish_nodes:
-		if balls.size() >= MAX_FISH:
+		if many >= MAX_FISH:
 			break
 		if not is_instance_valid(f) or f.is_queued_for_deletion() or not f.visible:
 			continue
@@ -226,32 +240,8 @@ func _place(s: Slot, eye: Transform3D) -> void:
 		var gt: Transform3D = f.global_transform
 		var at: Vector3 = back * (gt * fc.mid)
 		var r: float = fc.radius * gt.basis.get_scale().x
-		balls.append(Vector4(at.x, at.y, at.z, r))
-		for i in SETS.size():
-			var v := flipped(at, half, SETS[i])
-			var see := (v - c).dot(look) > -r
-			if see:
-				see = false
-				for pane in SETS[i]:
-					if _through(c, v, half, pane, r + EXTRA):
-						see = true
-			if see:
-				if not fc.sets.has(i):
-					fc.sets[i] = _instances(fc, world)
-				var rids: Array = fc.sets[i]
-				var on: bool = fc.shown.has(i)
-				for j in rids.size():
-					var node = fc.parts[j][0]
-					if is_instance_valid(node):
-						RenderingServer.instance_set_transform(rids[j], flips[i] * node.global_transform)
-						if not on:
-							RenderingServer.instance_set_visible(rids[j], true)
-				fc.shown[i] = true
-				drawn += rids.size()
-			elif fc.shown.has(i):
-				for r2 in fc.sets[i]:
-					RenderingServer.instance_set_visible(r2, false)
-				fc.shown.erase(i)
+		many += 1
+		_mirrored(fc, at, r, c, look, half, flips, world, SETS.size())
 	for f in s.fish.keys():
 		if not alive.has(f):
 			_drop(s.fish[f])
@@ -264,11 +254,111 @@ func _place(s: Slot, eye: Transform3D) -> void:
 		if not _same(now.parts, s.fish[f].parts):
 			_drop(s.fish[f])
 			s.fish[f] = now
+	_still(s, t, eye, g, back, c, look, half, flips, world)
+	for i in SETS.size():
+		var l := s.lamps[i]
+		l.visible = t.light.visible
+		if l.visible:
+			var L: SpotLight3D = t.light
+			l.light_color = L.light_color
+			l.light_energy = L.light_energy
+			l.spot_range = L.spot_range
+			l.spot_angle = L.spot_angle
+			l.spot_angle_attenuation = L.spot_angle_attenuation
+			l.spot_attenuation = L.spot_attenuation
+			var lt: Transform3D = L.global_transform
+			var down: Vector3 = (flips[i].basis * -lt.basis.z).normalized()
+			l.transform = Transform3D(Basis.looking_at(down, lt.basis.x.normalized()), flips[i] * lt.origin)
 	var m: ShaderMaterial = t._mirror_mat
-	m.set_shader_parameter("fish_n", balls.size())
-	if not balls.is_empty():
-		m.set_shader_parameter("ball", balls)
 	m.set_shader_parameter("to_clip", s.cam.get_camera_projection() * Projection(eye.affine_inverse() * g))
+
+## One thing in every pane it can be seen in from here.
+func _mirrored(fc: Copy, at: Vector3, r: float, c: Vector3, look: Vector3, half: Vector3, flips: Array, world: RID, sets: int, only := []) -> void:
+	for i in sets:
+		var v := flipped(at, half, SETS[i])
+		var see: bool = (v - c).dot(look) > -r and (only.is_empty() or i in only)
+		if see:
+			see = false
+			for pane in SETS[i]:
+				if _through(c, v, half, pane, r + EXTRA):
+					see = true
+		if see:
+			if not fc.sets.has(i):
+				fc.sets[i] = _instances(fc, world)
+			var rids: Array = fc.sets[i]
+			var on: bool = fc.shown.has(i)
+			for j in rids.size():
+				var node = fc.parts[j][0]
+				if is_instance_valid(node):
+					RenderingServer.instance_set_transform(rids[j], flips[i] * node.global_transform)
+					if not on:
+						RenderingServer.instance_set_visible(rids[j], true)
+			fc.shown[i] = true
+			drawn += rids.size()
+		elif fc.shown.has(i):
+			for r2 in fc.sets[i]:
+				RenderingServer.instance_set_visible(r2, false)
+			fc.shown.erase(i)
+
+## Everything that stays in its place. Nothing to do while neither the viewer nor the tank moves, apart from a look
+## now and then whether something was added or taken away.
+func _still(s: Slot, t, eye: Transform3D, g: Transform3D, back: Transform3D, c: Vector3, look: Vector3, half: Vector3, flips: Array, world: RID) -> void:
+	s.age += 1
+	var here := [eye, g, half]
+	if s.was == here and s.age % 12 != 0:
+		return
+	s.was = here
+	var things: Array = [t.substrate]
+	if t.bed != null and is_instance_valid(t.bed) and t.bed.mmi:
+		things.append(t.bed.mmi)
+	things.append_array(t.plant_nodes)
+	things.append_array(t.decor_nodes)
+	for e in t.equip_root.get_children():
+		if e is Node3D and not (e is MeshInstance3D and e.material_override == t._surf_mat):
+			things.append(e)
+	var alive := {}
+	for n in things:
+		if not is_instance_valid(n) or n.is_queued_for_deletion() or not n.is_visible_in_tree():
+			continue
+		var id: int = n.get_instance_id()
+		var fc: Copy = s.still.get(id)
+		if fc == null:
+			fc = _collect(n)
+			if fc.parts.is_empty():
+				continue
+			s.still[id] = fc
+		alive[id] = true
+		var gt: Transform3D = n.global_transform
+		var scl := gt.basis.get_scale()
+		_mirrored(fc, back * (gt * fc.mid), fc.radius * maxf(scl.x, maxf(scl.y, scl.z)), c, look, half, flips, world, SETS.size(),
+			STONES if n is MultiMeshInstance3D else [])
+	for id in s.still.keys():
+		if not alive.has(id):
+			_drop(s.still[id])
+			s.still.erase(id)
+	if not s.still.is_empty():
+		var id: int = s.still.keys()[s.age % s.still.size()]
+		var now := _collect(instance_from_id(id))
+		if not _same(now.parts, s.still[id].parts):
+			_drop(s.still[id])
+			s.still.erase(id)
+			s.was = []
+	if s.back_quad == null:
+		s.back_quad = QuadMesh.new()
+		s.back_mat = StandardMaterial3D.new()
+		s.back_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		s.back_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	s.back_quad.size = Vector2(half.x, half.y) * 2.0
+	var bc = t._mirror_mat.get_shader_parameter("back")
+	if bc != null:
+		s.back_mat.albedo_color = Color(bc.x, bc.y, bc.z).linear_to_srgb()
+	for i in SETS.size():
+		if s.backs.size() <= i:
+			var r := RenderingServer.instance_create2(s.back_quad.get_rid(), world)
+			RenderingServer.instance_geometry_set_material_override(r, s.back_mat.get_rid())
+			s.backs.append(r)
+		RenderingServer.instance_set_transform(s.backs[i], flips[i] * g * Transform3D(Basis.IDENTITY, Vector3(0, 0, -half.z)))
+		RenderingServer.instance_set_visible(s.backs[i], not (3 in SETS[i] or 4 in SETS[i]) and c.z > -half.z)
 
 func _same(a: Array, b: Array) -> bool:
 	if a.size() != b.size():
@@ -287,6 +377,9 @@ func _collect(f: Node3D) -> Copy:
 		var n: Node = todo.pop_back()
 		if n is Node3D and not n.visible:
 			continue
+		if n is MultiMeshInstance3D and n.multimesh:
+			c.parts.append([n, n.multimesh, [n.material_override]])
+			box = n.custom_aabb
 		if n is MeshInstance3D and n.mesh:
 			var mats := [n.material_override]
 			for i in n.mesh.get_surface_count():
@@ -304,6 +397,8 @@ func _instances(c: Copy, world: RID) -> Array:
 	for p in c.parts:
 		var r := RenderingServer.instance_create2(p[1].get_rid(), world)
 		RenderingServer.instance_geometry_set_cast_shadows_setting(r, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+		if p[1] is MultiMesh:
+			RenderingServer.instance_set_custom_aabb(r, p[0].custom_aabb)
 		if p[2][0]:
 			RenderingServer.instance_geometry_set_material_override(r, p[2][0].get_rid())
 		for i in range(1, p[2].size()):

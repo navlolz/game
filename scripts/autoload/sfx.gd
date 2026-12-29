@@ -25,7 +25,7 @@ const GFX_PRESETS := {
 ## resolution 0.5..1, smaa = smooths what multisampling misses (edges inside textures and shaders), fsr = a smaller render
 ## resolution is sharpened up to full size by AMD FSR (any graphics card) instead of just stretched, effects = how many bubbles and water specks (0.2..1), fps cap 0 = unlimited.
 var gfx := {"shadows": true, "glow": true, "msaa": 1, "smaa": true, "fsr": true, "scale": 1.0, "effects": 1.0, "lights": true,
-	"vsync": true, "fps": 0, "fov": 72.0, "fullscreen": false, "raytrace": true, "textures": true}
+	"vsync": true, "fps": 0, "fov": 72.0, "fullscreen": false, "raytrace": true, "textures": true, "hdr": false}
 
 ## Scales a particle count by the effects setting (never below 1).
 func fx(n: int) -> int:
@@ -54,6 +54,58 @@ func _smooth(vp: Viewport) -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if gfx.fsr and float(gfx.scale) < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.fsr_sharpness = 0.3
 
+## HDR for screens that can do it (OLED and such). Needs Godot 4.7 or newer; on Windows it needs the DirectX 12 driver,
+## which Godot picks when it starts: that is written to override.cfg, and the switch works from the next start on.
+var hdr_on := false                     # the picture really goes out in HDR now
+const HDR_FILE := "override.cfg"
+const HDR_MARK := "; written by the HDR switch in Graphics Settings, removed when it is switched off"
+
+func can_hdr() -> bool:
+	return can_smooth() and not OS.has_feature("web") and get_window().has_method("set_hdr_output_requested")
+
+func _hdr_path() -> String:
+	return "res://" + HDR_FILE if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join(HDR_FILE)
+
+func _wrong_driver() -> bool:
+	return OS.get_name() == "Windows" and RenderingServer.has_method("get_current_rendering_driver_name") \
+		and RenderingServer.call("get_current_rendering_driver_name") != "d3d12"
+
+## Turns the switch: true when the game has to be started again for it.
+func set_hdr(on: bool) -> bool:
+	if OS.get_name() == "Windows":
+		var p := _hdr_path()
+		var ours := not FileAccess.file_exists(p) or FileAccess.get_file_as_string(p).begins_with(HDR_MARK)
+		if ours and on:
+			var f := FileAccess.open(p, FileAccess.WRITE)
+			if f:
+				f.store_string(HDR_MARK + "\n\n[rendering]\n\nrendering_device/driver.windows=\"d3d12\"\n")
+		elif ours and FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	set_gfx("hdr", on)
+	return on and _wrong_driver()
+
+func _apply_hdr(vp: Viewport) -> void:
+	if not can_hdr():
+		hdr_on = false
+		return
+	var w := get_window()
+	var want: bool = gfx.hdr and not _wrong_driver()
+	if want and DisplayServer.has_method("window_is_hdr_output_supported"):
+		want = DisplayServer.call("window_is_hdr_output_supported", w.get_window_id())
+	if want == hdr_on:
+		return
+	hdr_on = want
+	vp.use_hdr_2d = want
+	w.call("set_hdr_output_requested", want)
+
+## What the settings say under the switch.
+func hdr_note() -> String:
+	if not gfx.hdr:
+		return "For OLED and other HDR screens"
+	if _wrong_driver():
+		return "Start the game again to finish switching HDR on"
+	return "HDR is on" if hdr_on else "This screen isn't in HDR mode: turn on HDR in Windows first"
+
 ## Window-wide settings here; the store (shadows, glow, lights, effects) listens to graphics_changed.
 func apply_graphics() -> void:
 	var vp := get_viewport()
@@ -67,6 +119,7 @@ func apply_graphics() -> void:
 			vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(gfx.msaa), 0, 2)]
 			vp.scaling_3d_scale = clampf(float(gfx.scale), 0.5, 1.0)
 			_smooth(vp)
+			_apply_hdr(vp)
 	Engine.max_fps = int(gfx.fps)
 	if not OS.has_feature("web"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if gfx.vsync else DisplayServer.VSYNC_DISABLED)

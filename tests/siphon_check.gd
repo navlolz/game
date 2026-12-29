@@ -23,6 +23,8 @@ func _ready() -> void:
 	assert(sg != null and sg.cells.size() > 10, "siphon game didn't start")
 	assert(get_viewport().get_camera_3d() == sg.cam, "siphon camera not active")
 
+var best_y := 0.0
+
 func _process(_d: float) -> void:
 	if sg == null:
 		return
@@ -57,9 +59,12 @@ func _process(_d: float) -> void:
 		assert(absf(sg.target.x) > t.W * 0.4 and sg.target.z < -t.D * 0.35, "pointing at the corner sends the siphon to %s" % sg.target)
 		for a in ["move_left", "move_right", "move_forward"]:
 			Input.action_release(a)
+	if f > 90 and f < 120:
+		for i in sg.bed.moving:
+			best_y = maxf(best_y, sg.bed.pos[i].y)
 	if f == 120:
 		assert(sg.bed.moving.size() > 10, "no gravel stirred around the nozzle")
-		var top_y := 0.0
+		var top_y := best_y       # the highest of the last half second: a single frame can fall between two stones
 		for i in sg.bed.moving:
 			top_y = maxf(top_y, sg.bed.pos[i].y)
 		print("stones moving %d, highest %.3f above the bed" % [sg.bed.moving.size(), top_y - sg.floor_top])

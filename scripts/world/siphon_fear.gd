@@ -95,6 +95,8 @@ func _one(f, delta: float) -> void:
 	var close: bool = d < tube_r + (reach - tube_r) * 0.4
 	if m.nerve > 0.5 and (coming > 0.22 or close):
 		m.react = randf_range(0.03, 0.14)         # fish answer within a tenth of a second or so
+		if f.sp.school and not f.crawler:
+			tank.shoal(f.data.sp).scare()          # afterwards they stay close together for a while
 		if f.sp.school:
 			for g in tank.fish_nodes:
 				if g != f and is_instance_valid(g) and g.data.sp == f.data.sp and not g.data.dead and not g.data.sick and not g.state in LEAVE and g.position.distance_to(f.position) < 0.16 + f.L * 2.0:
@@ -116,8 +118,8 @@ func _bolt(f, m: Dictionary, away: Vector3) -> void:
 	if f.crawler:                 # a flick of the tail: backwards, up and down again
 		_go(f, tank.clamp_point(f.position + away * randf_range(0.05, 0.1), f.L), 7.0, 0.5)
 		return
-	# a shy one with a cave on the far side
-	if randf() < float(f.sp.shy) * 0.5:
+	# one that lives in holes, with a cave on the far side
+	if randf() < f.nature("cave") * 1.6:
 		var hp = tank.get_hide_point(f.L)
 		if hp != null and _flat(hp.door - at) > maxf(0.12, _flat(f.position - at)) and _clear_way(f.position, hp.door):
 			f.bolt_home(hp)
@@ -147,6 +149,10 @@ func _spot(f) -> Vector3:
 		if s > top:
 			top = s
 			best = q
+	if not f.crawler and (f.nature("leaf") > 0.0 or f.nature("weave") > 0.0):             # small fish trust the plants more than open water
+		var cover: Vector3 = tank.cover_from(best, at, f.L)
+		if cover != Vector3.INF and _flat(cover - at) > 0.2 and _clear_way(f.position, cover):
+			best = cover
 	if shoal:
 		_spots[f.data.sp] = [best, 1.2]
 		return _beside(f, best)

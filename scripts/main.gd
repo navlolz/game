@@ -141,6 +141,10 @@ func _build_environment() -> void:
 func _apply_graphics() -> void:
 	if env:
 		env.glow_enabled = bool(Sfx.gfx.glow)
+		# in HDR the brights keep going up instead of flattening out at white
+		env.tonemap_mode = Environment.TONE_MAPPER_REINHARDT if Sfx.hdr_on else Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure = 1.5 if Sfx.hdr_on else 1.0
+		env.tonemap_white = 6.0 if Sfx.hdr_on else 1.0
 	if sun:
 		sun.shadow_enabled = bool(Sfx.gfx.shadows)
 	if sky_mat:
@@ -1639,6 +1643,19 @@ func start_feeding(t) -> void:
 	t.water_root.add_child(feed_game)
 	feed_game.setup(t, self)
 
+const MedGame := preload("res://scripts/world/med_game.gd")
+var med_game = null
+
+## Hands-on medicine for tank `t`.
+func start_medicine(t) -> void:
+	if Game.backstock.get("medicine", 0) <= 0:
+		Game.emit_signal("notify", "No Fish Medicine in storage! Order some and put it on the storage rack.", Color(1, 0.6, 0.4))
+		return
+	med_game = Node3D.new()
+	med_game.set_script(MedGame)
+	t.water_root.add_child(med_game)
+	med_game.setup(t, self)
+
 func do_tank_task(task: Dictionary, who := {}) -> void:
 	var t = task.tank
 	if Staff.has(who, "green_thumb"):
@@ -2234,7 +2251,7 @@ func _autosave(delta: float) -> void:
 	if autosave_t > 0.0:
 		return
 	var busy: bool = (siphon_game != null and is_instance_valid(siphon_game)) or (feed_game != null and is_instance_valid(feed_game)) \
-		or (scrub_game != null and is_instance_valid(scrub_game)) or job_bench.busy()
+		or (scrub_game != null and is_instance_valid(scrub_game)) or (med_game != null and is_instance_valid(med_game)) or job_bench.busy()
 	if customers.is_empty() and not report_shown and not hud.report_open and not busy and not Game.closing:
 		save_now(true)
 		autosave_t = 180.0

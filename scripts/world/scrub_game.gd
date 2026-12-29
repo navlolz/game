@@ -435,15 +435,13 @@ func _clump(p: Vector3, col: Color, r: float) -> void:
 		tank.debris.add(TankDebris.GUNK, p, Vector3(randf_range(-0.03, 0.03), randf_range(-0.03, 0.0), randf_range(-0.05, -0.01)),
 			Vector3(r * randf_range(1.0, 2.0), r * 0.6, r), col, randf_range(14.0, 26.0))
 
-## Fish keep clear of the sponge, and plants it brushes past sway.
+## Fish keep clear of the sponge, and it pushes the plants it meets out of its way.
 func _make_room() -> void:
 	for f in tank.fish_nodes:
 		if is_instance_valid(f) and f.position.distance_to(pad.position) < 0.08 + f.L * 0.6:
 			f.shy_away(pad.position)
-	if vel.length() > 0.1:
-		for pl in tank.plant_nodes:
-			if is_instance_valid(pl) and absf(pl.position.x - pad.position.x) < 0.09 and pl.position.z > tank.D * 0.5 - 0.12:
-				tank.wiggle_plant(pl)
+	var half := Vector3(maxf(PAD.x * 0.5 - 0.02, 0.005), 0, 0)
+	tank.plants_move.hold("pad", pad.position - half, pad.position + half, 0.026, get_process_delta_time())
 
 func _sparkle(p: Vector3, size: float) -> void:
 	if _star == null:

@@ -19,6 +19,9 @@ var t := 0.0
 var speed := 0.1
 var wag := 0.0
 var focus = null          # plant / food node being interacted with
+var in_leaves := 0.0      # how deep among the leaves of a plant it is (plant_motion.gd)
+var biting := false       # tearing at the plant, not just picking food off it
+var legs := 0             # plants still to swim through
 var hide_point := Vector3.ZERO
 var hide_door := Vector3.ZERO   # doorway of the decoration being hidden in (enter and leave through it)
 var fin_mats: Array = []        # tail/fin membranes that can fold shut
@@ -1122,20 +1125,20 @@ func state_was_inside_roomy() -> bool:
 const HABITS := {
 	"fancy_goldfish": {"pace": 0.75, "do": [["sift", 0.55]], "sift": [9, 1.0, 2.2, 4]},
 	"comet": {"pace": 1.0, "do": [["sift", 0.45], ["patrol", 0.2]], "sift": [7, 0.8, 1.8, 3]},
-	"oscar": {"pace": 0.7, "do": [["sift", 0.35], ["hover", 0.15]], "sift": [12, 0.8, 1.6, 3]},
+	"oscar": {"pace": 0.7, "do": [["sift", 0.12], ["hover", 0.25], ["chase", 0.12]], "sift": [12, 0.8, 1.6, 3]},
 	"jack_dempsey": {"pace": 0.8, "do": [["sift", 0.4], ["chase", 0.15]], "sift": [12, 0.5, 1.0, 4]},
 	"kribensis": {"pace": 0.9, "do": [["sift", 0.35], ["pair", 0.25]], "sift": [6, 0.5, 1.2, 3]},
 	"ram": {"pace": 0.75, "do": [["sift", 0.35], ["pair", 0.3]], "sift": [5, 0.8, 1.6, 3]},
-	"yellow_lab": {"pace": 1.1, "do": [["sift", 0.35], ["chase", 0.2]], "sift": [7, 0.5, 1.2, 3]},
+	"yellow_lab": {"pace": 1.1, "do": [["sift", 0.2], ["chase", 0.2]], "sift": [7, 0.5, 1.2, 3]},
 	"discus": {"pace": 0.5, "do": [["sift", 0.15], ["pair", 0.45], ["hover", 0.15]], "sift": [4, 0.6, 1.2, 2]},
 	"angelfish": {"pace": 0.55, "do": [["pair", 0.45], ["hover", 0.15], ["chase", 0.06]]},
 	"cory": {"pace": 1.0, "do": [["root", 0.6], ["air", 0.08], ["rest", 0.12]]},
-	"clown_loach": {"pace": 1.1, "do": [["root", 0.45], ["rest", 0.15], ["chase", 0.08]]},
+	"clown_loach": {"pace": 1.1, "do": [["root", 0.45], ["rest", 0.15]]},
 	"kuhli_loach": {"pace": 1.0, "do": [["bury", 0.35], ["root", 0.3]], "night": true},
 	"pleco": {"pace": 0.6, "do": [["graze", 0.55], ["rest", 0.2]], "night": true},
 	"otocinclus": {"pace": 0.9, "do": [["graze", 0.7]]},
-	"betta": {"pace": 0.6, "do": [["flare", 0.18], ["air", 0.14], ["rest", 0.14], ["hover", 0.15]]},
-	"dwarf_gourami": {"pace": 0.6, "do": [["air", 0.12], ["hover", 0.2], ["pair", 0.15]]},
+	"betta": {"pace": 0.6, "do": [["flare", 0.18], ["chase", 0.2], ["air", 0.14], ["rest", 0.14], ["hover", 0.15]]},
+	"dwarf_gourami": {"pace": 0.6, "do": [["air", 0.12], ["hover", 0.2], ["pair", 0.15], ["chase", 0.1]]},
 	"pearl_gourami": {"pace": 0.55, "do": [["air", 0.12], ["hover", 0.2], ["pair", 0.2]]},
 	"guppy": {"pace": 1.0, "do": [["court", 0.3]]},
 	"swordtail": {"pace": 1.1, "do": [["court", 0.2], ["chase", 0.1]]},
@@ -1148,16 +1151,16 @@ const HABITS := {
 	"arowana": {"pace": 0.75, "do": [["patrol", 0.75]]},
 	"clownfish": {"pace": 0.9, "do": [["pair", 0.3], ["chase", 0.05]]},
 	"black_clown": {"pace": 0.9, "do": [["pair", 0.3], ["chase", 0.05]]},
-	"blue_tang": {"pace": 1.3, "do": [["patrol", 0.35], ["nibble", 0.2]], "sift": [1, 0.15, 0.35, 6]},
+	"blue_tang": {"pace": 1.3, "do": [["patrol", 0.4], ["nibble", 0.06]], "sift": [1, 0.15, 0.35, 6]},
 	"yellow_tang": {"pace": 1.15, "do": [["nibble", 0.4], ["patrol", 0.2]], "sift": [1, 0.15, 0.35, 8]},
 	"powder_blue_tang": {"pace": 1.4, "do": [["patrol", 0.4], ["nibble", 0.25], ["chase", 0.08]], "sift": [1, 0.15, 0.35, 7]},
 	"foxface": {"pace": 0.8, "do": [["nibble", 0.4], ["hover", 0.1]], "sift": [1, 0.2, 0.5, 6]},
-	"royal_gramma": {"pace": 0.9, "do": [["hover", 0.4], ["chase", 0.05]]},
+	"royal_gramma": {"pace": 0.9, "do": [["hover", 0.4]]},
 	"firefish": {"pace": 0.8, "do": [["hover", 0.65], ["pair", 0.15]]},
 	"banggai": {"pace": 0.45, "do": [["hover", 0.55], ["pair", 0.25]]},
 	"sixline": {"pace": 1.45, "do": [["nibble", 0.4]], "sift": [1, 0.1, 0.25, 6]},
 	"green_chromis": {"pace": 1.25, "do": [["hover", 0.1]]},
-	"yellowtail_damsel": {"pace": 1.25, "do": [["chase", 0.25], ["hover", 0.15]]},
+	"yellowtail_damsel": {"pace": 1.25, "do": [["hover", 0.15]]},
 	"coral_beauty": {"pace": 1.0, "do": [["nibble", 0.4]], "sift": [1, 0.15, 0.4, 5]},
 	"flame_angel": {"pace": 1.05, "do": [["nibble", 0.4]], "sift": [1, 0.15, 0.4, 5]},
 	"lawnmower_blenny": {"pace": 0.9, "do": [["graze", 0.35], ["rest", 0.35]]},
@@ -1364,7 +1367,7 @@ func _start_habit(h: String) -> bool:
 				return false
 			timer = randf_range(4.0, 7.0)
 		"chase":
-			focus = _mate(data.sp in ["tiger_barb", "yellowtail_damsel", "jack_dempsey", "powder_blue_tang"])
+			focus = FishTemper.victim(self)
 			if focus == null:
 				return false
 			timer = randf_range(1.6, 3.2)
@@ -1704,6 +1707,11 @@ func shy_away(from: Vector3) -> void:
 	focus = null
 	timer = 0.9
 	target = tank.clamp_point(position + ((position - from) * Vector3(1, 0.4, 1)).normalized() * L * 3.0, L)
+	if nature("leaf") > 0.0 or nature("weave") > 0.0:       # those that live among plants make for the leaves, if there are any on the way
+		var cover: Vector3 = tank.cover_from(position, from, L)
+		if cover != Vector3.INF:
+			target = cover
+			timer = 1.8
 
 ## Something big is in the water (siphon_fear.gd): off to a safer place, or along behind it. Keeps an eye on it from there.
 var wary_of := Vector3.ZERO
@@ -1874,6 +1882,7 @@ func _pick_action() -> void:
 		var pl0 = tank.get_random_plant() if r0 < 0.8 else null
 		if pl0 != null:
 			focus = pl0
+			biting = false
 			state = "go_plant"
 			target = tank.plant_touch_point(pl0, L, crawler)
 			timer = 8.0
@@ -1890,43 +1899,107 @@ func _pick_action() -> void:
 			target = an.position + Vector3(0, an.get_meta("h", 0.1) * 0.6, 0)
 			timer = randf_range(6.0, 12.0)
 			return
+	var sh: Shoal = tank.shoal(data.sp) if sp.school and not crawler else null
+	if sh != null and sh.schooling and not data.sick:
+		state = "school"
+		timer = 4.0
+		return
 	if _habit():
 		return
+	if _by_nature():
+		return
+	state = "wander"
+	if sh != null:
+		var c: Vector3 = sh.company(self) if randf() < 0.85 else Vector3.INF       # now and then one goes its own way, and others follow
+		if c != Vector3.INF:
+			target = c
+			timer = randf_range(1.0, 2.6)
+			return
+	target = tank.random_point(sp.zone if not crawler else "bottom", L)
+	if nature("flow") < 0.0 and not crawler and tank.flow_power > 0.0:
+		var least: float = tank.flow_at(target).length()        # out of the draught
+		for k in range(4):
+			if least < tank.flow_power * 0.12:
+				break
+			var q: Vector3 = tank.random_point(sp.zone, L)
+			var fl: float = tank.flow_at(q).length()
+			if fl < least:
+				least = fl
+				target = q
+
+func nature(what: String) -> float:
+	return FishNature.of(data.sp, what)
+
+## Current, plants and caves, as far as its kind cares for them (fish_nature.gd).
+func _by_nature() -> bool:
 	var r := randf()
-	var shy: float = sp.shy
-	var play: float = sp.playful
-	if r < shy * 0.35:
+	r -= nature("cave") + (0.25 if FishTemper.suffers(data) else 0.0) + (0.12 if Shoal.lonely(tank, data.sp) else 0.0)       # keeps out of the bully's sight
+	if r < 0.0:
 		var hp = tank.get_hide_point(L, crawler)
 		if hp != null:
 			_start_hide(hp, 10.0)
-			return
-	# playful swimmers love the filter current: they hold position in it, let it carry them, swim back
-	if not crawler and tank.flow_power > 0.0 and randf() < play * 0.3 + 0.05:
+			return true
+		return false
+	r -= maxf(nature("flow"), 0.0)
+	if r < 0.0:
+		if crawler or tank.flow_power <= 0.0:
+			return false
 		state = "current"
 		timer = randf_range(5.0, 10.0)
-		return
-	r = randf()
-	if r < play * 0.45:
-		var pl = tank.get_random_plant()
-		if pl != null:
+		return true
+	r -= nature("weave")
+	if r < 0.0:
+		return _start_thread()
+	r -= nature("leaf")
+	if r < 0.0:
+		var spot: Vector3 = tank.leafy_spot(position, L)
+		if spot == Vector3.INF or not _start_habit("rest" if sp.zone == "bottom" and habit.has("do") and sp.shape == "cory" else "hover"):
+			return false
+		if state == "hover":
+			target = spot
+		return true
+	for what in ["eat", "pick", "coral"]:
+		r -= nature(what)
+		if r < 0.0:
+			var pl = tank.get_random_plant(what == "coral")
+			if pl == null:
+				return false
 			focus = pl
+			biting = what == "eat"
 			state = "go_plant"
 			target = tank.plant_touch_point(pl, L, crawler)
 			timer = 10.0
-			return
-	state = "wander"
-	if sp.school and not crawler:
-		var leader = tank.school_leader(data.sp, self)
-		if leader != null and leader != self:
-			# its own place in the shoal, checked again every moment so the group turns together
-			var a := phase * 2.4
-			target = tank.clamp_point(leader.position + leader.vel * 0.8 + (leader.target - leader.position).limit_length(L * 3.0)
-				+ Vector3(cos(a), sin(phase * 5.0) * 0.55, sin(a)) * L * (1.2 + 0.25 * phase), L)
-			timer = randf_range(0.5, 1.1)
-			return
-	target = tank.random_point(sp.zone if not crawler else "bottom", L)
-	if shy > 0.5 and tank.flow_at(target).length() > tank.flow_power * 0.35:
-		target = tank.random_point(sp.zone if not crawler else "bottom", L)
+			return true
+	return false
+
+## In between the leaves of a tall plant and out on the other side, often straight on into the next one.
+func _start_thread(first := true) -> bool:
+	if crawler or L > 0.17 or sp.shape in ["ray", "shark", "jelly"]:
+		return false
+	var best = null
+	var bs := 0.9                     # not right across the tank
+	for pl in tank.plant_nodes:
+		if is_instance_valid(pl) and pl != focus and not pl.is_queued_for_deletion() and float(pl.get_meta("h", 0.1)) > maxf(0.09, L * 1.4) and String(pl.get_meta("motion", "")) in ["ribbon", "stem", "sword", "fern"]:
+			var sc: float = pl.position.distance_to(position) * randf_range(0.6, 1.4)
+			if sc < bs:
+				bs = sc
+				best = pl
+	if best == null:
+		return false
+	var h: float = best.get_meta("h", 0.1)
+	var y: float = best.position.y + h * randf_range(0.35, 0.75)
+	var across := Vector3(best.position.x - position.x, 0, best.position.z - position.z)
+	across = across.normalized() if across.length() > 0.01 else Vector3.RIGHT
+	var out: Vector3 = tank.clamp_point(Vector3(best.position.x, y, best.position.z) + across * (0.05 + h * 0.25 + L), L)
+	if tank.inside_decor(out, L * 0.4) or out.distance_to(best.position) < L:
+		return false
+	focus = best
+	target = out
+	state = "thread"
+	timer = 7.0
+	if first:
+		legs = randi_range(1, 3)
+	return true
 
 ## Food just hit the water: dart over after a short reaction time.
 func on_food() -> void:
@@ -1935,7 +2008,7 @@ func on_food() -> void:
 	if sp.shape == "jelly":
 		glow_flash = 1.0       # disturbed jellies flash
 	if not data.dead:
-		food_alert = randf_range(0.15, 1.2) * (2.0 if data.sick else 1.0)
+		food_alert = (randf_range(0.15, 1.2) + FishNature.caution(data.sp) * randf_range(0.3, 1.6)) * (2.0 if data.sick else 1.0) + (randf_range(1.0, 2.5) if FishTemper.suffers(data) else 0.0)    # the underdog waits for the others [S]
 
 ## Feeding time: the tub is over the water. Hungry fish race up under it, jostle and gulp at the surface and
 ## follow it around; bottom dwellers dash about below; sharks circle. Full, sick or hiding ones stay out of it.
@@ -1944,6 +2017,7 @@ func _beg() -> bool:
 		return false
 	state = "beg"
 	beg_low = sp.zone == "bottom" and (sp.shape != "cory" or randf() < 0.75)
+	beg_mid = not beg_low and FishNature.table(data.sp) == "mid" and float(data.hunger) < 60.0
 	beg_a = randf() * TAU
 	timer = randf_range(3.0, 6.0)
 	sift_t = 0.0
@@ -1951,6 +2025,7 @@ func _beg() -> bool:
 	return true
 
 var beg_low := false
+var beg_mid := false     # waits in open water for what comes down
 var beg_a := 0.0
 var beg_turn := 0.0      # how much longer it keeps its place at the surface
 var beg_rest := 0.0      # just had a go: lets the others in first
@@ -1970,6 +2045,13 @@ func _do_beg(delta: float, spd: float) -> Array:
 		beg_a += delta * (2.6 if beg_low else 1.1) * keen
 		target = tank.clamp_point(Vector3(c.x + cos(beg_a) * room, y, c.z + sin(beg_a) * room * 0.6), L * 0.6)
 		return [spd * (1.5 + keen), false]
+	if beg_mid:
+		sift_t = 0.0
+		var o2: int = tank.fish_nodes.find(self)
+		var a2 := o2 * 2.4 + t * 0.35 * keen
+		var r2: float = 0.06 + L * 1.2 + 0.02 * (o2 % 4)
+		target = tank.clamp_point(Vector3(c.x + cos(a2) * r2 * 1.4, tank.water_h * (0.62 - 0.05 * (o2 % 4)), c.z + sin(a2) * r2 * 0.8), L * 0.6)
+		return [spd * (1.0 + 0.4 * keen), false]
 	var place: int = tank.front_place(self)
 	if place < 0:
 		# no room up there: circle just below and outside the others, watching for a gap
@@ -2022,6 +2104,8 @@ func _go_for_food() -> bool:
 		return false
 	var best = null
 	var best_d := INF
+	var mid: bool = not bottom and FishNature.table(data.sp) == "mid"
+	var starving: bool = float(data.hunger) > 60.0
 	for b in tank.food_bits:
 		if not is_instance_valid(b):
 			continue
@@ -2033,6 +2117,8 @@ func _go_for_food() -> bool:
 		var d: float = position.distance_to(b.position) + randf() * 0.05
 		if bottom != landed:
 			d += 0.25 if bottom else 0.12   # prefer their own layer, but anyone will take an easy bite
+		if mid and not landed and not starving and b.position.y > tank.water_h - 0.012:
+			d += 0.45                       # not at the surface if it can help it: something will drift down
 		if b.has_meta("want"):              # somebody is already on its way to that one: better take another
 			var other = b.get_meta("want")
 			if is_instance_valid(other) and other != self and other.focus == b:
@@ -2123,12 +2209,33 @@ func _process(frame_delta: float) -> void:
 			# hold just downstream of the outflow, nose into the current
 			var hold: Vector3 = tank.clamp_point(tank.flow_src + tank.flow_dir * (0.05 + L) +
 				Vector3(sin(phase) * 0.04, cos(phase * 1.7) * 0.02, 0), L)
-			riding = fmod(t + phase, 3.2) < 1.1      # every few seconds, relax and get swept along
-			target = position if riding else hold
+			target = hold
 			spd *= 1.4
 			if timer <= 0.0:
 				_pick_action()
+		"school":
+			var sh: Shoal = tank.shoal(data.sp)
+			sh.step(delta)
+			if not sh.schooling:
+				_pick_action()
+			else:
+				timer = 4.0
+				target = tank.clamp_point(sh.place(self), L)
+				var off := target - position
+				var lag := off.dot(sh.way)
+				var gap := off.length()
+				# keeps pace; the stragglers hurry, those too far in front let themselves fall back
+				spd *= clampf(1.0 + lag / (L * 3.0), 0.55, 1.0 + minf(gap / (L * 5.0), 0.9))
+				look_dir = (sh.way + off.normalized() * clampf(gap / (L * 6.0), 0.0, 0.9)).normalized()
+				target += sh.way * L * 1.4
 		"wander", "sick":
+			if sp.school and not crawler and not data.sick:
+				var sh2: Shoal = tank.shoal(data.sp)
+				sh2.step(delta)
+				if sh2.schooling:
+					_pick_action()
+				else:
+					spd *= 1.0 - 0.6 * sh2.brake(self)
 			if position.distance_to(target) < L * 0.5 or timer <= 0.0:
 				_pick_action()
 		"spew":        # cheeks bulging, chews a moment, then out it all comes
@@ -2244,13 +2351,20 @@ func _process(frame_delta: float) -> void:
 			if focus == null or not is_instance_valid(focus):
 				_pick_action()
 			elif position.distance_to(target) < L * 0.5:
-				state = "peck" if randf() < 0.6 else "play"
+				state = "peck" if randf() < 0.6 or not Game.is_fry(data) else "play"
 				timer = randf_range(3.0, 6.0)
 				if state == "peck" and not crawler:
 					pecks_left = randi_range(2, 5)
 					_new_bite_spot()
 			elif timer <= 0.0:
 				_pick_action()
+		"thread":
+			if focus == null or not is_instance_valid(focus) or timer <= 0.0:
+				_pick_action()
+			elif position.distance_to(target) < L * 0.6:
+				legs -= 1
+				if legs <= 0 or not _start_thread(false):
+					_pick_action()
 		"peck":
 			if focus == null or not is_instance_valid(focus):
 				_pick_action()
@@ -2293,6 +2407,8 @@ func _process(frame_delta: float) -> void:
 					tank.wiggle_plant(focus)
 				if timer <= 0.0:
 					_pick_action()
+	if in_leaves > 0.0 and not direct and not state in ["flee", "wary", "eat"]:
+		spd *= 1.0 - 0.35 * in_leaves          # threading through leaves is slow going
 	if crawler and state != "graze" and not (state == "mate" and target.y > tank.floor_y() + L * 0.3):
 		target.y = tank.floor_y() + L * 0.05
 	var to := target - position
@@ -2529,12 +2645,12 @@ func _do_peck(delta: float) -> void:
 			if position.distance_to(touch) < 0.003 or peck_t <= 0.0:
 				peck_phase = "bite"
 				peck_t = randf_range(0.2, 0.4)
-				tank.wiggle_plant(focus)
+				tank.wiggle_plant(focus, bite_out, 0.5 + minf(L * 5.0, 1.0) if biting else 0.12)      # the leaf comes along with the mouth, then springs back
 		"bite":
 			target = touch
 			_peck_speed = maxf(speed, 0.08)
 			# a little tug on the leaf while biting
-			look_dir = -bite_out + Vector3(0, sin(peck_t * 40.0) * 0.08, 0)
+			look_dir = -bite_out + (Vector3(0, sin(peck_t * 40.0) * 0.08, 0) if biting else Vector3.ZERO)
 			if peck_t <= 0.0:
 				peck_phase = "back"
 				peck_t = randf_range(0.35, 0.7)

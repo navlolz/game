@@ -637,12 +637,28 @@ func computer() -> void:
 		empty -= 1
 	await wait(1.0 + cart.size() * 0.9)      # finding things in the shop and putting them in the cart
 	if not cart.is_empty():
+		_count_clicks(cart)
 		if not Game.place_order(cart):
 			fuss("order refused")
 	await invest()
 	await wait(0.3)
 	main.hud.close_panel()
 	await wait(0.2)
+
+## What an order takes at the real computer: open it, the Shop, every department and section gone through, Add for each, Place order, close.
+var clicks := [0, 0, 0]
+func _count_clicks(cart: Array) -> void:
+	var secs := {}
+	for c in cart:
+		var sec: String = "Furniture"
+		if c.type == "fish":
+			sec = "Saltwater Fish" if Data.FISH[c.id].water == "salt" else "Live Fish"
+		elif c.type == "product":
+			sec = Data.PRODUCTS[c.id].cat
+		secs[sec] = true
+	clicks[0] += 1
+	clicks[1] += cart.size()
+	clicks[2] += 4 + secs.size() * 2 + cart.size()
 
 func staff(type: String) -> void:
 	await wait(1.0)
@@ -737,6 +753,9 @@ func night() -> void:
 		main.tanks.reduce(func(a, k): return a + k.td.fish.size(), 0), ", ".join(parts), int(walked), "; ".join(bought)])
 	if not t.get("complaints", {}).is_empty():
 		print("DAY     complaints ", t.complaints)
+	if clicks[0] > 0:
+		print("DAY     orders %d, %d different things, %d clicks" % clicks)
+	clicks = [0, 0, 0]
 	if not trouble.is_empty():
 		print("DAY     trouble ", trouble)
 	if deaths > 0:

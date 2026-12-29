@@ -360,7 +360,10 @@ static func _solids(root: Node3D, s: float) -> Array:
 static func plant(id: String, growth: float, bleach := 0.0) -> Node3D:
 	var p: Dictionary = Data.PLANTS[id]
 	if p.kind == "coral":
-		return _coral(id, growth, bleach)
+		var reef := _coral(id, growth, bleach)
+		if not reef.has_meta("anemone"):          # nobody but its clownfish touches one of those
+			reef.set_meta("coral", true)
+		return reef
 	var h: float = p.height * (0.45 + 0.55 * clampf(growth, 0.0, 1.0))
 	var root := Node3D.new()
 	root.name = "Plant_" + id
@@ -368,7 +371,9 @@ static func plant(id: String, growth: float, bleach := 0.0) -> Node3D:
 	m.shader = PLANT_SHADER
 	m.set_shader_parameter("color", p.color)
 	m.set_shader_parameter("height", maxf(h, 0.02))
-	m.set_shader_parameter("sway", 1.0 if p.kind in ["grass", "stem", "sword", "fern"] else 0.3)
+	m.set_shader_parameter("sway", 0.7)
+	if p.kind in ["moss", "ball"]:
+		m.set_shader_parameter("wave", Vector3.ZERO)       # tufts sit where they are
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -385,14 +390,19 @@ static func plant(id: String, growth: float, bleach := 0.0) -> Node3D:
 			for k in range(3):
 				var bx := Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.02, 0.02))
 				var sh := h * rng.randf_range(0.7, 1.0)
-				_leaf(st, bx, Vector3.UP, sh, 0.003, 0.0)
-				var nl := int(sh / 0.025)
+				_stalk(st, bx, sh, 0.0016)
+				# leaves in pairs, each pair turned a quarter from the last; hornwort has rings of needles
+				var S: Array = {"water_wisteria": [0.026, 2, 0.05, 0.012], "ludwigia": [0.02, 2, 0.036, 0.0105],
+					"rotala": [0.014, 2, 0.022, 0.0075], "hornwort": [0.016, 6, 0.024, 0.0016]}.get(id, [0.02, 2, 0.036, 0.011])
+				var nl := int((sh - 0.012) / S[0])
+				var turn := rng.randf() * TAU
 				for j in range(nl):
-					var y := 0.02 + j * 0.025
-					for side in [0.0, PI]:
-						var a: float = j * 1.3 + side
-						var dir := Vector3(cos(a), 0.35, sin(a)).normalized()
-						_leaf(st, bx + Vector3(0, y, 0), dir, 0.036 if id != "hornwort" else 0.022, 0.011, a)
+					var y: float = 0.014 + j * S[0]
+					var top := smoothstep(0.72, 1.0, y / sh)          # young leaves at the tip: small, and still folded up
+					for q in range(S[1]):
+						var a: float = turn + q * TAU / S[1] + (j % 2) * PI / S[1] + rng.randf_range(-0.15, 0.15)
+						var dir := Vector3(cos(a), 0.35 + top * 1.4, sin(a)).normalized()
+						_leaf(st, bx + Vector3(0, y, 0), dir, S[2] * (1.0 - 0.45 * top) * rng.randf_range(0.88, 1.1), S[3] * (1.0 - 0.35 * top), a + PI * 0.5, 4 if S[1] == 2 else 2)
 		"sword", "fern":
 			var n := 9 if p.kind == "sword" else 7
 			for i in range(n):
@@ -437,6 +447,7 @@ static func plant(id: String, growth: float, bleach := 0.0) -> Node3D:
 				root.add_child(mi2)
 	root.set_meta("h", maxf(h, 0.04))
 	root.set_meta("mat", m)
+	root.set_meta("motion", PlantMotion.kind_of(p, id))
 	return root
 
 ## Corals and anemones. bleach 0..100 fades them to white and kills their glow.
@@ -542,22 +553,28 @@ static func _coral(id: String, growth: float, bleach: float) -> Node3D:
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			var n := int(18 + 14 * g)
+			var tips := []
 			for i in range(n):
 				var a := i * TAU / n + rng.randf() * 0.2
 				var d := rng.randf_range(0.005, 0.03) * sc
 				var dir := Vector3(cos(a) * 0.6, 1.0, sin(a) * 0.6).normalized()
 				var ln := h * rng.randf_range(0.55, 0.9)
-				_leaf(st, Vector3(cos(a) * d, 0.028, sin(a) * d), dir, ln, 0.007, a + PI * 0.5)
+				var end := _leaf(st, Vector3(cos(a) * d, 0.028, sin(a) * d), dir, ln, 0.007, a + PI * 0.5)
 				var tc := tip
 				if id == "coral_rainbow_bta":
 					tc = Mk.mat(Color.from_hsv(fmod(float(i) / n + 0.9, 1.0), 0.6, 1.0).lerp(white, b), 0.35, 0.0, glow)
-				Mk.sphere(root, 0.006, tc, Vector3(cos(a) * d, 0.028, sin(a) * d) + dir * ln * 0.95, Vector3.ONE, 5)
+				tips.append([end, tc.albedo_color])
+			for q in tips:                    # part of the tentacles, so they go wherever those go
+				_tip(st, q[0], 0.006, q[1])
+			m.set_shader_parameter("tip_glow", glow)
 			st.generate_normals()
 			var mi := MeshInstance3D.new()
 			mi.mesh = st.commit()
 			mi.material_override = m
 			root.add_child(mi)
 			root.set_meta("anemone", true)
+			root.set_meta("mat", m)
+			root.set_meta("motion", "tentacles")
 		_:
 			# mushroom coral (and anything else): flat discs
 			for i in range(int(3 + 4 * g)):
@@ -567,7 +584,8 @@ static func _coral(id: String, growth: float, bleach: float) -> Node3D:
 	root.set_meta("h", maxf(h, 0.04))
 	var mm := ShaderMaterial.new()   # nibble wiggle expects a material meta; corals just ignore it
 	mm.shader = PLANT_SHADER
-	root.set_meta("mat", mm)
+	if not root.has_meta("mat"):
+		root.set_meta("mat", mm)
 	root.set_meta("coral", true)
 	StaticBatch.fuse(root)      # dozens of polyps and branches -> two or three meshes
 	return root
@@ -588,7 +606,40 @@ static func _branch(root: Node3D, from: Vector3, dir: Vector3, length: float, r:
 		var nd := (dir + Vector3(cos(a), 0.1, sin(a)) * 0.6).normalized()
 		_branch(root, to, nd, length * 0.72, r * 0.75, depth - 1, body, tip, rng)
 
-static func _leaf(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, width: float, twist: float) -> void:
+## A round tentacle tip.
+static func _tip(st: SurfaceTool, at: Vector3, r: float, c: Color) -> void:
+	var col := c.srgb_to_linear()
+	col.a = 0.0
+	st.set_color(col)
+	st.set_uv(Vector2(0.5, 1.0))
+	st.set_uv2(Vector2(at.x, at.z) + Vector2(10, 10))
+	var p := func(i: int, k: int) -> Vector3:
+		var la := PI * i / 4.0
+		var lo := TAU * k / 6.0
+		return at + Vector3(sin(la) * cos(lo), cos(la), sin(la) * sin(lo)) * r
+	for i in range(4):
+		for k in range(6):
+			for q in [p.call(i, k), p.call(i, k + 1), p.call(i + 1, k + 1), p.call(i, k), p.call(i + 1, k + 1), p.call(i + 1, k)]:
+				st.add_vertex(q)
+
+## Returns where its tip ended up.
+## A thin round stem, straight up.
+static func _stalk(st: SurfaceTool, base: Vector3, h: float, r: float) -> void:
+	const N := 10
+	for i in range(N):
+		for k in range(3):
+			var q := []
+			for c in [[k, i], [k + 1, i], [k + 1, i + 1], [k, i + 1]]:
+				var a: float = c[0] * TAU / 3.0
+				var t: float = float(c[1]) / N
+				q.append(base + Vector3(cos(a) * r * (1.0 - 0.5 * t), h * t, sin(a) * r * (1.0 - 0.5 * t)))
+			for v in [0, 1, 2, 0, 2, 3]:
+				st.set_color(Color(0.86, 0.82, 0.74))
+				st.set_uv(Vector2(0.3, 0.5))
+				st.set_uv2(Vector2(base.x, base.z) + Vector2(10, 10))
+				st.add_vertex(q[v])
+
+static func _leaf(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, width: float, twist: float, segs := 7) -> Vector3:
 	# a real leaf: narrow stalk, widest past the middle, pointed tip, folded along the midrib,
 	# arching outward and drooping under its own weight; every leaf a slightly different green
 	var side := Vector3(cos(twist), 0, sin(twist)) * width
@@ -597,8 +648,8 @@ static func _leaf(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, w
 	var fold := side.cross(dir).normalized() * width * 0.3
 	var shade := 0.82 + 0.3 * fmod(absf(sin(twist * 12.9898 + length * 78.233)) * 437.0, 1.0)
 	var tint := Color(shade * (0.95 + 0.1 * sin(twist * 3.0)), shade, shade * (0.9 + 0.12 * cos(twist * 5.0)))
-	var segs := 7
 	var prev := []
+	var was := base
 	var uvs := [0.0, 0.5, 1.0]
 	for i in range(segs + 1):
 		var t := float(i) / segs
@@ -613,13 +664,16 @@ static func _leaf(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, w
 		if i > 0:
 			var t0 := float(i - 1) / segs
 			for k in range(2):
-				var quad := [[prev[k], uvs[k], t0], [prev[k + 1], uvs[k + 1], t0], [row[k + 1], uvs[k + 1], t],
-					[prev[k], uvs[k], t0], [row[k + 1], uvs[k + 1], t], [row[k], uvs[k], t]]
+				var quad := [[prev[k], uvs[k], t0, was], [prev[k + 1], uvs[k + 1], t0, was], [row[k + 1], uvs[k + 1], t, c],
+					[prev[k], uvs[k], t0, was], [row[k + 1], uvs[k + 1], t, c], [row[k], uvs[k], t, c]]
 				for q in quad:
 					st.set_color(tint)
 					st.set_uv(Vector2(q[1], q[2]))
+					st.set_uv2(Vector2(q[3].x, q[3].z) + Vector2(10, 10))      # the midrib: the leaf moves as one
 					st.add_vertex(q[0])
 		prev = row
+		was = c
+	return was
 
 const WOOD_SHADER := preload("res://shaders/wood.gdshader")
 

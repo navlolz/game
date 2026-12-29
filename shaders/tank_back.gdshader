@@ -1,7 +1,7 @@
 shader_type spatial;
-// The painted back of an aquarium: deep blue, a little lighter where the lamp reaches it.
+// The painted back of an aquarium: black, so the fish and plants stand out, with a breath of light near the lamp.
 render_mode unshaded, shadows_disabled;
-uniform vec3 color : source_color = vec3(0.05, 0.2, 0.3);
+uniform vec3 color : source_color = vec3(0.035, 0.045, 0.055);
 uniform float lamp = 1.0;
 varying vec2 u;
 void vertex() { u = UV; }
