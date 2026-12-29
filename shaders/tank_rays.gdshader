@@ -25,6 +25,10 @@ uniform vec4 fish_p[14];                       // centre, half length
 uniform vec4 fish_d[14];                       // heading, height as a share of the length
 uniform vec3 fish_a[14];
 uniform vec3 fish_b[14];
+uniform bool real_fish = false;                // look the fish up in the picture of the real models (fish_mirror.gd)
+uniform sampler2D fish_pic : source_color, filter_linear, repeat_disable, hint_default_transparent;
+uniform vec4 ball[32];                         // round each of them: centre, radius
+uniform mat4 to_clip;                          // tank-local to that picture
 uniform int solid_n = 0;
 uniform vec4 solid_p[14];                      // capsule start, radius
 uniform vec4 solid_q[14];                      // capsule end
@@ -110,17 +114,21 @@ vec3 stones(vec2 uv) {
 }
 
 // what a ray meets on its way through the water
-vec3 trace(vec3 ro, vec3 rd) {
+vec3 trace(vec3 ro, vec3 rd, vec3 first) {
 	float gone = 0.0;
 	float light = mix(0.05, 1.25, lamp);
 	vec3 fog = water_col * mix(0.05, 1.0, lamp);
+	vec3 seen = vec3(0.0);                               // fish already met on the way, and what their fins let through
+	float through = 1.0;
+	vec3 fold = first;                                   // which panes the ray has bounced off, to unfold its path
+	bool known = true;
 	for (int bounce = 0; bounce < 2; bounce++) {
 		vec3 inv = 1.0 / (rd + vec3(1e-6) * (step(0.0, rd) * 2.0 - 1.0));
 		vec3 lo = vec3(-half_size.x, floor_h, -half_size.z);
 		vec3 far = max((lo - ro) * inv, (half_size - ro) * inv);
 		float best = min(far.x, min(far.y, far.z));
 		vec3 col = vec3(-1.0);
-		for (int i = 0; i < fish_n; i++) {
+		for (int i = 0; i < (real_fish ? 0 : min(fish_n, FISH)); i++) {
 			vec3 oc = ro - fish_p[i].xyz;
 			float L = fish_p[i].w;
 			float b = dot(oc, rd);
@@ -193,30 +201,54 @@ vec3 trace(vec3 ro, vec3 rd) {
 				}
 			}
 		}
+		if (real_fish && known) {
+			float ft = best;
+			vec4 pic = vec4(0.0);
+			for (int i = 0; i < fish_n; i++) {
+				vec3 oc = ball[i].xyz - ro;
+				float t = dot(oc, rd);
+				if (t < 0.0 || t > ft || dot(oc, oc) - t * t > ball[i].w * ball[i].w) { continue; }
+				vec3 q = ro + rd * t;
+				q = mix(q, 2.0 * fold * half_size - q, abs(fold));
+				vec4 c = to_clip * vec4(q, 1.0);
+				if (c.w <= 0.0) { continue; }
+				vec2 uv = vec2(0.5 + 0.5 * c.x / c.w, 0.5 - 0.5 * c.y / c.w);
+				if (uv != clamp(uv, 0.0, 1.0)) { continue; }
+				vec4 s = textureLod(fish_pic, uv, 0.0);
+				if (s.a > 0.02) { pic = s; ft = t; }
+			}
+			float near = exp(-(gone + ft) * (0.55 + murk * 5.0));
+			seen += through * mix(fog * pic.a, pic.rgb * lamp_color, near);
+			through *= 1.0 - pic.a;
+			if (through < 0.03) { return seen; }
+		}
 		gone += best;
 		float keep = exp(-gone * (0.55 + murk * 5.0));
-		if (col.r >= 0.0) { return mix(fog, col * lamp_color, keep); }
+		if (col.r >= 0.0) { return seen + through * mix(fog, col * lamp_color, keep); }
 		vec3 hit = ro + rd * best;
 		if (best == far.y && rd.y < 0.0) {                   // gravel
 			vec3 g = stones(hit.xz) * 1.15;
 			g *= light * 0.8 + 0.55 * lamp * caustics(hit.xz * 9.0, TIME * 0.9) * (1.0 - murk);
-			return mix(fog, g * lamp_color, keep);
+			return seen + through * mix(fog, g * lamp_color, keep);
 		}
-		if (best == far.z && rd.z < 0.0) { return mix(fog, back, keep); }   // painted back pane
+		if (best == far.z && rd.z < 0.0) { return seen + through * mix(fog, back, keep); }   // painted back pane
 		vec3 n = best == far.y ? vec3(0.0, -1.0, 0.0) : (best == far.x ? vec3(-sign(rd.x), 0.0, 0.0) : vec3(0.0, 0.0, -1.0));
 		float cosi = abs(dot(rd, n));
 		if (1.777 * (1.0 - cosi * cosi) < 1.0) {              // steep enough to leave the tank
 			vec3 outside = best == far.y ? lamp_color * lamp * 0.9 : vec3(0.2, 0.21, 0.22);
-			return mix(fog, outside, keep);
+			return seen + through * mix(fog, outside, keep);
 		}
+		known = dot(abs(n), abs(fold)) < 0.5;                // back and forth between two panes: not in the picture
+		fold -= n;
 		ro = hit + n * 0.0005;
 		rd = reflect(rd, n);
 	}
-	return fog;
+	return seen + through * fog;
 }
 
 void fragment() {
-	vec3 n = -normalize(ln);                                // points into the water
+	vec3 pane = normalize(ln);
+	vec3 n = -pane;                                // points into the water
 	if (n.y > 0.5 || strength <= 0.0) { discard; }          // the floor is gravel
 	vec3 d = normalize(lp - eye);
 	if (n.y < -0.5) {                                       // the surface ripples, so its mirror shimmers
@@ -240,6 +272,6 @@ void fragment() {
 	}
 	f *= strength * 0.94 * (1.0 - murk * 0.5);
 	if (f < 0.01) { discard; }
-	ALBEDO = trace(lp + n * 0.0005, reflect(d, n));
+	ALBEDO = trace(lp + n * 0.0005, reflect(d, n), pane);
 	ALPHA = f;
 }

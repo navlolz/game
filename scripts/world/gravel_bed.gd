@@ -253,6 +253,9 @@ func setup(t, sub: String, color: Color, grain: float, is_sand: bool, mixed: flo
 func finish_building() -> void:
 	while ready_n < count:
 		_lay(count)
+	if _fade < 1.0:
+		_fade = 1.0
+		set_far(_far)
 
 func _lay(n: int) -> void:
 	if ready_n == 0:
@@ -628,9 +631,12 @@ func _inside(p: Vector3, r: float) -> Vector3:
 	return Vector3(clampf(p.x, -W * 0.5 + r, W * 0.5 - r), p.y, clampf(p.z, -D * 0.5 + r, D * 0.5 - r))
 
 var _shown := -1.0
+var _far := 100.0
+var _fade := 0.0                  # the stones only show once they all lie there: half a bed was a dark band across the tank
 
 func set_far(d: float) -> void:
-	var close := d < W + UNDER_NEAR
+	_far = d
+	var close := d < W + UNDER_NEAR and _fade > 0.0
 	if close != under_i.visible:
 		if close and under == null and not sandy:
 			_lay_under()
@@ -639,7 +645,7 @@ func set_far(d: float) -> void:
 			mm.mesh = detailed if close else coarse
 			wall.mesh = mm.mesh
 		tank._sub_mat.set_shader_parameter("deep", 1.0 if close else 0.0)
-	var k := clampf((W + SHOW_FAR - d) / 0.8, 0.0, 1.0)
+	var k := clampf((W + SHOW_FAR - d) / 0.8, 0.0, 1.0) * _fade
 	if k == _shown:
 		return
 	_shown = k
@@ -652,6 +658,9 @@ func _process(delta: float) -> void:
 	if ready_n < count:
 		_lay(350)
 		return
+	if _fade < 1.0:
+		_fade = minf(1.0, _fade + minf(delta, 0.05) * 4.0)
+		set_far(_far)
 	if moving.is_empty() and carried.is_empty() and suck_r <= 0.0 and cell_dirty.is_empty() and landing.is_empty() and not hdirty:
 		return
 	delta = minf(delta, 0.05)

@@ -79,6 +79,22 @@ func _ready() -> void:
 		if absf(p.x) > t.W * 0.5 or absf(p.z) > t.D * 0.5 or absf(p.y - b.ground(p.x, p.z)) > 0.02 or not p.is_finite():
 			ok(false, "stone out of place %s" % p)
 			break
+	# a fresh bed stays plain until every stone lies there (half a bed was a dark band across the tank)
+	t.td.substrate = "gravel_black" if t.td.substrate != "gravel_black" else "gravel_blue"
+	t.refresh_visuals()
+	b = t.get_bed()
+	b.set_far(0.0)
+	var half := 0
+	while b.ready_n < b.count:
+		ok(not b.mmi.visible and not b.under_i.visible and not b.wall_i.visible, "stones show while only %d of %d lie there" % [b.ready_n, b.count])
+		ok(float(t._sub_mat.get_shader_parameter("loose")) == 0.0 and float(t._sub_mat.get_shader_parameter("deep")) == 0.0, "dark layer shows before the stones")
+		half += 1
+		b._process(1.0 / 60.0)
+	ok(half > 3, "bed was laid at once")
+	for q in range(30):
+		b._process(1.0 / 60.0)
+	b.set_far(0.0)
+	ok(b.mmi.visible and b.under_i.visible and is_equal_approx(float(b.mat.get_shader_parameter("grow")), 1.0), "stones never showed")
 	# every kind of substrate
 	for sub in Data.SUBSTRATE_COLORS:
 		t.td.substrate = sub

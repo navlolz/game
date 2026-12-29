@@ -35,8 +35,9 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	var c: Vector3 = t.water_root.global_position + Vector3(0, t.water_h * 0.5, 0)
 	var views := {"front": Vector3(0, 0.05, 1.15), "side": Vector3(0.75, 0.1, 0.85), "low": Vector3(-0.35, -0.22, 0.75), "above": Vector3(-0.35, 0.35, 1.0), "right_end": Vector3(1.75, 0.2, 0.12), "left_end": Vector3(-1.75, 0.2, 0.25)}
-	for on in [true] if OS.has_environment("RAYS_ON") else [true, false]:
-		Sfx.gfx["raytrace"] = on
+	for on in (OS.get_environment("ORDER") if OS.has_environment("ORDER") else "real,simple").split(","):
+		Sfx.gfx.effects = 1.0
+		FishMirror.off = on != "real"
 		for v in views:
 			if OS.has_environment("VIEW") and not v in OS.get_environment("VIEW").split(","):
 				continue
@@ -47,6 +48,6 @@ func _ready() -> void:
 			t._step_timer = 0.0
 			for i in range(3):
 				await get_tree().process_frame
-			get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("rays_%s_%s.png" % [v, "on" if on else "off"]))
+			get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("rays_%s_%s.png" % [v, on]))
 			print("saved ", v, " ", on)
 	get_tree().quit()

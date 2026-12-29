@@ -1692,6 +1692,7 @@ var heater_heating := true
 var _heater_glass: MeshInstance3D
 var _heater_elem: MeshInstance3D
 var _heater_led: MeshInstance3D
+var _heater_cap: MeshInstance3D       # the black top with its dial, and the cord
 var _heater_glow: Node3D       # warm light on the glass and in the water; the gravel's part is in its shader
 # filter current, in water-local space (same space as the fish)
 var flow_src := Vector3.ZERO
@@ -1740,6 +1741,7 @@ func refresh_equipment() -> void:
 			Mk.cyl(equip_root, 0.0148, 0.0148, 0.007, Color(0.1, 0.1, 0.11), hp + Vector3(0, hl * sy, 0), 14)
 			var cup := Mk.cyl(equip_root, 0.013, 0.007, 0.008, Color(0.13, 0.14, 0.15), hp + Vector3(0, hl * sy, -0.018), 14)
 			cup.rotation.x = -PI * 0.5
+		_heater_top(hp + Vector3(0, hl * 0.5, 0))
 		_heater_led = Mk.sphere(equip_root, 0.0035, Color(0.25, 0.05, 0.05), hp + Vector3(0, hl * 0.5, 0.0142), Vector3.ONE, 8)
 		_heater_glow = Node3D.new()
 		_heater_glow.position = hp
@@ -2513,6 +2515,35 @@ func _clipped_quad(size: Vector2, pos: Vector3, side: bool) -> MeshInstance3D:
 	mi.position = pos - (_heater_glow.position if _heater_glow else Vector3.ZERO)
 	return mi
 
+## The top of the heater: a black cap over the end of the glass with a ribbed dial, and the power cord that leaves
+## it, climbs out between the glass and the lid and runs down behind the tank. `at` = where the glass ends.
+func _heater_top(at: Vector3) -> void:
+	var pen := Pen.new()
+	var black := Color(0.035, 0.036, 0.04)
+	var dial := Color(0.09, 0.1, 0.11)
+	pen.at = Transform3D(Basis.IDENTITY, at)
+	pen.lathe([[0.0129, -0.014], [0.0148, -0.0125], [0.0148, 0.0125], [0.0138, 0.0145], [0.0112, 0.0152],
+		[0.0112, 0.0165], [0.0124, 0.0172], [0.0124, 0.0268], [0.0112, 0.0282], [0.0, 0.0284]], black, 20)
+	for k in range(18):                                   # grip on the dial
+		var an := TAU * k / 18.0
+		var foot := Vector3(cos(an) * 0.0124, 0.0, sin(an) * 0.0124)
+		pen.tube([foot + Vector3(0, 0.0175, 0), foot + Vector3(0, 0.0265, 0)], 0.0008, dial, 4)
+	pen.lathe([[0.0056, 0.028], [0.0056, 0.0325], [0.0046, 0.034], [0.0046, 0.0375], [0.0036, 0.039], [0.0036, 0.043], [0.0, 0.0432]], black, 12)
+	var rim := STAND_H + H + 0.0045 - at.y                # the gap under the lid
+	var back := -D * 0.5 - at.z
+	var ctl := [Vector3(0, 0.038, 0), Vector3(0, 0.055, 0), Vector3(0.002, lerpf(0.05, rim, 0.6), 0.004), Vector3(0.003, rim - 0.016, 0.002),
+		Vector3(0.003, rim - 0.002, -0.009), Vector3(0.003, rim, back + 0.002), Vector3(0.003, rim - 0.003, back - 0.012),
+		Vector3(0.002, rim - 0.03, back - 0.017), Vector3(-0.002, rim - H * 0.5, back - 0.018), Vector3(0.0, STAND_H - at.y, back - 0.018)]
+	var line := []
+	for i in range(ctl.size() - 1):
+		var a: Vector3 = ctl[maxi(i - 1, 0)]
+		var d: Vector3 = ctl[mini(i + 2, ctl.size() - 1)]
+		for k in range(6):
+			line.append((ctl[i] as Vector3).cubic_interpolate(ctl[i + 1], a, d, k / 6.0))
+	line.append(ctl[-1])
+	pen.tube(line, 0.0027, black, 8)
+	_heater_cap = pen.commit(equip_root, Pen.mat(0.55))
+
 ## Water temperature: the heater warms it while its LED is on, it cools towards room temperature otherwise.
 func _sim_temp(delta: float) -> void:
 	var room := 21.5
@@ -2608,6 +2639,7 @@ const TANK_RAYS := preload("res://shaders/tank_rays.gdshader")
 const MIRROR_FAR := 5.0          # metres past the tank's width where the reflections have faded out
 var _mirror: MeshInstance3D      # inside faces of the water: glass and surface seen from within
 var _mirror_mat: ShaderMaterial
+var real_mirror := false         # its reflections show the real fish models (fish_mirror.gd looks after them)
 var _mirror_k := 0.0             # how strong they are at this distance (0 = not drawn)
 
 func _build_mirrors() -> void:
@@ -2630,7 +2662,7 @@ func _update_mirrors(everything: bool) -> void:
 	var dir := PackedVector4Array()
 	var ca := PackedVector3Array()
 	var cb := PackedVector3Array()
-	for f in fish_nodes:
+	for f in ([] if real_mirror else fish_nodes):
 		if pos.size() >= 14:
 			break
 		if not is_instance_valid(f) or f.is_queued_for_deletion():
@@ -2643,7 +2675,8 @@ func _update_mirrors(everything: bool) -> void:
 		var c2: Color = Color(f.sp.c2).srgb_to_linear()
 		ca.append(Vector3(c1.r, c1.g, c1.b))
 		cb.append(Vector3(c2.r, c2.g, c2.b))
-	_mirror_mat.set_shader_parameter("fish_n", pos.size())
+	if not real_mirror:
+		_mirror_mat.set_shader_parameter("fish_n", pos.size())
 	if not pos.is_empty():
 		_mirror_mat.set_shader_parameter("fish_p", pos)
 		_mirror_mat.set_shader_parameter("fish_d", dir)

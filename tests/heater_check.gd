@@ -18,6 +18,11 @@ func _ready() -> void:
 	tank.td.heater = true
 	tank.refresh_equipment()
 	await get_tree().process_frame
+	# the cap and the cord: went missing twice
+	var top: MeshInstance3D = tank._heater_cap
+	assert(is_instance_valid(top) and top.is_inside_tree() and top.mesh != null, "heater has no cap and cord")
+	var box: AABB = top.transform * top.mesh.get_aabb()
+	assert(box.end.y > tank.STAND_H + tank.H and box.position.z < -tank.D * 0.5, "cord doesn't leave the tank")
 	var seen := {}
 	for temp in [27.0, 24.0, 27.0]:
 		tank.water_temp = temp

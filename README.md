@@ -192,6 +192,8 @@ external art assets.
 - **Graphics settings** (pause menu or main menu): Low / Medium / High presets, or set shadows, glow,
   anti-aliasing (MSAA and SMAA), render resolution with AMD FSR upscaling, bubble & water effects, how many ceiling lights, a frame rate limit and
   V-Sync one by one. Lower settings help weaker computers. Settings are remembered.
+- **Ray-traced tanks** (Graphics settings): the inside of the aquarium glass and the underside of the water are mirrors. The two
+  tanks nearest you (one on Medium) reflect the real fish models, fins, mouths and all; tanks further off use simple shapes.
 - **Save & Quit to Main Menu** in the pause menu saves and goes back to the title screen.
 - **Save files:** **Download Save File** in the pause menu saves your game to a file on your computer, and
   **Load Save File...** (pause menu or main menu) loads it back, photos included. Handy for the web version if

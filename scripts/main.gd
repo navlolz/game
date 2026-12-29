@@ -192,6 +192,10 @@ func _build_world() -> void:
 	social.setup(self)
 	jobs = Jobs.new()
 	add_child(jobs)
+	var fish_mirror := FishMirror.new()
+	fish_mirror.name = "FishMirror"
+	fish_mirror.main = self
+	add_child(fish_mirror)
 	jobs.setup(self)
 	job_bench.refresh()
 	water = WaterSim.new()
