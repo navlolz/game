@@ -205,7 +205,7 @@ static func build(w: Node3D, shirt: Color, pants: Color, skin: Color, hair: Colo
 		ap.generate_normals()
 		var am := MeshInstance3D.new()
 		am.mesh = ap.commit()
-		am.material_override = Mk.mat(Color(0.24, 0.09, 0.42), 0.9)
+		am.material_override = Mk.mat(Color(0.05, 0.3, 0.32), 0.9)
 		root.add_child(am)
 		var chest: Array = rows[-3]
 		Mk.box(root, Vector3(0.085, 0.04, 0.012), Mk.mat(Color(0.98, 0.95, 0.85), 0.9), Vector3(0.035, chest[0], -float(chest[2]) - 0.014 + lean)).set_meta("ink", 0.5)
@@ -342,7 +342,7 @@ static func _head(w: Node3D, head: Node3D, S: Material, H: Material, D: Material
 		_shell(w, head, H, pr, line, 0.011)
 		_shell(w, head, H, pr, top * 0.3, 0.008, 0.034)
 	if staff:
-		var cap := Mk.mat(Color(0.8, 0.12, 0.46), 0.9)
+		var cap := Mk.mat(Color(0.78, 0.36, 0.12), 0.9)
 		_shell(w, head, H, pr, top * 0.3, 0.008, 0.034)
 		_shell(w, head, cap, pr, line, 0.022, 0.004)
 		Mk.sphere(head, 0.1, cap, Vector3(0, line + 0.008, float(fz.call(line)) - 0.03), Vector3(1.0, 0.13, 0.95), 12)

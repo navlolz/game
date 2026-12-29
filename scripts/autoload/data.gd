@@ -561,6 +561,7 @@ func slot_by_id(expansion: int, id: String) -> Dictionary:
 
 # ------------------------------------------------------------------ store decoration
 const WALL_PAINTS := {
+	"chestnut": {"name": "Chestnut Brown", "color": Color(0.27, 0.165, 0.095), "cost": 0},
 	"grape": {"name": "Midnight Grape", "color": Color(0.2, 0.06, 0.34), "cost": 0},
 	"cream": {"name": "Vintage Cream", "color": Color(0.93, 0.86, 0.72), "cost": 0},
 	"white": {"name": "Clean White", "color": Color(0.86, 0.9, 0.92), "cost": 0},
@@ -585,6 +586,7 @@ const TRIMS := {
 }
 ## mode 0 = checkerboard tiles, 1 = wood planks, 2 = single-colour tiles with grout
 const FLOORS := {
+	"timber": {"name": "Real Oak Boards", "a": Color(0.72, 0.52, 0.31), "b": Color(0.58, 0.39, 0.22), "mode": 10, "tile": 0.14, "cost": 0},
 	"carpet": {"name": "Confetti Fish Carpet", "a": Color(0.115, 0.105, 0.22), "b": Color(0.3, 0.2, 0.4), "mode": 9, "tile": 1.0, "cost": 0},
 	"caramel": {"name": "Caramel Checker", "a": Color(0.86, 0.79, 0.66), "b": Color(0.63, 0.49, 0.31), "mode": 0, "tile": 0.8, "cost": 0},
 	"gray": {"name": "Gray Checker", "a": Color(0.78, 0.78, 0.76), "b": Color(0.55, 0.62, 0.66), "mode": 0, "tile": 1.0, "cost": 0},
@@ -641,7 +643,7 @@ const NEONS := {
 	"jelly": {"name": "Jellyfish", "art": "jelly", "color": Color(0.75, 0.25, 1.0), "color2": Color(1.0, 0.4, 0.8), "cost": 80},
 }
 const BENCHES := {
-	"neon": {"name": "Neon Bench", "color": Color(0.7, 0.12, 0.42), "seats": [Color(0.7, 0.12, 0.42), Color(0.36, 0.14, 0.66), Color(0.05, 0.45, 0.48)], "cost": 0},
+	"neon": {"name": "Retro Bench", "color": Color(0.66, 0.27, 0.1), "seats": [Color(0.66, 0.27, 0.1), Color(0.8, 0.56, 0.22), Color(0.05, 0.4, 0.42)], "cost": 0},
 	"sunset": {"name": "Sunset Bench", "color": Color(0.86, 0.38, 0.14), "seats": [Color(0.86, 0.38, 0.14), Color(0.92, 0.66, 0.2), Color(0.14, 0.42, 0.46)], "cost": 0},
 	"teal": {"name": "Teal Bench", "color": Color(0.14, 0.42, 0.46), "seats": [Color(0.14, 0.42, 0.46), Color(0.2, 0.52, 0.54), Color(0.14, 0.42, 0.46)], "cost": 90},
 	"short": {"name": "Small Plum Bench", "color": Color(0.45, 0.18, 0.34), "seats": [Color(0.45, 0.18, 0.34), Color(0.55, 0.26, 0.42)], "cost": 60},
@@ -651,7 +653,7 @@ var DECOR_KINDS := {"wall": WALL_PAINTS, "trim": TRIMS, "floor": FLOORS, "mural"
 	"bench": BENCHES, "sign": WALL_SIGNS, "neon": NEONS, "poster": POSTERS}
 const DECOR_PLACED := ["rug", "plant", "bench", "sign", "neon", "poster"]      # put wherever you like
 const MAX_DECOR_ITEMS := 60
-const DECOR_START := {"wall": "grape", "trim": "teal", "floor": "carpet", "mural": "arcade", "look": 2, "items": [
+const DECOR_START := {"wall": "chestnut", "trim": "teal", "floor": "timber", "mural": "arcade", "look": 3, "items": [
 	{"kind": "bench", "id": "neon", "x": 4.9, "z": 5.62, "yaw": PI}, {"kind": "plant", "id": "fern", "x": 3.3, "z": 5.6, "yaw": 0.0},
 	{"kind": "plant", "id": "fern", "x": 6.5, "z": 5.6, "yaw": 1.0}, {"kind": "plant", "id": "fern", "x": -7.6, "z": -5.55, "yaw": 2.0},
 	{"kind": "sign", "id": "aqua", "x": -7.988, "y": 2.88, "z": 0.3, "yaw": PI * 0.5},

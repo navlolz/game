@@ -1,0 +1,2 @@
+walnut_*, oak_*: "Walnut Veneer" and "Oak Veneer 01" from polyhaven.com, photographed wood, CC0 (public domain).
+_c is the colour; _d holds the bumps (red, green) and the roughness (blue).

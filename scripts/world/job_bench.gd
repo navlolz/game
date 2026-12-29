@@ -24,6 +24,7 @@ var cam: Camera3D
 var open_part := -1            # which part of the aquarium is being chosen
 var _sig := ""
 var waiting: Node3D            # what somebody brought in for repair
+var bottle: Node3D              # the spray bottle on the pegboard
 var lamp: SpotLight3D           # the desk lamp, and the glow of the string of lights (BenchDecor)
 var glow: OmniLight3D
 var repair                     # the repair going on (repair_game.gd)
@@ -107,7 +108,7 @@ func _show_bench() -> void:
 
 func _repairs() -> void:
 	var here: Array = Game.jobs.filter(func(j): return j.kind == "repair")
-	var sig := str(here.map(func(j): return [j.uid, j.state, j.clean.size()]))
+	var sig := str(here.map(func(j): return [j.uid, j.state, j.clean.size(), j.get("packed", false)]))
 	if repairing() or waiting.get_meta("sig", "-") == sig:
 		return
 	waiting.set_meta("sig", sig)
@@ -121,6 +122,14 @@ func _repairs() -> void:
 		var n := RepairBuild.whole(j.gear, 1.0 - j.clean.size() / many if j.state == "open" else 0.0, int(j.get("size", 0)))
 		# the second one waits on the shelf underneath, and so does a big aquarium
 		n.position = Vector3(-0.47, TOP + 0.001, 0.02) if i == 0 and not RepairBuild.big(j) else Vector3(-0.04, 0.251, -0.03 if RepairBuild.big(j) else 0.05)
+		if j.get("packed", false):
+			var s := RepairPack.size_for(n)
+			var at := n.position
+			n.free()
+			n = RepairPack.finished_box(j, s)
+			n.position = at
+			waiting.add_child(n)
+			continue
 		waiting.add_child(n)
 		var t := Mk.label(n, j.who, 30, Vector3(0.0, 0.004, 0.17), Color(0.95, 0.9, 0.7))
 		t.rotation.x = -PI * 0.5

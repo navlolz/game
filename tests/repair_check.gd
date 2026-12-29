@@ -65,6 +65,7 @@ func _one(g: String, f: Array, size := 0) -> void:
 	var t := Time.get_ticks_msec()
 	var f0 := Engine.get_physics_frames()
 	var note := {}
+	Robot.LEAVE = g == "heater" and f[0] == ""          # one of them goes without a box
 	var fine: bool = await Robot.play(self, r, note)
 	print("%-16s %3.0f s  %s" % [what, (Engine.get_physics_frames() - f0) / 60.0, note])
 	ok(fine, "%s: %s" % [what, note.get("stuck", "?")])
@@ -75,6 +76,10 @@ func _one(g: String, f: Array, size := 0) -> void:
 	if fine:
 		var before := Game.money
 		var pay := float(j.pay)
+		ok(bool(j.packed) != Robot.LEAVE, what + ": packed?")
+		var plain := Jobs.repair_pay(j, 1.0)
+		ok(absf(pay - (plain if Robot.LEAVE else snappedf(plain * Jobs.PACKED_TIP, 0.01))) < 0.02, "%s: pays %.2f" % [what, pay])
+		ok(bool(j.packed) == (main.job_bench.waiting.find_children("*", "Label3D", true, false).any(func(l): return l.text == "REPAIRED WITH CARE")), what + ": no box on the bench")
 		Game.set_open(true)
 		for i in range(150 * 60):
 			if not Game.jobs.has(j):

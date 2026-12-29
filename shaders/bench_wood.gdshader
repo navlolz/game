@@ -43,7 +43,7 @@ void fragment() {
 		pore = smoothstep(0.66, 0.86, n(vec2(q.x * 42.0, q.y * 1500.0)));
 	}
 	g = mix(g, 0.5, far * 0.6);
-	vec3 col = vcol * (0.86 + 0.26 * h(vec2(plank, 9.0)));
+	vec3 col = vcol * vec3(1.0, 1.03, 0.74) * (0.86 + 0.26 * h(vec2(plank, 9.0)));
 	col = mix(col * vec3(0.60, 0.56, 0.50), col * 1.18, g);
 	col *= 1.0 - 0.32 * pore * (1.0 - far);
 	float ro = 0.52 + 0.18 * (1.0 - g);

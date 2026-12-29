@@ -3,6 +3,10 @@ extends RefCounted
 ## How dirty a part is, in a grid of little cells round its mesh. Scrubbing takes dirt out of the cells near the brush;
 ## the shader (repair_dirt.gdshaderinc) reads the same grid. It also finds where a ray hits the part.
 
+const SOFT := 0.6           # how much of a stroke counts on soaked gunk, and on dry gunk
+const DRY := 0.24
+const SOAP := 178
+const WET := 126
 const ACROSS := 8            # slices next to each other in the picture
 
 var cell := 0.005
@@ -16,6 +20,8 @@ var solid := PackedByteArray()         # 1 = part of the surface, 2 = and reacha
 var total := 0.0
 var left := 0.0
 var foam := {}
+var soaked := PackedByteArray()        # 1 = sprayed: the gunk is soft
+var suds := {}                         # soap that stays until it is rinsed off
 var tex: ImageTexture
 var _changed := false
 var _t := 0.0
@@ -32,6 +38,7 @@ func _init(mesh: Mesh, amount: float, sd: int, most := 30) -> void:      # most 
 	_reach()
 	wide = nx * ACROSS
 	data.resize(wide * ny * int(ceil(nz / float(ACROSS))) * 2)
+	soaked.resize(data.size())
 	var noise := FastNoiseLite.new()
 	noise.seed = sd
 	noise.frequency = 1.0
@@ -141,23 +148,66 @@ func scrub(p: Vector3, r: float, power: float) -> float:
 				var had := data[a]
 				if had == 0:
 					continue
-				var now := maxi(0, int(had - 255.0 * power * (1.0 - d * d * d)))
+				var wet := soaked[a] == 1
+				var now := maxi(0, int(had - 255.0 * power * (SOFT if wet else DRY) * (1.0 - d * d * d)))
 				if now < 14:
 					now = 0
 				data[a] = now
 				_changed = true
 				if solid[(z * ny + y) * nx + x] == 2:
 					got += (had - now) / 255.0
-				if had - now > 20:
+				if had - now > (14 if wet else 7):
 					data[a + 1] = 255
 					foam[a + 1] = true
+					if now == 0 and solid[(z * ny + y) * nx + x] == 2:
+						suds[a + 1] = true
 	left = maxf(0.0, left - got)
 	return got
+
+## A squirt from the bottle: gunk soaks it up and goes soft, soap on what is clean already runs off. Returns [cells
+## soaked, cells rinsed].
+func spray(p: Vector3, r: float) -> Vector2i:
+	var q := (p - origin) / cell
+	var rc := r / cell
+	var n := Vector2i.ZERO
+	for z in range(maxi(0, int(q.z - rc)), mini(nz, int(q.z + rc) + 1)):
+		for y in range(maxi(0, int(q.y - rc)), mini(ny, int(q.y + rc) + 1)):
+			for x in range(maxi(0, int(q.x - rc)), mini(nx, int(q.x + rc) + 1)):
+				if solid[(z * ny + y) * nx + x] == 0 or Vector3(x + 0.5, y + 0.5, z + 0.5).distance_to(q) > rc:
+					continue
+				var a := _at(x, y, z)
+				if data[a] > 0:
+					if soaked[a] == 0:
+						soaked[a] = 1
+						n.x += 1
+					if data[a + 1] < WET:
+						data[a + 1] = WET
+						_changed = true
+				elif suds.has(a + 1) or data[a + 1] < WET:
+					if suds.erase(a + 1):
+						n.y += 1
+					data[a + 1] = WET
+					foam[a + 1] = true
+					_changed = true
+	return n
+
+## All the gunk is off; what is left is soap.
+func scrubbed() -> void:
+	for i in range(0, data.size(), 2):
+		data[i] = 0
+	left = 0.0
+	for a in range(1, data.size(), 2):
+		if data[a] > 0:
+			foam[a] = true
+	_changed = true
 
 func wipe_all() -> void:
 	for i in range(0, data.size(), 2):
 		data[i] = 0
 	left = 0.0
+	for a in suds:
+		foam[a] = true
+	suds.clear()
 	_changed = true
 
 ## Foam pops within a second; the water under it takes a while to dry.
@@ -168,8 +218,11 @@ func process(delta: float) -> void:
 		var dry := maxi(1, int(_t * 26.0))
 		_t = 0.0
 		for a in foam.keys():
-			var v := data[a] - (pop if data[a] > 130 else dry)
-			if v <= 0:
+			var keep := SOAP if suds.has(a) else (WET if soaked[a - 1] == 1 and data[a - 1] > 0 else 0)
+			var v := maxi(keep, data[a] - (pop if data[a] > 130 else dry))
+			if keep > 0 and v == keep:       # stays like this until something happens to it
+				foam.erase(a)
+			elif v <= 0:
 				v = 0
 				foam.erase(a)
 			data[a] = v

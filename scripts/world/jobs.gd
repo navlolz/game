@@ -144,11 +144,14 @@ static func repair_pay(j: Dictionary, clean: float) -> float:
 		p += minf(Game.get_price(id), Data.market_price(id) * 1.25)
 	return snappedf(p, 0.01)
 
-func finish_repair(j: Dictionary, clean: float) -> bool:
+const PACKED_TIP := 1.1          # they like it when it comes in a box with their name on
+
+func finish_repair(j: Dictionary, clean: float, packed := false) -> bool:
 	if j.state != "open" or (spare_for(j) != "" and not j.fixed):
 		return false
 	j.stars = clampi(1 + int(round(clean * 4.0)), 1, 5)
-	j.pay = repair_pay(j, clean)
+	j.packed = packed
+	j.pay = snappedf(repair_pay(j, clean) * (PACKED_TIP if packed else 1.0), 0.01)
 	j.goods = [{"kind": "product", "id": RepairBuild.of(j).item, "qty": 1, "price": j.pay}]
 	Game.track("repairs")
 	_ready_to_go(j)
@@ -427,7 +430,7 @@ func _process(delta: float) -> void:
 		Game.stats["repairs_open"] = 1
 		if count("repair") == 0:
 			new_repair()
-		if Game.stats.get("repaired", 0) == 0:
+		if Game.stats.get("repairs", 0) == 0:
 			Game.emit_signal("notify", "You now fix equipment for customers! The first piece is on the workbench in the back room.", Color(1, 0.9, 0.5))
 	_wish_t -= delta
 	if _wish_t <= 0.0:

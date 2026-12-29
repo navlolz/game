@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode blend_mix, cull_back, depth_draw_never;
 // Aquarium glass that grows algae: first a few green spots and a film in the corners, along the
 // gravel and at the waterline, then patches that spread and thicken across the pane.
-uniform vec4 glass_col : source_color = vec4(0.75, 0.9, 0.95, 0.10);
+uniform vec4 glass_col : source_color = vec4(0.75, 0.9, 0.95, 0.012);
 uniform float algae = 0.0;          // 0..1
 uniform mat4 inv_tank;              // world -> tank-local
 uniform vec3 half_size = vec3(0.5, 0.25, 0.2);   // W/2, H/2, D/2 of the glass box
@@ -69,7 +69,9 @@ void fragment() {
 	}
 	vec3 green = mix(vec3(0.42, 0.62, 0.18), vec3(0.16, 0.34, 0.08), fbm(uv * 60.0));
 	ALBEDO = mix(mix(glass_col.rgb, vec3(0.42, 0.56, 0.24), min(1.0, haze * 1.5)), green, cov);
-	ALPHA = mix(glass_col.a + haze * 0.34, 0.55 + 0.35 * film, cov);
+	// clean glass is only there where it mirrors: hardly at all straight on, more at a glance
+	float slant = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	ALPHA = mix(glass_col.a + 0.16 * slant + haze * 0.34, 0.55 + 0.35 * film, cov);
 	ROUGHNESS = mix(0.2, 0.85, cov);
 	SPECULAR = mix(0.35, 0.15, cov);
 	if (gleam >= 0.0 && !side && p.z > 0.0 && above < 0.5) {

@@ -48,6 +48,8 @@ external art assets.
   a "Perfect feed" (full fish, little waste) earns reputation. **Gravel vacuum** (WASD moves the view, the wheel zooms, right mouse turns it) - steer the siphon with the
   mouse and hold to push it into the gravel; the dirty water and gunk flow up the tube into a bucket.
   Get it spotless for a bonus. The quick one-click versions are still there.
+  The fish have an opinion about the siphon: tetras and other shy ones dart off and bunch up at the far end, corydoras
+  and goldfish trail behind it for food it stirs up, big cichlids rush at it, and all of them slowly get used to it.
 - **Shelves:** carry a product box to a shelf slot and press E to stock it. Customers take items off shelves.
   The box opens in front of the shelf and every item flies to its spot (hold E for a steady stream). Empty boxes fold
   away by themselves; with a stocker they stay on the floor and the stocker takes them to the cardboard bin.
@@ -109,8 +111,10 @@ external art assets.
   pulled in; leftovers slowly fall to pieces.
 - **Customer jobs:** the work only you can do. From day 3 people text you **special orders** and bring in
   **broken equipment to repair** (sooner if you already have a cashier, an aquarist and a stocker). There is
-  something new to fix every day: take it apart, scrub every part until it shines, swap what is
-  broken for a spare, put it together and try it out in the little test aquarium on the bench. Old aquariums come in
+  something new to fix every day: take it apart, soak the gunk with the spray bottle (hold Space; it scrubs off much
+  faster wet), scrub every part until it shines, rinse off the suds, swap what is broken for a spare, put it together
+  and try it out in the little test aquarium on the bench. Then pack it into a box and tape it shut for a tip, or hand
+  it over as it is. Old aquariums come in
   7, 20 and 29 gallons; the job says which before you accept, and the big ones get a bigger brush. From day 5 they want **aquariums built to order**: read what they describe, choose tank, gravel, decoration, plants
   and water care from your own stock, and watch it come together on the workbench. The better it fits, the more
   they pay. Everything is on the jobs board on the right-hand wall of the back room; customers pick it up and pay
@@ -186,7 +190,7 @@ external art assets.
   want **Shark Food** (frozen squid and shrimp chunks); flakes barely count for them.
 - **Controls / Keybinds** (main menu or pause menu): click an action, press a new key. A key already in use swaps over; "Reset to defaults" restores everything. On-screen hints follow your keys.
 - **Graphics settings** (pause menu or main menu): Low / Medium / High presets, or set shadows, glow,
-  anti-aliasing, render resolution, bubble & water effects, how many ceiling lights, a frame rate limit and
+  anti-aliasing (MSAA and SMAA), render resolution with AMD FSR upscaling, bubble & water effects, how many ceiling lights, a frame rate limit and
   V-Sync one by one. Lower settings help weaker computers. Settings are remembered.
 - **Save & Quit to Main Menu** in the pause menu saves and goes back to the title screen.
 - **Save files:** **Download Save File** in the pause menu saves your game to a file on your computer, and

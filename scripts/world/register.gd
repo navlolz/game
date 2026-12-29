@@ -81,8 +81,8 @@ func setup(p_main) -> void:
 	items_root = Node3D.new()
 	add_child(items_root)
 	Mk.lit_label(self, "CHECKOUT", 48, Vector3(0.034, 2.6, 0), 0.0028).rotation.y = PI * 0.5
-	Mk.box(self, Vector3(0.05, 0.25, 1.0), Mk.lit_mat(Color(0.8, 0.12, 0.46), 0.55), Vector3(0, 2.6, 0))
-	Mk.box(self, Vector3(0.056, 0.22, 0.97), Mk.mat(Color(0.07, 0.03, 0.13), 0.4), Vector3(0, 2.6, 0))
+	Mk.box(self, Vector3(0.05, 0.25, 1.0), Mk.mat(Color(0.62, 0.47, 0.24), 0.35, 0.5), Vector3(0, 2.6, 0))
+	Mk.box(self, Vector3(0.056, 0.22, 0.97), Mk.mat(Color(0.075, 0.08, 0.085), 0.4), Vector3(0, 2.6, 0))
 	# hang the sign from the ceiling on two thin rods
 	var top := 2.6 + 0.125
 	for z in [-0.4, 0.4]:
@@ -123,7 +123,7 @@ func _build_counter() -> void:
 			Mk.box(self, Vector3(0.03, 0.84, 0.03), steel, Vector3(x, 0.52, z))
 	# customer-side panel: two inset panels with a pinstripe
 	for z in [-0.6, 0.6]:
-		Mk.box(self, Vector3(0.008, 0.6, 1.06), Mk.mat(Color(0.13, 0.05, 0.24), 0.4), Vector3(0.384, 0.51, z))
+		Mk.box(self, Vector3(0.008, 0.6, 1.06), Mk.mat(Color(0.10, 0.075, 0.06), 0.4), Vector3(0.384, 0.51, z))
 		for k in range(3):
 			Mk.box(self, Vector3(0.004, 0.05, 1.06), Mk.mat(Mk.STRIPES[k], 0.45, 0.0, 0.25), Vector3(0.389, 0.62 - k * 0.057, z))
 	Mk.box(self, Vector3(0.006, 0.02, 2.3), Mk.mat(Color(0.85, 0.7, 0.3), 0.4, 0.6), Vector3(0.385, 0.86, 0))
@@ -208,7 +208,7 @@ func _build_till() -> void:
 	# keys: numbers in ivory, departments in colour, one big red TOTAL
 	var bed := base * Transform3D(tilt, Vector3(0, 0.077, 0.095))
 	keys.at = bed
-	var dept := [Color(0.9, 0.48, 0.16), Color(0.93, 0.72, 0.24), Color(0.2, 0.52, 0.54), Color(0.5, 0.25, 0.42)]
+	var dept := [Color(0.9, 0.48, 0.16), Color(0.93, 0.72, 0.24), Color(0.2, 0.52, 0.54), Color(0.6, 0.28, 0.16)]
 	for r in range(4):
 		for c in range(8):
 			if c >= 6 and r >= 2:

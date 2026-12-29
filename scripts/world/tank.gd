@@ -13,7 +13,8 @@ var D := 0.4
 var H := 0.5
 var water_h := 0.45
 var water_root: Node3D
-var water_mat: StandardMaterial3D
+var water_mat: ShaderMaterial
+var back_mat: ShaderMaterial
 var glass_mat: ShaderMaterial
 var front_glass: MeshInstance3D
 var substrate: MeshInstance3D
@@ -55,32 +56,8 @@ func setup(p_main, p_fdata: Dictionary) -> void:
 	_build()
 	rebuild_contents()
 
-## The cabinet under the tank: glossy laminate with the store's stripes, a lit sign with the kind of
-## water, and a dark board for the names and prices.
 func _build_stand() -> void:
-	var st := Node3D.new()
-	add_child(st)
-	var salt := is_salt()
-	var body_col := Color(0.15, 0.055, 0.27) if not salt else Color(0.03, 0.09, 0.24)
-	var black := Mk.mat(Color(0.04, 0.035, 0.05), 0.5)
-	var fz := D * 0.5 + 0.04
-	Mk.box(st, Vector3(W + 0.03, 0.08, D + 0.03), black, Vector3(0, 0.04, 0))                         # toe kick
-	Mk.box(st, Vector3(W + 0.08, STAND_H - 0.08, D + 0.08), Mk.mat(body_col, 0.32), Vector3(0, STAND_H * 0.5 + 0.04, 0))
-	for k in range(3):
-		Mk.box(st, Vector3(W + 0.084, 0.022, D + 0.084), Mk.mat(Mk.STRIPES[k], 0.4, 0.0, 0.25), Vector3(0, 0.19 - k * 0.03, 0))
-	Mk.box(st, Vector3(W + 0.086, 0.014, D + 0.086), Mk.lit_mat(Mk.STRIPES[2] if salt else Mk.STRIPES[0], 1.3),
-		Vector3(0, STAND_H - 0.02, 0))                                                                # glowing edge
-	var bw := minf(W * 0.94, 1.5)
-	Mk.box(st, Vector3(bw, 0.27, 0.002), Mk.mat(Color(0.75, 0.5, 0.16), 0.4, 0.3), Vector3(0, 0.38, fz + 0.001))   # price board
-	Mk.box(st, Vector3(bw - 0.016, 0.254, 0.002), black, Vector3(0, 0.38, fz + 0.0022))
-	var sw := minf(W * 0.8, 0.8)
-	Mk.box(st, Vector3(sw, 0.13, 0.012), Mk.lit_mat(Mk.STRIPES[2] if salt else Mk.STRIPES[0], 0.5), Vector3(0, 0.64, fz + 0.004))
-	Mk.box(st, Vector3(sw - 0.02, 0.11, 0.012), Mk.mat(Color(0.06, 0.03, 0.12), 0.4), Vector3(0, 0.64, fz + 0.006))
-	var font := preload("res://assets/righteous.woff2")
-	var text := "SALTWATER" if salt else "FRESHWATER"
-	Mk.lit_label(st, text, 52, Vector3(0, 0.64, fz + 0.014), minf(0.0016, (sw - 0.08) / font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 52).x))
-	StaticBatch.fuse(st)      # a dozen little boxes, drawn as a few
-	Surf.dress(st)
+	StandBuild.make(self, W + 0.08, STAND_H, D + 0.08, is_salt())
 
 func is_salt() -> bool:
 	return spec.water == "salt"
@@ -99,22 +76,22 @@ func _build() -> void:
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(W * 0.5, gy, 0))
 	Mk.box(self, Vector3(0.008, H, D), glass_mat, Vector3(-W * 0.5, gy, 0))
 	Mk.box(self, Vector3(W, 0.012, D), Color(0.1, 0.1, 0.1), Vector3(0, STAND_H + 0.006, 0))
-	# black background on the back pane
-	# (unshaded, so the tank light doesn't paint a bright spot on it)
-	var bgm := StandardMaterial3D.new()
-	bgm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bgm.albedo_color = Color(0.02, 0.045, 0.075) if not is_salt() else Color(0.015, 0.04, 0.15)
-	Mk.box(self, Vector3(W - 0.01, H - 0.01, 0.003), bgm, Vector3(0, gy, -D * 0.5 - 0.006))
+	# painted background on the back pane
+	back_mat = ShaderMaterial.new()
+	back_mat.shader = preload("res://shaders/tank_back.gdshader")
+	back_mat.set_shader_parameter("color", Color(0.10, 0.30, 0.40) if not is_salt() else Color(0.06, 0.24, 0.52))
+	Mk.box(self, Vector3(W - 0.01, H - 0.01, 0.003), back_mat, Vector3(0, gy, -D * 0.5 - 0.006))
 	water_root = Node3D.new()
 	water_root.position = Vector3(0, STAND_H + 0.012, 0)
 	add_child(water_root)
-	water_mat = StandardMaterial3D.new()
-	water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water_mat.roughness = 0.05
-	water_mat.metallic_specular = 0.0       # the surface has its own reflections
+	water_mat = ShaderMaterial.new()
+	water_mat.shader = preload("res://shaders/water_body.gdshader")
+	water_mat.set_shader_parameter("half_size", Vector3(W - 0.012, water_h, D - 0.012) * 0.5)
+	if is_salt():
+		water_mat.set_shader_parameter("deep", Color(0.03, 0.17, 0.36))
 	var water := Mk.box(water_root, Vector3(W - 0.012, water_h, D - 0.012), water_mat, Vector3(0, water_h * 0.5, 0))
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water.layers = WATER_LAYER            # the lamp hangs a finger above it: it would burn a white patch into the surface
+	water.layers = WATER_LAYER
 	var bm := BoxMesh.new()        # finely divided on top, so it can sink and pile up
 	bm.size = Vector3(W - 0.014, 0.05, D - 0.014)
 	bm.subdivide_width = int(W / 0.013)
@@ -174,7 +151,7 @@ func _build() -> void:
 		rays.append(mi)
 	equip_root = Node3D.new()
 	add_child(equip_root)
-	info_label = Mk.label(self, "", 48, Vector3(0, 0.38, D * 0.5 + 0.045))
+	info_label = Mk.label(self, "", 48, Vector3(0, StandBuild.BOARD_Y, D * 0.5 + 0.04 + StandBuild.BOARD_OUT))
 	info_label.font = preload("res://assets/vt323.woff2")
 	info_label.outline_size = 0
 	info_label.modulate = Color(1.0, 0.86, 0.5)
@@ -1445,9 +1422,9 @@ func refresh_visuals() -> void:
 		return
 	var dirt: float = clampf(td.dirt / 100.0, 0.0, 1.0)
 	var alg: float = clampf(td.algae / 100.0, 0.0, 1.0)
-	var clean := Color(0.45, 0.75, 0.95, 0.10) if not is_salt() else Color(0.35, 0.65, 1.0, 0.12)
-	var murky := Color(0.35, 0.42, 0.18, 0.62)
-	water_mat.albedo_color = clean.lerp(murky, clampf(dirt * 0.9 + alg * 0.3, 0.0, 1.0))
+	water_mat.set_shader_parameter("murk", clampf(dirt * 0.9 + alg * 0.3, 0.0, 1.0))
+	water_mat.set_shader_parameter("lamp", 1.0 if lamp_on() else 0.0)
+	back_mat.set_shader_parameter("lamp", 1.0 if lamp_on() else 0.0)
 	glass_mat.set_shader_parameter("algae", alg)
 	glass_mat.set_shader_parameter("inv_tank", Projection(global_transform.affine_inverse()) if is_inside_tree() else Projection.IDENTITY)
 	glass_mat.set_shader_parameter("water_top", water_root.position.y + water_h)
@@ -2469,7 +2446,7 @@ func _update_labels() -> void:
 	var wide := 1.0
 	for q in lines:
 		wide = maxf(wide, info_label.font.get_string_size(q, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x)
-	info_label.pixel_size = minf(minf(0.0013, 0.235 / (lines.size() * info_label.font.get_height(48))), (minf(W * 0.94, 1.5) - 0.05) / wide)
+	info_label.pixel_size = minf(minf(0.0013, 0.215 / (lines.size() * info_label.font.get_height(48))), (minf(W * 0.94, 1.5) - 0.10) / wide)
 	var nd := needs()
 	warn_label.text = "\n".join(nd)
 	warn_label.visible = not nd.is_empty() and not cared_for

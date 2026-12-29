@@ -11,7 +11,18 @@ const BRASS := Color(0.78, 0.6, 0.28)
 const IRON := Color(0.5, 0.52, 0.54)
 const OAK := Color(0.7, 0.56, 0.4)
 
+## The spray bottle, hung by its trigger. While you spray it is in your hand instead.
+static func hang_bottle(b: JobBench) -> void:
+	var n := SprayBottle.new()
+	n.name = "Bottle"
+	b.add_child(n)
+	n.visible = true
+	n.position = Vector3(-0.115, 1.12 + 0.156, FACE + 0.036)
+	n.scale = Vector3.ONE * 0.8
+	b.bottle = n
+
 static func build(b: JobBench) -> void:
+	hang_bottle(b)
 	var wood := Pen.new()        # timber
 	var mat := Pen.new()         # paint, rubber, paper, clay
 	var shine := Pen.new()       # enamel and plastic
@@ -143,13 +154,6 @@ static func _tools(m: Pen, h: Pen, s: Pen) -> void:
 	# spray bottle hung by its trigger
 	var sp := Vector3(-0.08, 1.12, FACE + 0.036)
 	_hook(s, sp.x, sp.y + 0.168, 0.034)
-	h.at = Transform3D(Basis.IDENTITY, sp)
-	h.lathe([[0, 0], [0.027, 0], [0.03, 0.006], [0.03, 0.085], [0.022, 0.108], [0.011, 0.12], [0.011, 0.128]], Color(0.72, 0.86, 0.9), 20)
-	h.lathe([[0.0302, 0.02], [0.0304, 0.022], [0.0304, 0.07], [0.0302, 0.072]], Color(0.93, 0.9, 0.78), 20)
-	h.at = Transform3D.IDENTITY
-	h.box(Vector3(0.022, 0.018, 0.026), sp + Vector3(0, 0.135, 0), Color(0.85, 0.2, 0.12), 0.003)
-	h.box(Vector3(0.056, 0.022, 0.018), sp + Vector3(-0.01, 0.154, 0), Color(0.85, 0.2, 0.12), 0.004)
-	h.box(Vector3(0.007, 0.034, 0.01), sp + Vector3(-0.026, 0.13, 0), Color(0.93, 0.93, 0.9), 0.002, Basis(Vector3.BACK, 0.3))
 	# paper pinned up: a note, a list and a photo of somebody's aquarium
 	m.box(Vector3(0.064, 0.064, 0.001), Vector3(0.04, 1.51, FACE + 0.002), Color(0.96, 0.86, 0.42), 0.0, Basis(Vector3.BACK, 0.07))
 	m.box(Vector3(0.09, 0.075, 0.001), Vector3(0.045, 1.415, FACE + 0.002), Color(0.95, 0.94, 0.9), 0.0, Basis(Vector3.BACK, -0.05))

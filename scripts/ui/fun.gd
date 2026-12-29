@@ -12,26 +12,26 @@ const BLUE := Color(0.04, 0.48, 1.0)
 const RED := Color(0.98, 0.24, 0.21)
 const ORANGE := Color(1.0, 0.56, 0.04)
 const YELLOW := Color(1.0, 0.8, 0.1)
-const PURPLE := Color(0.62, 0.32, 0.87)
+const WALNUT := Color(0.62, 0.42, 0.24)
 const PINK := Color(1.0, 0.2, 0.38)
 const TEAL := Color(0.12, 0.65, 0.75)
 const GREY := Color(0.56, 0.56, 0.58)
 
 const APP := {
-	"Shop": Color(0.04, 0.48, 1.0), "Prices": Color(0.16, 0.7, 0.32), "Upgrades": Color(0.42, 0.38, 0.92),
+	"Shop": Color(0.04, 0.48, 1.0), "Prices": Color(0.16, 0.7, 0.32), "Upgrades": Color(0.24, 0.47, 0.62),
 	"Staff": Color(1.0, 0.56, 0.04), "Bills": Color(0.98, 0.24, 0.21), "Decorate": Color(1.0, 0.24, 0.48),
 	"FinFeed": Color(0.1, 0.64, 0.86), "Achievements": Color(0.96, 0.68, 0.05), "Store": Color(0.12, 0.65, 0.62),
 }
-const DEPT := {"Fish": BLUE, "Equipment": Color(0.42, 0.38, 0.92), "Supplies": ORANGE, "Scenery": GREEN, "Furniture": Color(0.62, 0.47, 0.34)}
+const DEPT := {"Fish": BLUE, "Equipment": Color(0.24, 0.47, 0.62), "Supplies": ORANGE, "Scenery": GREEN, "Furniture": Color(0.62, 0.47, 0.34)}
 
 # ------------------------------------------------------------------ pictures
 ## The colour of each picture where nothing else is asked for.
-const COL := {"coin": GREEN, "sun": YELLOW, "moon": Color(0.6, 0.58, 1.0), "star": YELLOW, "heart": PINK, "drop": BLUE, "leaf": GREEN, "dirt": Color(0.62, 0.47, 0.34),
+const COL := {"coin": GREEN, "sun": YELLOW, "moon": Color(0.55, 0.72, 0.95), "star": YELLOW, "heart": PINK, "drop": BLUE, "leaf": GREEN, "dirt": Color(0.62, 0.47, 0.34),
 	"food": ORANGE, "sponge": TEAL, "siphon": BLUE, "medicine": RED, "bulb": YELLOW, "lightoff": YELLOW, "heater": RED, "bolt": YELLOW, "house": TEAL, "truck": BLUE, "box": Color(0.72, 0.54, 0.34),
 	"person": ORANGE, "user": ORANGE, "bag": BLUE, "skull": GREY, "plant": GREEN, "fern": GREEN, "coral": TEAL, "castle": GREY, "gravel": Color(0.62, 0.47, 0.34), "tank": BLUE,
 	"shelf": Color(0.62, 0.47, 0.34), "vending": ORANGE, "trophy": YELLOW, "lock": GREY, "check": GREEN, "cross": RED, "happy": GREEN, "ok": YELLOW, "unsure": ORANGE,
 	"angry": RED, "brush": PINK, "roller": PINK, "camera": GREY, "music": PINK, "gear": GREY, "door": Color(0.62, 0.47, 0.34), "save": BLUE, "bank": GREEN,
-	"calendar": BLUE, "net": TEAL, "quick": ORANGE, "megaphone": RED, "cold": BLUE, "fish": ORANGE, "filter": Color(0.42, 0.38, 0.92)}
+	"calendar": BLUE, "net": TEAL, "quick": ORANGE, "megaphone": RED, "cold": BLUE, "fish": ORANGE, "filter": Color(0.24, 0.47, 0.62)}
 
 static var _tex := {}
 ## A white picture, smooth at any size; whoever shows it gives it a colour.
@@ -348,7 +348,7 @@ class Swatch extends Control:
 					var p := Vector2(fmod(i * 47.3, size.x), fmod(i * 29.7, size.y))
 					draw_circle(p, 3.0, [Fun.PINK, Fun.YELLOW, Fun.TEAL, Fun.ORANGE][i % 4])
 			"trim":
-				draw_rect(r, Color(0.2, 0.12, 0.3))
+				draw_rect(r, Color(0.2, 0.14, 0.09))
 				for i in range(3):
 					draw_rect(Rect2(0, size.y * (0.24 + i * 0.2), size.x, size.y * 0.12), a.lightened(i * 0.12))
 			"mural":
@@ -375,7 +375,7 @@ class Swatch extends Control:
 				for x in [24.0, size.x - 30.0]:
 					draw_rect(Rect2(x, y0 + 20, 6, size.y * 0.26), Color(0.3, 0.2, 0.2))
 			"neon":
-				draw_rect(r, Color(0.09, 0.06, 0.18))
+				draw_rect(r, Color(0.1, 0.075, 0.055))
 				var c := size * 0.5
 				var pts := PackedVector2Array()
 				for k in range(25):

@@ -87,7 +87,7 @@ func _ready() -> void:
 	Game.decor = {"wall": "cream", "trim": "teal", "floor": "caramel", "mural": "tide", "items": [{"kind": "rug", "id": "runner", "x": -3.4, "z": -3.75, "yaw": 0.0}, {"kind": "sign", "id": "aqua", "x": -7.988, "y": 3.03, "z": 0.3, "yaw": PI * 0.5}]}
 	main.save_now()
 	Game.load_game()
-	ok = say.call(Game.decor.mural == "arcade" and Game.decor.floor == "carpet" and Game.decor.wall == "grape" and Game.decor.items.filter(func(q): return q.kind == "neon").size() == 3 and not Game.decor.items.any(func(q): return q.kind == "rug"), "old default look: %s" % Game.decor) and ok
+	ok = say.call(Game.decor.mural == "arcade" and Game.decor.floor == "timber" and Game.decor.wall == "chestnut" and Game.decor.items.filter(func(q): return q.kind == "neon").size() == 3 and not Game.decor.items.any(func(q): return q.kind == "rug"), "old default look: %s" % Game.decor) and ok
 	Game.decor = {"wall": "cream", "trim": "teal", "floor": "oak", "mural": "tide", "items": []}
 	main.save_now()
 	Game.load_game()

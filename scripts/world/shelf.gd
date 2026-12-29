@@ -29,47 +29,54 @@ func setup(p_main, p_fdata: Dictionary) -> void:
 		refresh_slot(i)
 
 func _build() -> void:
-	var metal := Mk.mat(Color(0.1, 0.09, 0.14), 0.4, 0.4)
+	var metal := Mk.mat(Color(0.11, 0.105, 0.1), 0.4, 0.4)
+	# the woodwork, the same walnut as the aquarium stands: every board cut from another place
+	var g := Pen.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(W * 1000.0) + levels
+	var board := func(size: Vector3, pos: Vector3, lying: bool, bevel := 0.002, light := 0.5) -> void:
+		g.box(size, pos, Color(clampf(light + rng.randf_range(-0.12, 0.12), 0.0, 1.0), rng.randf(), rng.randf(), 0.0 if lying else 1.0), bevel)
 	var top := 0.12 + levels * LEVEL_H
 	# gondola shelving: pegboard back, slotted steel uprights, shelves with a lip, kick plate
 	var pb := ShaderMaterial.new()
 	pb.shader = PEG
-	pb.set_shader_parameter("color", Color(0.2, 0.17, 0.34))
+	pb.set_shader_parameter("color", Color(0.80, 0.71, 0.56))
 	Mk.box(self, Vector3(W - 0.032, top, 0.02), pb, Vector3(0, top * 0.5, -DEPTH * 0.5 + 0.012))   # fits between the side panels
-	# the back faces the aisle behind: grape with the store's three stripes instead of a bare white sheet
+	# the back faces the aisle behind: upright boards in a frame
 	var bz := -DEPTH * 0.5
-	Mk.box(self, Vector3(W - 0.032, top - 0.002, 0.004), Mk.mat(Color(0.17, 0.065, 0.3), 0.45), Vector3(0, top * 0.5, bz))
-	for k in range(3):
-		Mk.box(self, Vector3(W - 0.032, 0.05, 0.003), Mk.mat(Mk.STRIPES[k], 0.5),
-				Vector3(0, top - 0.2 - k * 0.062, bz - 0.0025))
-	Mk.box(self, Vector3(W - 0.032, 0.12, 0.003), Mk.mat(Color(0.05, 0.04, 0.07), 0.5), Vector3(0, 0.06, bz - 0.0025))
+	var n_boards := maxi(4, int(round(W / 0.14)))
+	for k in range(n_boards):
+		var bw := (W - 0.032) / n_boards
+		board.call(Vector3(bw - 0.001, top - 0.002, 0.006), Vector3(-(W - 0.032) * 0.5 + bw * (k + 0.5), top * 0.5, bz), false, 0.0012, 0.42)
+	for q in [[top - 0.03, 0.06], [0.08, 0.16]]:
+		board.call(Vector3(W - 0.032, q[1], 0.006), Vector3(0, q[0], bz - 0.005), true, 0.0016, 0.55)
 	var slot_mat := Mk.mat(Color(0.12, 0.12, 0.13), 0.8)
 	for sx in [-1, 1]:
 		var x: float = sx * (W * 0.5 - 0.038)   # just inside the end panel: flush faces would flicker
 		Mk.box(self, Vector3(0.04, top + 0.04, 0.05), metal, Vector3(x, (top + 0.04) * 0.5, -DEPTH * 0.5 + 0.03))
 		for k in range(int(top / 0.05)):
 			Mk.box(self, Vector3(0.008, 0.022, 0.002), slot_mat, Vector3(x, 0.05 + k * 0.05, -DEPTH * 0.5 + 0.056)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# triangular end panel
-		Mk.box(self, Vector3(0.015, top, DEPTH), Mk.mat(Color(0.19, 0.065, 0.32), 0.4), Vector3(sx * (W * 0.5 - 0.0075), top * 0.5, 0))
-	var shelf_mat := Mk.mat(Color(0.17, 0.08, 0.3), 0.4, 0.1)
+		# end panel
+		board.call(Vector3(0.015, top, DEPTH), Vector3(sx * (W * 0.5 - 0.0075), top * 0.5, 0), false, 0.0025, 0.5)
 	for l in range(levels + 1):
 		var y := 0.1 + l * LEVEL_H
-		Mk.box(self, Vector3(W - 0.03, 0.02, DEPTH - 0.02), shelf_mat, Vector3(0, y, 0))
-		# folded front edge that holds the price strips
-		Mk.box(self, Vector3(W - 0.03, 0.045, 0.012), shelf_mat, Vector3(0, y - 0.012, DEPTH * 0.5 - 0.006))
+		board.call(Vector3(W - 0.03, 0.02, DEPTH - 0.02), Vector3(0, y, 0), true, 0.0, 0.6)
+		# front edge that holds the price strips
+		board.call(Vector3(W - 0.03, 0.045, 0.012), Vector3(0, y - 0.012, DEPTH * 0.5 - 0.006), true, 0.0022, 0.5)
 		# brackets
 		for sx in [-1, 1]:
 			Mk.box(self, Vector3(0.012, 0.035, DEPTH - 0.08), metal, Vector3(sx * (W * 0.5 - 0.05), y - 0.027, -0.02))
-	# hot pink kick plate with a ventilated toe recess
-	Mk.box(self, Vector3(W - 0.004, 0.1, 0.012), Mk.mat(Color(0.72, 0.1, 0.4), 0.4, 0.1), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
+	# dark kick plate with a ventilated toe recess
+	Mk.box(self, Vector3(W - 0.004, 0.1, 0.012), Mk.mat(Color(0.06, 0.055, 0.05), 0.5, 0.1), Vector3(0, 0.05, DEPTH * 0.5 - 0.01))
 	Mk.box(self, Vector3(W - 0.02, 0.012, 0.03), Mk.mat(Color(0.05, 0.05, 0.05), 0.9), Vector3(0, 0.006, DEPTH * 0.5 - 0.03))
 	# a warm strip light under the front edge of each shelf
 	var strip := Mk.lit_mat(Color(1.0, 0.85, 0.6), 1.6)
 	for l in range(1, levels + 1):
 		Mk.box(self, Vector3(W - 0.1, 0.008, 0.02), strip, Vector3(0, 0.1 + l * LEVEL_H - 0.016, DEPTH * 0.5 - 0.04))
-	_build_header(top)
+	_build_header(top, board)
 	StaticBatch.fuse(self)
 	Surf.dress(self)
+	g.commit(self, StandBuild.wood(false))
 	for i in range(levels * cols):
 		var n := Node3D.new()
 		n.position = slot_pos(i)
@@ -89,13 +96,13 @@ const HEADERS := {"Food": "FISH FOOD", "Filters": "FILTERS", "Heaters": "HEATERS
 var header_labels := []
 
 ## The sign on top names whatever you put on the shelf.
-func _build_header(top: float) -> void:
+func _build_header(top: float, board: Callable) -> void:
 	var y := top + 0.17
-	Mk.box(self, Vector3(W - 0.06, 0.2, 0.05), Mk.mat(Color(0.05, 0.03, 0.08), 0.4), Vector3(0, y, 0.0))
+	board.call(Vector3(W - 0.06, 0.2, 0.05), Vector3(0, y, 0.0), true, 0.004, 0.5)
 	for s in [-1, 1]:
 		Mk.box(self, Vector3(0.03, 0.1, 0.03), Mk.mat(Color(0.1, 0.1, 0.11), 0.4, 0.5), Vector3(s * (W * 0.5 - 0.1), top + 0.04, 0.0))
-		Mk.box(self, Vector3(W - 0.09, 0.17, 0.004), Mk.lit_mat(Color(0.8, 0.12, 0.46), 0.55), Vector3(0, y, s * 0.0265))
-		Mk.box(self, Vector3(W - 0.115, 0.145, 0.004), Mk.mat(Color(0.07, 0.03, 0.13), 0.4), Vector3(0, y, s * 0.029))
+		Mk.box(self, Vector3(W - 0.09, 0.17, 0.004), Mk.mat(Color(0.62, 0.47, 0.24), 0.35, 0.5), Vector3(0, y, s * 0.0265))
+		Mk.box(self, Vector3(W - 0.115, 0.145, 0.004), Mk.mat(Color(0.075, 0.08, 0.085), 0.4), Vector3(0, y, s * 0.029))
 		var l := Mk.lit_label(self, "", 52, Vector3(0, y, s * 0.033))
 		l.rotation.y = 0.0 if s > 0 else PI
 		header_labels.append(l)

@@ -52,7 +52,7 @@ void fragment() {
 		float in_lamp = smoothstep(0.05, -0.05, off.x) * smoothstep(0.045, -0.045, off.y) * step(0.02, rd.z);
 		vec3 room;
 		// the shop above: a dim ceiling with the neon's glow along the walls
-		vec3 shop = mix(vec3(0.1, 0.07, 0.19), vec3(0.035, 0.035, 0.06), smoothstep(0.1, 0.8, rd.z));
+		vec3 shop = mix(vec3(0.14, 0.095, 0.06), vec3(0.035, 0.035, 0.06), smoothstep(0.1, 0.8, rd.z));
 		room = mix(shop, vec3(0.035, 0.04, 0.05), lid);
 		vec3 near_c = mix(room, lamp_col * 0.8, in_lamp * lamp);
 		// a mirrored lamp is so much brighter than the water that even two percent of it shows

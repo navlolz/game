@@ -41,6 +41,10 @@ var running := -1.0             # seconds since it went on the test aquarium
 var power := false
 var _on := 0.0                  # seconds since the power went on
 var scrubbing := false
+var spraying := false
+var bottle: SprayBottle
+var pack: RepairPack            # boxing it up, once it works
+var _before := []               # what was here before the test aquarium came
 var turning := false
 var spin := Vector2.ZERO
 var zoom := 1.0
@@ -76,6 +80,8 @@ func setup(p_main, j: Dictionary) -> void:
 	add_child(root)
 	_lamp()
 	_make_brush()
+	bottle = SprayBottle.new()
+	add_child(bottle)
 	_make_camera()
 	_make_panel()
 	_make_parts()
@@ -227,7 +233,11 @@ func _view() -> Array:
 	if big:
 		look += Vector3(0.11, 0.09, 0.0)
 	var dist := maxf((1.62 if big else 1.02) / (2.0 * tn * aspect * (1.0 - side)), 0.98)
-	if running >= 0.0:
+	if pack != null:
+		look = pack.position + Vector3(0, pack.size.y * 0.62, 0)
+		dir = Vector3(0, 0.72, 1.0).normalized()
+		dist = maxf(pack.size.x * 1.35 / (2.0 * tn * aspect * (1.0 - side)), pack.size.y * 2.1 / (2.0 * tn)) + pack.size.z * 0.5
+	elif running >= 0.0:
 		look = SPOT + Vector3({"hob": 0.04, "tank": 0.04}.get(job.gear, 0.19), 0.12, 0.04)
 		dir = Vector3(0, 0.42, 1.0).normalized()
 		dist = 0.95 if job.gear in ["hob", "tank"] else 1.05
@@ -548,7 +558,14 @@ func put_down(quiet := false) -> void:
 	var p: Dictionary = held
 	held = null
 	scrubbing = false
+	spraying = false
+	if p.has("rinse") and not p.done:      # a few suds dry off by themselves
+		p.done = true
+		p.map.wipe_all()
 	brush.visible = false
+	bottle.visible = false
+	bottle.work(1.0, false, 0.1)
+	get_parent().bottle.visible = true
 	suds.emitting = false
 	if p.on:
 		_fly(p.node, _home(p), 0.05, 0.4)
@@ -561,6 +578,9 @@ func put_down(quiet := false) -> void:
 ## Clean enough for you: it stays the way it is.
 func good_enough() -> void:
 	if held == null or held.broken or held.done:
+		return
+	if held.has("rinse"):
+		put_down()
 		return
 	held.done = true
 	job.clean[held.d.id] = held.map.cleaned()
@@ -603,12 +623,45 @@ func _later(secs: float, p: Dictionary) -> void:
 		if held == p:
 			put_down(true))
 
+## The gunk is off, what is left is soap.
+func _scrubbed_off(p: Dictionary) -> void:
+	job.clean[p.d.id] = 1.0
+	p.map.scrubbed()
+	p["rinse"] = p.map.suds.size()
+	if int(p.rinse) < 12:
+		_spotless(p)
+		return
+	Sfx.play("click", -16.0, 1.5)
+	_refresh()
+
+## A squirt lands: it soaks the gunk, or takes suds with it.
+func _squirt() -> void:
+	var p: Dictionary = held
+	var h := _ray(p, _mouse)
+	if h == Vector3.INF:
+		return
+	var n: Vector2i = p.map.spray(h, float(p.r) * (0.62 if p.has("rinse") else 0.5))
+	var here := to_local(p.node.to_global(h))
+	var out := (global_transform.basis.inverse() * cam.global_basis.z).normalized()
+	if n.x + n.y > 0:
+		_idle = 0.0
+	for q in range(5):                    # runs off, muddy while there is dirt
+		var c: Color = _mud if n.x > 0 else Color(0.95, 0.98, 1.0)
+		bits.drop(here + cam.basis * Vector3(randf_range(-1, 1), randf_range(-1, 0.2), 0) * float(p.r) * 0.35 + out * 0.004, out * 0.05, randf_range(0.0013, 0.0026), Color(c, 0.5))
+	if p.has("rinse") and p.map.suds.size() < float(p.rinse) * 0.22:
+		_spotless(p)
+	elif not p.has("sprayed"):
+		p["sprayed"] = true
+		_hint()
+	_update_meter()
+
 ## Spotless: a gleam runs over it and it goes back on the mat.
 func _spotless(p: Dictionary) -> void:
 	p.done = true
 	p.map.wipe_all()
 	job.clean[p.d.id] = 1.0
 	scrubbing = false
+	spraying = false
 	_shine(p)
 	Sfx.play("achievement", -9.0, 1.0 + 0.05 * p.i)
 	_say(["Spotless!", "Good as new!", "Look at that shine!", "Sparkling!"].pick_random())
@@ -627,6 +680,14 @@ func _shine(p: Dictionary) -> void:
 # ------------------------------------------------------------------ input
 func _unhandled_input(event: InputEvent) -> void:
 	if finished:
+		return
+	if pack != null and event is InputEventMouse:
+		pack.mouse(event)
+		return
+	if event is InputEventKey and event.keycode == KEY_SPACE:
+		if not event.echo:
+			spraying = event.pressed and held != null and not held.done and not held.broken
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion:
 		var rel: Vector2 = event.position - _mouse
@@ -662,8 +723,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E:
 				if held != null:
 					put_down()
-				elif can_switch():
-					switch_on()
+				else:
+					_act()
 			KEY_F:
 				_flash = 1.0
 			_:
@@ -709,7 +770,7 @@ func _is_large(p: Dictionary) -> bool:
 func _scrub_to(mp: Vector2) -> void:
 	var p: Dictionary = held
 	var way := mp - _last
-	if way.length() < 3.0 or p.done:
+	if way.length() < 3.0 or p.done or p.has("rinse"):
 		return
 	var n := clampi(int(way.length() / 16.0), 1, 12)
 	var took := 0.0
@@ -756,7 +817,7 @@ func _scrub_to(mp: Vector2) -> void:
 		_over = c > 0.5
 		_hint()
 	if c >= ENOUGH:
-		_spotless(p)
+		_scrubbed_off(p)
 	_update_meter()
 
 # ------------------------------------------------------------------ every frame
@@ -829,7 +890,7 @@ func _hold(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 11.0)
 	# looking for the last bits: what is left lights up by itself
 	_idle += delta
-	if _idle > 1.6 and p.map.cleaned() > 0.45 and not p.done and not p.broken:
+	if _idle > 1.6 and p.map.cleaned() > 0.45 and not p.has("rinse") and not p.done and not p.broken:
 		_idle = 0.4
 		_flash = 0.8
 	var want := Transform3D(root.basis.inverse() * _basis, root.to_local(to_global(hold_at)))      # it lies still under the brush
@@ -847,7 +908,10 @@ func _hold(delta: float) -> void:
 	n.transform = Transform3D(n.basis.orthonormalized().slerp(want.basis.orthonormalized(), k), n.position.lerp(want.origin, k))
 	p.mat.set_shader_parameter("glow", 0.0)
 	_press = move_toward(_press, 1.0 if scrubbing else 0.0, delta * 9.0)
-	brush.visible = not p.done and not p.broken and not turning
+	brush.visible = not p.done and not p.broken and not turning and not p.has("rinse") and (scrubbing or not spraying)
+	bottle.visible = not p.done and not p.broken and not turning and (spraying or p.has("rinse"))
+	get_parent().bottle.visible = not bottle.visible
+	_aim_bottle(delta)
 	_small.visible = not _is_large(p)
 	if _large != null:
 		_large.visible = _is_large(p)
@@ -884,6 +948,21 @@ func _hold(delta: float) -> void:
 	suds.position = brush.position
 	if not scrubbing:
 		suds.emitting = false
+
+## The bottle hovers to the lower right of the place you point at, its nozzle towards it.
+func _aim_bottle(delta: float) -> void:
+	var far := _cam_at.distance_to(hold_at)
+	var o := to_local(cam.project_ray_origin(_mouse))
+	var h := _ray(held, _mouse)
+	var at := to_local(held.node.to_global(h)) if h != Vector3.INF else o + (to_local(o_to(_mouse)) - o).normalized() * far
+	var c := (global_basis.inverse() * cam.global_basis).orthonormalized()
+	var nozzle := at + c * Vector3(0.15, -0.015, 0.16) * far
+	var x := (nozzle - at).normalized()
+	var z := x.cross(c.y).normalized()
+	bottle.basis = Basis(x, z.cross(x).normalized(), z).scaled(Vector3.ONE * far * 0.95)
+	bottle.position = nozzle
+	if bottle.work(delta, spraying and bottle.visible, nozzle.distance_to(at)):
+		_squirt()
 
 ## A full brush stays dirty while you scrub; let go and it rinses itself: muddy water and lumps drop out.
 func _brush_dirt(delta: float) -> void:
@@ -925,6 +1004,7 @@ func switch_on() -> void:
 		return
 	running = 0.0
 	hover = null
+	_before = get_children() + root.get_children()
 	for q in parts:
 		q.mat.set_shader_parameter("glow", 0.0)
 	bits.sweep()
@@ -949,7 +1029,41 @@ func switch_on() -> void:
 				_fly(parts[0].node, Transform3D(Basis.IDENTITY, Vector3(0.305, 0.022, 0.0)), 0.14, 0.4))
 		tw.tween_interval(0.5)
 		tw.tween_callback(_power)
-	main.jobs.finish_repair(job, cleanliness())
+	_refresh()
+
+func can_pack() -> bool:
+	return pack == null and _on >= 1.3
+
+## It works: into a box with it.
+func pack_up() -> void:
+	if not can_pack():
+		return
+	var tw := create_tween()
+	tw.tween_property(_hum, "volume_db", -60.0, 0.3)
+	Sfx.play("switch", -10.0, 0.9)
+	for n in root.get_children():            # light and water of an aquarium, the glow of a heater
+		if not n in _before:
+			n.queue_free()
+	if job.gear == "tank":
+		Sfx.play("water_in", -18.0, 0.6)
+	for n in get_children():                 # the test aquarium, hoses and cords slide off to the right
+		if n is Node3D and not n in _before and not n.is_queued_for_deletion():
+			if n is CPUParticles3D:
+				n.emitting = false
+			var t: Tween = n.create_tween()
+			t.tween_property(n, "position:x", n.position.x + 1.6, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			t.tween_callback(n.queue_free)
+	if job.gear == "pump":
+		_fly(parts[0].node, _home(parts[0]), 0.1, 0.35, func(): pass)
+	pack = RepairPack.new()
+	var now := parts.map(func(p): return p.node.transform)         # measured with everything in its place
+	for p in parts:
+		p.node.transform = _home(p)
+	pack.size = RepairPack.size_for(root)
+	for i in range(parts.size()):
+		parts[i].node.transform = now[i]
+	add_child(pack)
+	pack.setup(self)
 	_refresh()
 
 ## Things for water are tried in water: a little aquarium is carried over, and whatever has to go in goes in.
@@ -1192,7 +1306,7 @@ func _sheet(at: Vector3, w: float, fall: float) -> void:
 
 func _run(delta: float) -> void:
 	running += delta
-	if not power:
+	if not power or pack != null:
 		return
 	_on += delta
 	_hum.volume_db = lerpf(-40.0, -9.0, clampf(_on * 1.6, 0.0, 1.0)) - 30.0 * clampf(_on - 5.0, 0.0, 1.0)
@@ -1203,8 +1317,6 @@ func _run(delta: float) -> void:
 		for k in range(12):
 			_sparkle(SPOT + Vector3(randf_range(-0.16, 0.3), randf_range(0.02, 0.26), 0.28), randf_range(0.01, 0.028))
 		_refresh()
-	if _on > 6.0:
-		main.hud.close_panel()
 
 func _sparkle(p: Vector3, size: float) -> void:
 	if _star == null:
@@ -1276,6 +1388,8 @@ func _make_panel() -> void:
 	act2 = main.hud._btn("Leave it for later [Esc]", main.hud.close_panel)
 	Fun.key(act2, Color(1, 1, 1, 0.16))
 	box.add_child(act2)
+	act.focus_mode = Control.FOCUS_NONE        # Space is for the spray bottle
+	act2.focus_mode = Control.FOCUS_NONE
 	main.hud._open(overlay)
 	overlay.set_meta("on_close", finish)
 
@@ -1291,6 +1405,10 @@ func _act() -> void:
 			put_down()
 	elif can_switch():
 		switch_on()
+	elif can_pack():
+		pack_up()
+	elif pack != null and pack.taping:
+		pack.by_itself = true
 
 func _refresh() -> void:
 	if finished or list == null:
@@ -1317,10 +1435,11 @@ func _refresh() -> void:
 		keys_box.remove_child(c)
 		c.queue_free()
 	if held != null and not held.broken:
-		keys_box.add_child(Fun.keys([[["Left click"], "scrub with the big brush" if _is_large(held) else "scrub"], [["Right click"], "turn it"], [["Wheel"], "zoom"], [["F"], "show the dirt"]]))
+		keys_box.add_child(Fun.keys([[["Space"], "hold to spray"], [["Left click"], "scrub with the big brush" if _is_large(held) else "scrub"], [["Right click"], "turn it"], [["Wheel"], "zoom"], [["F"], "show the dirt"]]))
 	meter.visible = held != null and not held.broken
-	act.visible = held != null or can_switch()
-	act2.visible = running < 0.0 and held == null
+	act.visible = held != null or can_switch() or can_pack() or (pack != null and pack.taping)
+	act2.visible = (running < 0.0 or can_pack()) and held == null
+	act2.text = "Hand it over as it is [Esc]" if can_pack() else "Leave it for later [Esc]"
 	act.disabled = false
 	if held != null:
 		if held.broken:
@@ -1329,14 +1448,22 @@ func _refresh() -> void:
 			act.text = "Fit a new one (%d x %s)" % [n, Data.item_name(id)] if n > 0 else "No %s in stock" % Data.item_name(id)
 			act.disabled = n < 1
 		else:
-			act.text = "Good enough" if not held.done else "Put it down [E]"
+			act.text = ("Leave the suds" if held.has("rinse") else "Good enough") if not held.done else "Put it down [E]"
 	elif can_switch():
 		act.text = "Switch it on [E]"
+	elif can_pack():
+		act.text = "Pack it up [E] (tip!)"
+	elif pack != null:
+		act.text = "Tape it for me [E]"
 	_update_meter()
 	_hint()
 
 func _update_meter() -> void:
-	if held != null and held.map != null:
+	if held != null and held.has("rinse") and not held.done:
+		var w: float = clampf((1.0 - held.map.suds.size() / float(held.rinse)) / 0.78, 0.0, 1.0)
+		bar.put(w, Fun.BLUE)
+		num.text = "%d%%" % int(w * 100.0)
+	elif held != null and held.map != null:
 		var c: float = minf(1.0, held.map.cleaned() / ENOUGH) if not held.done else 1.0
 		bar.put(c, Fun.TEAL if c < 0.99 else Fun.GREEN)
 		num.text = "%d%%" % int(c * 100.0)
@@ -1359,6 +1486,8 @@ func _hint() -> void:
 		t = _said
 	elif not ready_to_work:
 		t = "Clearing the bench..."
+	elif pack != null:
+		t = "Packed! %s will love that." % job.who if pack.done else ("Hold the left button and pull the tape to the right" if pack.taping else "Into the box with it...")
 	elif running >= 0.0:
 		t = "It works! %s will be here soon." % job.who if _on >= 1.3 else ("Into the test aquarium with it..." if not power and job.gear != "tank" else "Here goes...")
 	elif held != null:
@@ -1368,6 +1497,10 @@ func _hint() -> void:
 				t += " Order a %s on the computer, it's under %s." % [Data.item_name(spare()), Data.PRODUCTS[spare()].cat]
 		elif held.done:
 			t = "Shiny!"
+		elif held.has("rinse"):
+			t = "All scrubbed! Hold Space and rinse the suds off"
+		elif not held.has("sprayed"):
+			t = "Spray it first: hold Space. Soaked gunk comes off much faster"
 		else:
 			t = "Scrub it until it shines" if held.map.cleaned() < 0.5 else "Turn it: is there dirt on the other side?"
 	elif can_switch():
@@ -1395,6 +1528,9 @@ func finish() -> void:
 	if finished:
 		return
 	finished = true
+	if power:
+		main.jobs.finish_repair(job, cleanliness(), pack != null)
+	get_parent().bottle.visible = true
 	if main.player and main.player.cam:
 		main.player.cam.make_current()
 	get_parent().repair_closed()

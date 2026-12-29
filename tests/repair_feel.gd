@@ -6,6 +6,8 @@ var main
 var r
 var now := {}
 var over := false
+var wet := 0.0          # spraying before scrubbing, and rinsing after it
+var rinse := 0.0
 
 func _ready() -> void:
 	seed(11)
@@ -42,8 +44,8 @@ func _ready() -> void:
 		dull += now[id].dull
 		last += now[id].last
 		line += " %s %.0f/%.0f/%.0f" % [id, now[id].t, now[id].dull, now[id].last]
-	print("FEEL %-20s %s  whole %3.0f s, scrubbing %3.0f s, nothing coming off %3.0f s (%2.0f%%), last tenth %3.0f s (%2.0f%%), pay %.2f = %.2f a minute |%s" % [OS.get_environment("GEAR"), "" if fine else str(note), secs,
-		scrub, dull, dull / scrub * 100.0, last, last / scrub * 100.0, float(j.pay), float(j.pay) / secs * 60.0, line])
+	print("FEEL %-20s %s  whole %3.0f s, spraying %3.0f s, scrubbing %3.0f s, rinsing %3.0f s, nothing coming off %3.0f s (%2.0f%%), last tenth %3.0f s (%2.0f%%), pay %.2f = %.2f a minute |%s" % [OS.get_environment("GEAR"), "" if fine else str(note), secs,
+		wet, scrub, rinse, dull, dull / scrub * 100.0, last, last / scrub * 100.0, float(j.pay), float(j.pay) / secs * 60.0, line])
 	get_tree().quit()
 
 func _watch() -> void:
@@ -51,6 +53,12 @@ func _watch() -> void:
 	while not over:
 		await get_tree().physics_frame
 		if not is_instance_valid(r) or r.held == null or r.held.done or r.held.broken:
+			continue
+		if r.held.has("rinse"):
+			rinse += 1.0 / 60.0
+			continue
+		if r.spraying:
+			wet += 1.0 / 60.0
 			continue
 		var id: String = r.held.d.id
 		if not now.has(id):

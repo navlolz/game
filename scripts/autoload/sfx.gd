@@ -17,13 +17,14 @@ var mouse_sens := 1.0       # look-speed multiplier, 0.1..3 (kept with the other
 # ------------------------------------------------------------------ graphics settings
 signal graphics_changed
 const GFX_PRESETS := {
-	"Low": {"textures": false, "shadows": false, "glow": false, "msaa": 0, "scale": 0.67, "effects": 0.35, "lights": false, "raytrace": false},
-	"Medium": {"textures": true, "shadows": true, "glow": false, "msaa": 0, "scale": 0.85, "effects": 0.7, "lights": true, "raytrace": true},
-	"High": {"textures": true, "shadows": true, "glow": true, "msaa": 1, "scale": 1.0, "effects": 1.0, "lights": true, "raytrace": true},
+	"Low": {"textures": false, "shadows": false, "glow": false, "msaa": 0, "smaa": false, "fsr": true, "scale": 0.67, "effects": 0.35, "lights": false, "raytrace": false},
+	"Medium": {"textures": true, "shadows": true, "glow": false, "msaa": 0, "smaa": true, "fsr": true, "scale": 0.85, "effects": 0.7, "lights": true, "raytrace": true},
+	"High": {"textures": true, "shadows": true, "glow": true, "msaa": 1, "smaa": true, "fsr": true, "scale": 1.0, "effects": 1.0, "lights": true, "raytrace": true},
 }
 ## shadows / glow / lights (extra ceiling lights) on-off, msaa 0=off 1=2x 2=4x, scale = 3D render
-## resolution 0.5..1, effects = how many bubbles and water specks (0.2..1), fps cap 0 = unlimited.
-var gfx := {"shadows": true, "glow": true, "msaa": 1, "scale": 1.0, "effects": 1.0, "lights": true,
+## resolution 0.5..1, smaa = smooths what multisampling misses (edges inside textures and shaders), fsr = a smaller render
+## resolution is sharpened up to full size by AMD FSR (any graphics card) instead of just stretched, effects = how many bubbles and water specks (0.2..1), fps cap 0 = unlimited.
+var gfx := {"shadows": true, "glow": true, "msaa": 1, "smaa": true, "fsr": true, "scale": 1.0, "effects": 1.0, "lights": true,
 	"vsync": true, "fps": 0, "fov": 72.0, "fullscreen": false, "raytrace": true, "textures": true}
 
 ## Scales a particle count by the effects setting (never below 1).
@@ -41,6 +42,18 @@ func set_gfx_preset(name: String) -> void:
 	apply_graphics()
 	_save_settings()
 
+## SMAA and FSR need the Forward+ or Mobile renderer; the Compatibility one goes without them.
+func can_smooth() -> bool:
+	return RenderingServer.get_rendering_device() != null
+
+func _smooth(vp: Viewport) -> void:
+	if not can_smooth():
+		return
+	var best := 2 if ClassDB.class_has_integer_constant("Viewport", "SCREEN_SPACE_AA_SMAA") else 1      # 1 = FXAA, before Godot 4.5
+	vp.set("screen_space_aa", best if gfx.smaa else 0)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if gfx.fsr and float(gfx.scale) < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.fsr_sharpness = 0.3
+
 ## Window-wide settings here; the store (shadows, glow, lights, effects) listens to graphics_changed.
 func apply_graphics() -> void:
 	var vp := get_viewport()
@@ -53,6 +66,7 @@ func apply_graphics() -> void:
 		else:
 			vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(gfx.msaa), 0, 2)]
 			vp.scaling_3d_scale = clampf(float(gfx.scale), 0.5, 1.0)
+			_smooth(vp)
 	Engine.max_fps = int(gfx.fps)
 	if not OS.has_feature("web"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if gfx.vsync else DisplayServer.VSYNC_DISABLED)

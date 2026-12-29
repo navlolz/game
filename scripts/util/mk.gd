@@ -1,7 +1,7 @@
 class_name Mk
 
-## The stripes that run through the whole store: hot pink, purple, teal.
-const STRIPES := [Color(1.0, 0.16, 0.55), Color(0.5, 0.2, 0.95), Color(0.05, 0.72, 0.74)]
+## The stripes that run through the whole store: rust, gold, teal.
+const STRIPES := [Color(0.82, 0.36, 0.13), Color(0.9, 0.66, 0.28), Color(0.08, 0.56, 0.57)]
 ## Small helpers to build primitive meshes / materials / colliders from code.
 
 static var _mats := {}

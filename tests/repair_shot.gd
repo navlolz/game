@@ -61,6 +61,14 @@ func _ready() -> void:
 				continue
 			r.pick_up(p)
 			await frames(70)
+			if not p.broken and "spray" in steps:
+				var mid: Vector2 = r.cam.unproject_position(r.to_global(r.hold_at))
+				r._mouse = mid
+				r.spraying = true
+				await frames(38)
+				await shot("%s_spray_%s" % [a[0], p.d.id])
+				r.spraying = false
+				await frames(30)
 			if not p.broken:
 				var vs: Vector2 = r.cam.unproject_position(r.to_global(r.hold_at))
 				r.scrubbing = true
@@ -74,6 +82,19 @@ func _ready() -> void:
 				r._mouse = vs + Vector2(30, 10)
 				await frames(3)
 			await shot("%s_hold_%s" % [a[0], p.d.id])
+			if "rinse" in steps:
+				for sx in range(5000):
+					var x: float = r._mouse.x
+					if p.map.cleaned() > 0.8: break
+					p.map.scrub(p.map.origin + Vector3(randf() * p.map.nx, randf() * p.map.ny, randf() * p.map.nz) * p.map.cell, p.r * 0.4, 0.9)
+				r._scrubbed_off(p)
+				r._mouse = r.cam.unproject_position(r.to_global(r.hold_at)) + Vector2(-90, -10)
+				await frames(20)
+				await shot("%s_suds_%s" % [a[0], p.d.id])
+				r.spraying = true
+				await frames(16)
+				await shot("%s_rinse_%s" % [a[0], p.d.id])
+				r.spraying = false
 			r.put_down()
 			await frames(35)
 		if "run" in steps:
@@ -95,6 +116,28 @@ func _ready() -> void:
 			r.switch_on()
 			await frames(300)
 			await shot(a[0] + "_run")
+			if "pack" in steps:
+				r.pack_up()
+				for t in [40, 45, 40]:
+					await frames(t)
+					await shot("%s_pack%d" % [a[0], t if t != 40 or r.pack.k > 9 else (1 if r.pack.taping else 0)])
+				while not r.pack.taping:
+					await frames(1)
+				r.pack.pull(0.55)
+				await frames(12)
+				await shot(a[0] + "_tape")
+				r.pack.pull(1.0)
+				await frames(60)
+				await shot(a[0] + "_packed")
+				j.packed = true
+				await frames(140)
+				var c2 := Camera3D.new()
+				main.job_bench.add_child(c2)
+				c2.look_at_from_position(main.job_bench.to_global(Vector3(-0.3, 1.45, 1.25)), main.job_bench.to_global(Vector3(-0.3, 0.95, 0)))
+				c2.make_current()
+				await frames(10)
+				await shot(a[0] + "_bench")
+				c2.queue_free()
 		main.hud.close_panel()
 		await frames(10)
 		Game.jobs.erase(j)

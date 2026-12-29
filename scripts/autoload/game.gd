@@ -961,7 +961,12 @@ func load_game() -> bool:
 	for it in decor.items:
 		if it.kind == "sign" and decor.mural == "arcade":
 			it.y = minf(float(it.y), 2.88)       # clear of the neon tubes
-	decor.look = 2
+	# the purple confetti carpet it used to come with makes way for boards that go with the walls (it stays free to pick)
+	if decor.floor == "carpet" and int(dd.get("look", 0)) < 3:
+		decor.floor = Data.DECOR_START.floor
+	if decor.wall == "grape" and int(dd.get("look", 0)) < 3:
+		decor.wall = Data.DECOR_START.wall
+	decor.look = 3
 	decor_owned = Array(d.get("decor_owned", []))
 	money = float(d.money)
 	day = int(d.day)

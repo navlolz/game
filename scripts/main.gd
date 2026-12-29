@@ -721,7 +721,7 @@ func _build_shell() -> void:
 	self_lit.clear()
 	retro = Data.MURALS.get(Game.decor.get("mural", "none"), Data.MURALS.none).mode == 6
 	if retro:
-		accent = Color(0.1, 0.09, 0.13)
+		accent = Color(0.085, 0.07, 0.06)
 	# floor
 	var fm := ShaderMaterial.new()
 	fm.shader = FLOOR_SHADER
@@ -734,6 +734,13 @@ func _build_shell() -> void:
 	if fl.mode == 9:
 		fm.shader = preload("res://shaders/carpet.gdshader")
 		fm.set_shader_parameter("ground", fl.a)
+		fm.set_shader_parameter("shop_r", rx)
+		self_lit.append(fm)
+		fmesh.layers = StoreDecor.SELF_LIT
+	elif fl.mode == 10:
+		fm.shader = preload("res://shaders/timber_floor.gdshader")
+		fm.set_shader_parameter("photo", preload("res://assets/surf/oak_c.webp"))
+		fm.set_shader_parameter("detail", preload("res://assets/surf/oak_d.webp"))
 		fm.set_shader_parameter("shop_r", rx)
 		self_lit.append(fm)
 		fmesh.layers = StoreDecor.SELF_LIT
@@ -910,7 +917,7 @@ func _neon_cove(lx: float, rx: float) -> void:
 		n.position = w[0]
 		n.rotation.y = w[1]
 		var lines := []
-		for t in [[3.27, Color(0.5, 0.3, 1.0)], [3.18, Color(1.0, 0.16, 0.62)]]:
+		for t in [[3.27, Color(0.30, 0.74, 1.0)], [3.18, Color(0.16, 0.86, 0.86)]]:
 			lines.append([[Vector3(w[2], t[0], 0.03), Vector3(w[3], t[0], 0.03)], t[1], 0.012])
 		NeonArt.draw(n, lines)
 

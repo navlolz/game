@@ -2,8 +2,8 @@
 // number of lamps, on every graphics setting and in the browser, and needs no real light sources.
 uniform float lamps = 1.0;        // 0 = switched off
 uniform float neon = 1.0;
-uniform vec4 neon_a : source_color = vec4(0.40, 0.22, 1.0, 1.0);
-uniform vec4 neon_b : source_color = vec4(1.0, 0.16, 0.62, 1.0);
+uniform vec4 neon_a : source_color = vec4(0.26, 0.62, 1.0, 1.0);
+uniform vec4 neon_b : source_color = vec4(0.12, 0.72, 0.76, 1.0);
 uniform float shop_l = -8.0;
 uniform float shop_r = 8.0;
 

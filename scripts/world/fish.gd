@@ -1705,6 +1705,36 @@ func shy_away(from: Vector3) -> void:
 	timer = 0.9
 	target = tank.clamp_point(position + ((position - from) * Vector3(1, 0.4, 1)).normalized() * L * 3.0, L)
 
+## Something big is in the water (siphon_fear.gd): off to a safer place, or along behind it. Keeps an eye on it from there.
+var wary_of := Vector3.ZERO
+var wary_pace := 1.0
+var wary_nosy := false
+func be_wary(to: Vector3, how_fast: float, secs: float, what: Vector3, nosy := false) -> void:
+	var before := state
+	if before != "wary":
+		if focus != null and is_instance_valid(focus) and focus.has_meta("taken") and focus.get_meta("taken") == self:
+			focus.remove_meta("taken")
+		focus = null
+		bite_out = Vector3.ZERO
+		look_up = Vector3.UP
+		body_root.rotation.x = 0.0
+		_drop_mouthful()
+	state = "wary"
+	target = to
+	timer = secs
+	wary_of = what
+	wary_pace = how_fast
+	wary_nosy = nosy
+	if how_fast > 3.0:              # the C-start: a snap of the body, and it is gone
+		var go := (to - position).normalized()
+		curl = 1.0 if transform.basis.x.dot(go) > 0.0 else -1.0
+		vel = go * maxf(speed * 2.6, 0.32)
+
+## Straight into its cave.
+func bolt_home(hp: Dictionary) -> void:
+	be_wary(hp.door, 3.4, 0.1, wary_of)
+	_start_hide(hp, 10.0)
+
 ## Takes the bite. True if that was one too many and it has to spit.
 func _swallow() -> bool:
 	tank.eat_food(focus, self)
@@ -2142,6 +2172,21 @@ func _process(frame_delta: float) -> void:
 			spd *= 0.6
 			if timer <= 0.0:
 				_pick_action()               # usually straight on to the next bite while food lasts
+		"wary":
+			spd *= wary_pace
+			wary_pace = move_toward(wary_pace, minf(wary_pace, 1.2), delta * 3.2)       # a burst, then it glides
+			curl = move_toward(curl, 0.0, delta * 6.0)
+			var there := position.distance_to(target)
+			if there < L * 0.8 + 0.01:
+				spd *= 0.5
+				var eye := Vector3(wary_of.x - position.x, 0, wary_of.z - position.z)
+				if eye.length() > 0.01:
+					look_dir = eye.normalized()
+					if wary_nosy:
+						look_dir += Vector3(0, -0.45 + 0.14 * sin(t * 8.0 + phase), 0)      # nosing about in what it stirs up
+			if timer <= 0.0:
+				curl = 0.0
+				_pick_action()
 		"go_door":
 			if hide_node == null or not is_instance_valid(hide_node):
 				_pick_action()
@@ -2535,7 +2580,7 @@ func update_look(delta := 1.0) -> void:
 	var now := Quaternion(transform.basis.orthonormalized())
 	var part := delta * turn
 	ease_t = maxf(0.0, ease_t - delta)
-	if state == "mate" or (ease_t > 0.0 and state != "flee"):              # courting is graceful: no whipping round
+	if state == "mate" or (ease_t > 0.0 and not state in ["flee", "wary"]):              # courting is graceful: no whipping round
 		part = minf(part, delta * (9.0 if vel.length() > speed * 1.6 else 4.5) / maxf(now.angle_to(Quaternion(b)), 0.01))
 	var q := now.slerp(Quaternion(b), clampf(part, 0, 1))
 	transform.basis = Basis(q).scaled(Vector3.ONE * grow_scale)   # keep fry small while turning

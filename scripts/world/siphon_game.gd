@@ -46,6 +46,7 @@ var pressing := false
 var intake := 0.0            # how dirty the water entering the tube is right now
 var sound: AudioStreamPlayer
 var finished := false
+var fear: SiphonFear           # what the fish think of it
 var floor_top := 0.05
 var bucket_pos := Vector3.ZERO
 var spotless := false
@@ -841,6 +842,10 @@ func _process(delta: float) -> void:
 	if not sucking and depth > 0.3 and p.distance_to(_last_p) > 0.002:
 		bed.push(p, TUBE_R + 0.006, 0.03)       # dragged through the gravel without sucking
 	_last_p = p
+	if fear == null:                      # it comes down into the water: everyone near it takes fright
+		fear = SiphonFear.new(tank, bed, TUBE_R, p)
+		fear.arrive()
+	fear.step(delta, p)
 	# water moving through the hose: shift the history along at the flow speed
 	if sucking:
 		hist_acc += delta * FLOW_SPEED / maxf(hose_len + TUBE_LEN, 0.1) * HIST

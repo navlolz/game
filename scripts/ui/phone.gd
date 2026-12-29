@@ -647,7 +647,7 @@ func _bank() -> void:
 	var card := _card()
 	var gr := GradientTexture2D.new()
 	gr.gradient = Gradient.new()
-	gr.gradient.colors = PackedColorArray([Color(0.13, 0.36, 0.86), Color(0.45, 0.22, 0.78)])
+	gr.gradient.colors = PackedColorArray([Color(0.13, 0.36, 0.86), Color(0.05, 0.55, 0.6)])
 	gr.fill_to = Vector2(1, 1)
 	var pic := TextureRect.new()
 	pic.texture = gr
@@ -679,7 +679,7 @@ func _bank() -> void:
 		info.add_child(Fun.head("%s  %s" % [b.kind, _money(float(b.amount))], 15, Color.WHITE))
 		info.add_child(_say("Late! It was due day %d" % int(b.due) if late else "Due day %d" % int(b.due), 13, BAD if late else DIM))
 		var bill: Dictionary = b
-		rows.append(_line([Fun.badge("drop" if b.kind == "Water" else ("house" if b.kind == "Rent" else "bolt"), LINK if b.kind == "Water" else (Color(0.55, 0.36, 0.9) if b.kind == "Rent" else WARN), 34),
+		rows.append(_line([Fun.badge("drop" if b.kind == "Water" else ("house" if b.kind == "Rent" else "bolt"), LINK if b.kind == "Water" else (Color(0.62, 0.42, 0.24) if b.kind == "Rent" else WARN), 34),
 			_grow(info), Fun.key(hud._btn("Pay", func():
 			if Game.pay_bill(bill):
 				Sfx.play("kaching", -6.0)

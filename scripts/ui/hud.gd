@@ -103,7 +103,7 @@ func _clear(n: Node) -> void:
 		n.remove_child(c)
 		c.queue_free()
 
-func _make_panel(title: String, size: Vector2, col := Color(0.42, 0.3, 0.62), icon := "") -> Array:
+func _make_panel(title: String, size: Vector2, col := Color(0.12, 0.42, 0.46), icon := "") -> Array:
 	var pc := PanelContainer.new()
 	pc.custom_minimum_size = size
 	for k in ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom"]:
@@ -489,7 +489,7 @@ func _plate(text: String, cb: Callable, _tab := Color.WHITE, main_one := false) 
 		(b.get_theme_stylebox("hover") as StyleBoxFlat).bg_color = Color(0.9, 0.96, 1.0, 0.4)
 	return b
 
-const PLATE_TABS := [Color(0.5, 0.2, 0.95), Color(1.0, 0.16, 0.55), Color(0.05, 0.72, 0.74), Color(0.93, 0.66, 0.22)]
+const PLATE_TABS := [Color(0.24, 0.47, 0.62), Color(0.82, 0.36, 0.13), Color(0.05, 0.72, 0.74), Color(0.93, 0.66, 0.22)]
 
 ## New Game: how tough should it be? The menu buttons make way for three choices.
 func _pick_difficulty(menu: VBoxContainer) -> void:
@@ -676,7 +676,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ================================================================= pause
 func _open_pause() -> void:
-	var r := _make_panel("Paused", Vector2(520, 440), Color(0.48, 0.34, 0.74), "coin")
+	var r := _make_panel("Paused", Vector2(520, 440), Color(0.12, 0.42, 0.46), "coin")
 	var v: VBoxContainer = r[1]
 	var go := Fun.with_icon(Fun.key(_btn("Back to the store", close_panel), Fun.BLUE), "door", 30)
 	go.custom_minimum_size.y = 58
@@ -819,11 +819,11 @@ func _open_graphics() -> void:
 			close_panel()
 			_open_graphics()))
 	var pl := _lbl("Quality preset")
-	pl.custom_minimum_size.x = 170
+	pl.custom_minimum_size.x = 230
 	v.add_child(_hbox([pl] + presets))
 	var row := func(label: String, ctl: Control) -> void:
 		var l := _lbl(label)
-		l.custom_minimum_size.x = 170
+		l.custom_minimum_size.x = 230
 		v.add_child(_hbox([l, ctl]))
 	for item in [["Shadows", "shadows"], ["Glow / bloom", "glow"], ["All ceiling lights", "lights"], ["Ray-traced tanks", "raytrace"], ["Detailed surfaces", "textures"]]:
 		var cb := CheckButton.new()
@@ -842,6 +842,13 @@ func _open_graphics() -> void:
 		aa.queue_free()
 	else:
 		row.call("Anti-aliasing", aa)
+		if Sfx.can_smooth():
+			for item in [["Extra smooth edges (SMAA)", "smaa"], ["Sharp upscaling (FSR)", "fsr"]]:
+				var cb := CheckButton.new()
+				cb.button_pressed = bool(Sfx.gfx[item[1]])
+				var key: String = item[1]
+				cb.toggled.connect(func(on): Sfx.set_gfx(key, on))
+				row.call(item[0], cb)
 		sliders.push_front(["Render resolution", "scale", 0.5, 1.0])
 	for item in sliders:
 		var sl := HSlider.new()
@@ -857,7 +864,7 @@ func _open_graphics() -> void:
 		# apply when the slider is let go (rebuilding the tank effects on every tick would stutter)
 		sl.drag_ended.connect(func(_c): Sfx.set_gfx(key, sl.value))
 		var l := _lbl(item[0])
-		l.custom_minimum_size.x = 170
+		l.custom_minimum_size.x = 230
 		v.add_child(_hbox([l, sl, vl]))
 	var fps := OptionButton.new()
 	var caps := [0, 30, 60, 120]
@@ -891,7 +898,7 @@ func _open_graphics() -> void:
 			main.player.cam.fov = val)
 	fv.drag_ended.connect(func(_c): Sfx.set_gfx("fov", fv.value))
 	var fl := _lbl("Field of view")
-	fl.custom_minimum_size.x = 170
+	fl.custom_minimum_size.x = 230
 	v.add_child(_hbox([fl, fv, fvl]))
 	v.add_child(_lbl("FPS: %d" % Engine.get_frames_per_second(), 14, Color(1, 1, 1, 0.68)))
 	v.add_child(_btn("Back", func():
@@ -907,10 +914,10 @@ func _open_graphics() -> void:
 const APPS := [
 	["Shop", "Order supplies, fish and furniture", Color(0.16, 0.5, 0.78)],
 	["Prices", "Set what you charge", Color(0.2, 0.6, 0.45)],
-	["Upgrades", "Licenses, upgrades and expansions", Color(0.55, 0.38, 0.75)],
+	["Upgrades", "Licenses, upgrades and expansions", Color(0.24, 0.47, 0.62)],
 	["Staff", "Hire and manage employees", Color(0.78, 0.5, 0.2)],
 	["Bills", "Pay the lights and water", Color(0.75, 0.3, 0.3)],
-	["Decorate", "Walls, floors and posters", Color(0.7, 0.45, 0.6)],
+	["Decorate", "Walls, floors and posters", Color(0.72, 0.45, 0.28)],
 	["FinFeed", "Reviews and your posts", Color(0.2, 0.62, 0.75)],
 	["Achievements", "Your milestones", Color(0.72, 0.62, 0.2)],
 	["Store", "Store name and stats", Color(0.4, 0.45, 0.55)],
@@ -1068,7 +1075,7 @@ func _refresh_computer() -> void:
 				now[i].scroll_vertical = place[i]
 
 ## A row of big buttons to pick one of a few things; the one you're on is pushed in.
-func _segments(names: Array, on: String, pick: Callable, col := Color(0.42, 0.3, 0.62)) -> HBoxContainer:
+func _segments(names: Array, on: String, pick: Callable, col := Color(0.12, 0.42, 0.46)) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	for nm in names:
@@ -2134,7 +2141,7 @@ func _tab_decorate(tab: Control) -> void:
 			var b: Color = it.b if it.has("b") else a
 			var look := kind
 			if kind == "floor":
-				look = "confetti" if id == "carpet" else ("planks" if "wood" in id or "plank" in id or "oak" in id else "floor")
+				look = "confetti" if id == "carpet" else ("planks" if id == "timber" or "wood" in id or "plank" in id or "oak" in id else "floor")
 			elif kind == "mural":
 				a = Data.WALL_PAINTS[Game.decor.wall].color if id != "panel" else a
 				look = "planks" if id == "panel" else ("wall" if id == "none" else "mural")
@@ -2192,7 +2199,7 @@ func _tab_store(tab: Control) -> void:
 	var row := _hbox([Fun.pic("house", 42), name_edit, Fun.key(_btn("Rename", func():
 		Game.store_name = name_edit.text.strip_edges().left(32)
 		Game.emit_signal("notify", "Store renamed!", Color(0.6, 1, 0.7))
-		Game.emit_signal("state_changed")), Fun.PURPLE)])
+		Game.emit_signal("state_changed")), Fun.WALNUT)])
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(gap)
@@ -2202,7 +2209,7 @@ func _tab_store(tab: Control) -> void:
 	if Game.minutes >= Game.NIGHT_MIN and not Game.closing:
 		row.add_child(Fun.with_icon(Fun.key(_btn("Close up for the night", func():
 			Game.close_for_night()
-			_refresh_computer()), Fun.PURPLE), "moon"))
+			_refresh_computer()), Fun.WALNUT), "moon"))
 	row.add_child(Fun.with_icon(Fun.key(_btn("Save game", func(): main.save_now()), Fun.BLUE), "save"))
 	tab.add_child(row)
 	var t: Dictionary = Game.today
@@ -2213,7 +2220,7 @@ func _tab_store(tab: Control) -> void:
 	g.add_theme_constant_override("v_separation", 10)
 	for q in [["coin", Mk.money(t.revenue), "sales", Fun.ORANGE], ["person", str(t.customers), "customers", Fun.TEAL], ["bag", str(t.items_sold), "items sold", Fun.PINK],
 			["fish", str(t.fish_sold), "fish sold", Fun.BLUE], ["skull", str(t.fish_died), "fish lost", Fun.GREY if t.fish_died == 0 else Fun.RED],
-			["truck", str(Game.pending_orders.size()), "deliveries due", Fun.PURPLE]]:
+			["truck", str(Game.pending_orders.size()), "deliveries due", Fun.WALNUT]]:
 		g.add_child(Fun.tile(q[0], q[1], q[2], q[3], 400))
 	tab.add_child(g)
 	tab.add_child(Fun.head("Your aquariums      sold since you opened: %s" % Mk.money(float(Game.stats.get("revenue", 0.0))), 22, Color.WHITE))
@@ -2451,7 +2458,7 @@ func open_report() -> void:
 	report_open = true
 	var fin: Dictionary = Game.end_day_finances()
 	var t: Dictionary = Game.today
-	var r := _make_panel("End of Day %d" % Game.day, Vector2(1040, 640), Color(0.32, 0.28, 0.66), "moon")
+	var r := _make_panel("End of Day %d" % Game.day, Vector2(1040, 640), Color(0.13, 0.32, 0.48), "moon")
 	var v: VBoxContainer = r[1]
 	# remove close button: report must be acknowledged
 	r[0].get_meta("close").queue_free()
@@ -2488,7 +2495,7 @@ func open_report() -> void:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 5)
 	card.add_child(cv)
-	var rows := [["coin", "Sales", t.revenue, Fun.GREEN], ["truck", "Orders", t.stock_spent, Fun.ORANGE], ["star", "Upgrades", t.other_spent, Fun.PURPLE],
+	var rows := [["coin", "Sales", t.revenue, Fun.GREEN], ["truck", "Orders", t.stock_spent, Fun.ORANGE], ["star", "Upgrades", t.other_spent, Fun.WALNUT],
 		["person", "Wages", fin.wages, Fun.TEAL], ["bolt", "Bills paid", t.bills_paid, Fun.RED]]
 	if loan > 0.0:
 		rows.append(["bank", "Loan", loan, Fun.BLUE])
@@ -2644,11 +2651,11 @@ var tank_sig := ""
 
 const APP_ICON := {"Shop": "bag", "Prices": "coin", "Upgrades": "star", "Staff": "person", "Bills": "bolt", "Decorate": "roller",
 	"FinFeed": "camera", "Achievements": "trophy", "Store": "house"}
-const BILL_COL := {"Electricity": Color(0.92, 0.58, 0.14), "Water": Color(0.2, 0.5, 0.82), "Rent": Color(0.54, 0.36, 0.8), "Bank loan": Color(0.12, 0.6, 0.54)}
+const BILL_COL := {"Electricity": Color(0.92, 0.58, 0.14), "Water": Color(0.2, 0.5, 0.82), "Rent": Color(0.62, 0.42, 0.24), "Bank loan": Color(0.12, 0.6, 0.54)}
 const OFFER_LOOK := {
-	"lic_planted": ["fern", Color(0.24, 0.58, 0.34)], "lic_equipment": ["gear", Color(0.5, 0.42, 0.78)], "lic_cichlid": ["fish", Color(0.2, 0.5, 0.82)],
+	"lic_planted": ["fern", Color(0.24, 0.58, 0.34)], "lic_equipment": ["gear", Color(0.24, 0.47, 0.62)], "lic_cichlid": ["fish", Color(0.2, 0.5, 0.82)],
 	"lic_reef": ["coral", Color(0.12, 0.52, 0.66)], "lic_exotic": ["star", Color(0.86, 0.38, 0.6)], "lic_shark": ["skull", Color(0.3, 0.42, 0.56)],
-	"auto_feeders": ["food", Color(0.92, 0.52, 0.2)], "better_filtration": ["sponge", Color(0.12, 0.6, 0.54)], "uv_sterilizers": ["bulb", Color(0.44, 0.3, 0.8)],
+	"auto_feeders": ["food", Color(0.92, 0.52, 0.2)], "better_filtration": ["sponge", Color(0.12, 0.6, 0.54)], "uv_sterilizers": ["bulb", Color(0.2, 0.5, 0.82)],
 	"advertising": ["megaphone", Color(0.86, 0.3, 0.32)], "store_music": ["music", Color(0.88, 0.38, 0.6)], "express_delivery": ["truck", Color(0.2, 0.5, 0.82)],
 	"efficient_leds": ["bolt", Color(0.92, 0.6, 0.16)], "water_recycling": ["drop", Color(0.12, 0.6, 0.74)], "comfy_queue": ["person", Color(0.7, 0.42, 0.26)]}
 const HELP_ICONS := {"First day": ["truck", "shelf", "fish", "door", "moon"], "Tanks": ["skull", "gear", "sponge"], "Growing": ["house", "person", "box", "shelf"]}
