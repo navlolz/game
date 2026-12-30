@@ -33,14 +33,17 @@ func _ready() -> void:
 		var gap := {}
 		var beside := {}          # share of the time close to the tube
 		var n := 0
+		var early := 0
 		var through := 0
-		for i in range(60 * 24):
+		for i in range(60 * 34):
 			g.pressing = fmod(i / 60.0, 6.0) < 5.0
 			g.target = Vector3(sin(i / 60.0 * 0.3) * t.W * 0.4, g.floor_top, cos(i / 60.0 * 0.8) * t.D * 0.3)
 			await get_tree().physics_frame
 			if g.finished:
 				break
 			n += 1
+			if i == 60 * 24:
+				early = g.fear.trails + g.fear.rushes * 3
 			for f in t.fish_nodes:
 				var d := Vector2(f.position.x - g.siphon.position.x, f.position.z - g.siphon.position.z).length()
 				gap[f.data.sp] = gap.get(f.data.sp, 0.0) + d
@@ -49,7 +52,7 @@ func _ready() -> void:
 					through += 1
 				ok(absf(f.position.x) < t.W * 0.5 and absf(f.position.z) < t.D * 0.5 and f.position.y < t.water_h and f.position.is_finite(), "%s out of the water at %s" % [f.data.sp, f.position])
 				if bad > 5:
-					get_tree().quit()
+					get_tree().quit(1 if bad else 0)
 					return
 		var line := []
 		for sp in gap:
@@ -58,11 +61,12 @@ func _ready() -> void:
 			line.append("%s %.2f m, close %.0f%%" % [sp, gap[sp], beside[sp] * 100.0])
 		var fear = g.fear
 		print("mean distance: ", ", ".join(line), " | bolts %d, trailing %d, rushes %d, through %d of %d" % [fear.darts, fear.trails, fear.rushes, through, n * set_.size()])
+		ok(fear.trails + fear.rushes * 3 - early < early * 0.35, "still after it at the end: %d, then %d" % [early, fear.trails + fear.rushes * 3 - early])
 		ok(fear.darts > 3, "nobody bolts")
 		ok(fear.trails > 5, "nobody follows")
 		ok(through < n * set_.size() * 0.004, "swimming through the tube")
 		if "neon_tetra" in set_:
-			ok(gap.neon_tetra > 0.25 and gap.cory < gap.neon_tetra - 0.04, "tetras should keep further away than corydoras")
+			ok(beside.neon_tetra < 0.21, "tetras don't keep clear of it: %.2f" % beside.neon_tetra)      # 0.22 would be chance
 		else:
 			ok(fear.rushes > 2, "no rushes")
 		main.hud.close_panel()
@@ -70,4 +74,4 @@ func _ready() -> void:
 			await get_tree().physics_frame
 		ok(not t.fish_nodes.any(func(f): return f.state == "wary"), "still upset")
 	print("SIPHON FEAR FAIL %d" % bad if bad else "SIPHON FEAR OK")
-	get_tree().quit()
+	get_tree().quit(1 if bad else 0)

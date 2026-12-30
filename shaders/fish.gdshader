@@ -13,7 +13,7 @@ uniform float sick = 0.0;
 uniform float dead = 0.0;
 uniform float seed = 0.0;
 uniform float pouch = 0.0;         // a mother carrying her eggs in her mouth: the throat sags
-uniform float bend = 0.0;          // tail-driven sway of the back half (unit-space x)
+uniform vec4 swim = vec4(0.0);     // the swimming wave: how wide (unit-space x), its phase, bend into a turn, waves per length (fish_swim.gd)
 uniform float fry = 0.0;           // babies: pale, washed-out colours
 
 // the mouth, in metres
@@ -54,8 +54,9 @@ void vertex() {
 		float wx = abs(VERTEX.x) * 2.0;
 		VERTEX.y += sin(TIME * 3.2 + seed - VERTEX.z * 7.0) * wx * wx * (skin == 72 ? 1.3 : 0.55) * (1.0 - dead);
 	}
-	float k = clamp((VERTEX.z + 0.1) / 0.55, 0.0, 1.0);
-	VERTEX.x += bend * k * k * (1.0 - dead);
+	// a wave runs back along the body, wider and wider towards the tail; the head hardly moves
+	float k = clamp((VERTEX.z + 0.2) / 0.67, 0.0, 1.0);
+	VERTEX.x += (swim.x * sin(swim.y - swim.w * (VERTEX.z - 0.47)) + swim.z) * k * k * (1.0 - dead);
 	tz = normalize((MODELVIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
 }
 

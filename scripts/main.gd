@@ -2021,6 +2021,7 @@ func customer_rate() -> float:
 	r += minf(Game.followers / 250.0, 2.5)   # FinFeed followers come to visit
 	r *= clampf(0.4 + kinds * 0.12, 0.4, 1.4)
 	r *= Game.weather_mult()
+	r *= 0.42          # the day is longer, so the shop turns fewer away at the door: about as many served as before
 	var m := Game.minutes
 	if (m > 11.5 * 60 and m < 13.5 * 60) or (m > 16.5 * 60 and m < 18.5 * 60):
 		r *= 1.4   # rush hours

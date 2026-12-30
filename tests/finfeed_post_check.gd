@@ -43,6 +43,9 @@ func _ready() -> void:
 	hud.feed_tab = "profile"
 	hud.open_finfeed()
 	await get_tree().process_frame
+	var likes0 := int(post.likes)
+	soc.toggle_like(post)
+	own_ok = own_ok and post.liked and int(post.likes) == likes0 + 1
 	var profile_ok: bool = hud.current_panel != null
 	hud.close_panel()
 	print("photo mode %s, composer %s, own post %s (followers %d -> %d), rating ignores own %s, profile %s" % [

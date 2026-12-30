@@ -33,7 +33,7 @@ var _idle := 0.0                # seconds since anything came off
 var _over := false
 var gunk := 0.0                 # how full of dirt the brush is, 0-1
 var _lumps := []
-var _mud := Color.BROWN
+var _mud := Color(0.24, 0.2, 0.12)
 var finished := false
 var ready_to_work := false
 var moving := 0                 # parts in the air
@@ -43,6 +43,8 @@ var _on := 0.0                  # seconds since the power went on
 var scrubbing := false
 var spraying := false
 var bottle: SprayBottle
+var water: SprayWater
+var _nozzle := Vector3.INF
 var pack: RepairPack            # boxing it up, once it works
 var _before := []               # what was here before the test aquarium came
 var turning := false
@@ -82,6 +84,9 @@ func setup(p_main, j: Dictionary) -> void:
 	_make_brush()
 	bottle = SprayBottle.new()
 	add_child(bottle)
+	water = SprayWater.new()
+	water.game = self
+	add_child(water)
 	_make_camera()
 	_make_panel()
 	_make_parts()
@@ -564,7 +569,8 @@ func put_down(quiet := false) -> void:
 		p.map.wipe_all()
 	brush.visible = false
 	bottle.visible = false
-	bottle.work(1.0, false, 0.1)
+	bottle.work(1.0, false, 0.0)
+	_nozzle = Vector3.INF
 	get_parent().bottle.visible = true
 	suds.emitting = false
 	if p.on:
@@ -585,6 +591,27 @@ func good_enough() -> void:
 	held.done = true
 	job.clean[held.d.id] = held.map.cleaned()
 	put_down()
+
+## The part came with the truck while you sit here: you can use it at once.
+var _parts_now := ""
+var _parts_t := 0.0
+var _came := false
+
+func _parts_state() -> String:
+	var id := spare()
+	return "%d|%s" % [main.jobs.stock(id), main.jobs.coming_at(id)] if id != "" else ""
+
+func _watch_parts(delta: float) -> void:
+	_parts_t -= delta
+	if _parts_t > 0.0 or held == null or not held.broken:
+		return
+	_parts_t = 0.25
+	if _parts_state() == _parts_now:
+		return
+	if main.jobs.stock(spare()) > 0 and int(_parts_now) < 1:
+		_came = true
+		Sfx.play("achievement", -13.0, 1.1)
+	_refresh()
 
 func spare() -> String:
 	for f in gear.faults:
@@ -634,26 +661,18 @@ func _scrubbed_off(p: Dictionary) -> void:
 	Sfx.play("click", -16.0, 1.5)
 	_refresh()
 
-## A squirt lands: it soaks the gunk, or takes suds with it.
-func _squirt() -> void:
+## The spray soaks gunk, or takes suds with it.
+func _sprayed(n: Vector2i) -> void:
 	var p: Dictionary = held
-	var h := _ray(p, _mouse)
-	if h == Vector3.INF:
-		return
-	var n: Vector2i = p.map.spray(h, float(p.r) * (0.62 if p.has("rinse") else 0.5))
-	var here := to_local(p.node.to_global(h))
-	var out := (global_transform.basis.inverse() * cam.global_basis.z).normalized()
 	if n.x + n.y > 0:
 		_idle = 0.0
-	for q in range(5):                    # runs off, muddy while there is dirt
-		var c: Color = _mud if n.x > 0 else Color(0.95, 0.98, 1.0)
-		bits.drop(here + cam.basis * Vector3(randf_range(-1, 1), randf_range(-1, 0.2), 0) * float(p.r) * 0.35 + out * 0.004, out * 0.05, randf_range(0.0013, 0.0026), Color(c, 0.5))
 	if p.has("rinse") and p.map.suds.size() < float(p.rinse) * 0.22:
 		_spotless(p)
-	elif not p.has("sprayed"):
+	elif n.x > 0 and not p.has("sprayed"):
 		p["sprayed"] = true
 		_hint()
-	_update_meter()
+	if Engine.get_process_frames() % 6 == 0:
+		_update_meter()
 
 ## Spotless: a gleam runs over it and it goes back on the mat.
 func _spotless(p: Dictionary) -> void:
@@ -714,9 +733,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.pressed:
 				_last = event.position       # only ever scrubs, also when it starts beside the part
 				spin = Vector2.ZERO
-				scrubbing = not held.done and not held.broken
+				if held.has("rinse"):            # only the bottle is left to use: the left button works it too
+					spraying = not held.done
+				else:
+					scrubbing = not held.done and not held.broken
 			else:
 				scrubbing = false
+				if held.has("rinse"):
+					spraying = Input.is_key_pressed(KEY_SPACE)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -825,6 +849,7 @@ func _process(delta: float) -> void:
 	if finished:
 		return
 	_rub_t -= delta
+	_watch_parts(delta)
 	_brush_sound(delta)
 	var v := _view()
 	var k := 1.0 - exp(-delta * 7.0)
@@ -949,20 +974,29 @@ func _hold(delta: float) -> void:
 	if not scrubbing:
 		suds.emitting = false
 
-## The bottle hovers to the lower right of the place you point at, its nozzle towards it.
+## The bottle hovers to the lower right of the place you point at. It takes a moment to follow, like a hand does, but the
+## nozzle and the water always go exactly to the mouse.
 func _aim_bottle(delta: float) -> void:
+	var p: Dictionary = held
 	var far := _cam_at.distance_to(hold_at)
 	var o := to_local(cam.project_ray_origin(_mouse))
-	var h := _ray(held, _mouse)
-	var at := to_local(held.node.to_global(h)) if h != Vector3.INF else o + (to_local(o_to(_mouse)) - o).normalized() * far
+	if gunk <= 0.0:              # the colour of what is on this part
+		var dirt: Array = RepairBuild.DIRT[p.d.dirt]
+		_mud = dirt[0].lerp(dirt[1], 0.45)
+	var h := _ray(p, _mouse)
+	var at := to_local(p.node.to_global(h)) if h != Vector3.INF else o + (to_local(o_to(_mouse)) - o).normalized() * far
 	var c := (global_basis.inverse() * cam.global_basis).orthonormalized()
-	var nozzle := at + c * Vector3(0.15, -0.015, 0.16) * far
-	var x := (nozzle - at).normalized()
+	var want := at + c * Vector3(0.15, -0.015, 0.16) * far
+	_nozzle = want if _nozzle == Vector3.INF or not bottle.visible else _nozzle.lerp(want, 1.0 - exp(-delta * 13.0))
+	var x := (_nozzle - at).normalized()
 	var z := x.cross(c.y).normalized()
 	bottle.basis = Basis(x, z.cross(x).normalized(), z).scaled(Vector3.ONE * far * 0.95)
-	bottle.position = nozzle
-	if bottle.work(delta, spraying and bottle.visible, nozzle.distance_to(at)):
-		_squirt()
+	bottle.position = _nozzle + x * 0.004 * bottle.power * far
+	var on := spraying and bottle.visible
+	var power := bottle.work(delta, on, water.hits / float(SprayWater.RAYS))
+	var n := water.step(delta, p, power if on else 0.0, bottle.position, at, float(p.r) * (0.62 if p.has("rinse") else 0.5))
+	if on:
+		_sprayed(n)
 
 ## A full brush stays dirty while you scrub; let go and it rinses itself: muddy water and lumps drop out.
 func _brush_dirt(delta: float) -> void:
@@ -1396,7 +1430,10 @@ func _make_panel() -> void:
 func _act() -> void:
 	if held != null:
 		if held.broken:
-			if not swap():
+			if main.jobs.stock(spare()) < 1 and main.jobs.coming(spare()) < 1 and main.jobs.order(spare(), "product", 1):
+				Sfx.play("click", -10.0)
+				_refresh()
+			elif not swap():
 				Sfx.play("error", -10.0)
 				_refresh()
 		elif not held.done:
@@ -1435,7 +1472,7 @@ func _refresh() -> void:
 		keys_box.remove_child(c)
 		c.queue_free()
 	if held != null and not held.broken:
-		keys_box.add_child(Fun.keys([[["Space"], "hold to spray"], [["Left click"], "scrub with the big brush" if _is_large(held) else "scrub"], [["Right click"], "turn it"], [["Wheel"], "zoom"], [["F"], "show the dirt"]]))
+		keys_box.add_child(Fun.keys([[["Space"], "hold to spray"], [["Left click"], "spray" if held.has("rinse") else "scrub with the big brush" if _is_large(held) else "scrub"], [["Right click"], "turn it"], [["Wheel"], "zoom"], [["F"], "show the dirt"]]))
 	meter.visible = held != null and not held.broken
 	act.visible = held != null or can_switch() or can_pack() or (pack != null and pack.taping)
 	act2.visible = (running < 0.0 or can_pack()) and held == null
@@ -1447,6 +1484,13 @@ func _refresh() -> void:
 			var n: int = main.jobs.stock(id)
 			act.text = "Fit a new one (%d x %s)" % [n, Data.item_name(id)] if n > 0 else "No %s in stock" % Data.item_name(id)
 			act.disabled = n < 1
+			if n < 1:
+				if main.jobs.coming(id) > 0:
+					act.text = "On its way: here %s" % main.jobs.coming_at(id)
+				elif main.jobs.can_order(id):
+					act.text = "Order one for %s" % Mk.money(Game.unit_order_cost("product", id))
+					act.disabled = false
+			_parts_now = _parts_state()
 		else:
 			act.text = ("Leave the suds" if held.has("rinse") else "Good enough") if not held.done else "Put it down [E]"
 	elif can_switch():
@@ -1494,11 +1538,13 @@ func _hint() -> void:
 		if held.broken:
 			t = "That's the problem. This one can't be saved."
 			if main.jobs.stock(spare()) < 1:
-				t += " Order a %s on the computer, it's under %s." % [Data.item_name(spare()), Data.PRODUCTS[spare()].cat]
+				t += " The new one is on the truck." if main.jobs.coming(spare()) > 0 else " Order a new one right here."
+			elif _came:
+				t = "The new part is here!"
 		elif held.done:
 			t = "Shiny!"
 		elif held.has("rinse"):
-			t = "All scrubbed! Hold Space and rinse the suds off"
+			t = "All scrubbed! Rinse the suds off: hold the left button or Space"
 		elif not held.has("sprayed"):
 			t = "Spray it first: hold Space. Soaked gunk comes off much faster"
 		else:

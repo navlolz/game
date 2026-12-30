@@ -56,7 +56,7 @@ func _process(_d: float) -> void:
 	for fn in fishes:
 		if fn.tail_pivot:
 			fn.tail_pivot.rotation.y = 0.35
-			fn.body_mat.set_shader_parameter("bend", 0.35 * 0.22 * fn.L / maxf(fn._bw, 0.001))
+			fn.body_mat.set_shader_parameter("swim", Vector4(0.0, 0.0, 0.35 * 0.22 * fn.L / maxf(fn._bw, 0.001), 6.28))
 			fn.tail_pivot.position.x = 0.35 * 0.22 * fn.L * 0.85
 	if f == 200:
 		for c in main.hud.get_children():

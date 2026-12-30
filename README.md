@@ -116,7 +116,7 @@ external art assets.
   pulled in; leftovers slowly fall to pieces.
 - **Customer jobs:** the work only you can do. From day 3 people text you **special orders** and bring in
   **broken equipment to repair** (sooner if you already have a cashier, an aquarist and a stocker). There is
-  something new to fix every day: take it apart, soak the gunk with the spray bottle (hold Space; it scrubs off much
+  something new to fix every day: take it apart, soak the gunk with the spray bottle (hold Space, the water goes where the mouse is; it scrubs off much
   faster wet), scrub every part until it shines, rinse off the suds, swap what is broken for a spare, put it together
   and try it out in the little test aquarium on the bench. Then pack it into a box and tape it shut for a tip, or hand
   it over as it is. Old aquariums come in
@@ -134,6 +134,12 @@ external art assets.
   die of it. Plants, hiding places and (for tiger barbs) a bigger group calm things down (`scripts/world/fish_temper.gd`).
 - **Plants move like plants:** ribbons stream in the filter's current, stiff leaves hardly give, and fish, the siphon and the
   scrub pad push leaves aside (`scripts/world/plant_motion.gd`).
+- **Medicine is a dye:** it sinks as a plume, curls into threads in the current, creeps out over the bottom, evens out to a
+  blue tint, and fades over the next hours. WASD moves the view, the wheel zooms, the right mouse button turns it, R resets it.
+- **Tails swim for real:** the beat follows how fast a fish really goes (about 0.7 body lengths a beat), a wave runs back
+  along the body, small fish beat and glide, and the soft fin trails behind in the water.
+- **A day is about 12 real minutes** (opening to closing time).
+- **Shoppers wait their turn:** one at a time at a shelf or an aquarium, the next ones stand in line behind.
 - **Medicine by hand:** hold the left mouse to fill the measuring cup from the bottle to the red line (right mouse pours some back), then
   pour it over the water and watch the colour spread. The right dose, well spread, cures some fish right away. **Quick** does it at once.
 - **Courtship:** stand at the glass and watch how each species really does it. Angelfish lock lips and tug

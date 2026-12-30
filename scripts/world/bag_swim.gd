@@ -29,5 +29,6 @@ func _process(delta: float) -> void:
 		n.position = Vector3(cos(s.ang) * r, y, sin(s.ang) * r)
 		# face along the direction of travel, with a tail wiggle
 		var heading: float = -s.ang + (PI if sp > 0.0 else 0.0)
-		var wig: float = 0.0 if s.crawl else sin(t * (14.0 if s.dart > 0.0 else 8.0) + s.ph) * 0.25
+		s["beat"] = float(s.get("beat", s.ph)) + delta * (13.0 if s.dart > 0.0 else 7.0)
+		var wig: float = 0.0 if s.crawl else sin(s.beat) * 0.12
 		n.rotation = Vector3(0, heading + wig, 0)

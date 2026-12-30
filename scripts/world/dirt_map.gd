@@ -166,7 +166,7 @@ func scrub(p: Vector3, r: float, power: float) -> float:
 
 ## A squirt from the bottle: gunk soaks it up and goes soft, soap on what is clean already runs off. Returns [cells
 ## soaked, cells rinsed].
-func spray(p: Vector3, r: float) -> Vector2i:
+func spray(p: Vector3, r: float, hard := false) -> Vector2i:       # hard = straight from the nozzle
 	var q := (p - origin) / cell
 	var rc := r / cell
 	var n := Vector2i.ZERO
@@ -180,6 +180,11 @@ func spray(p: Vector3, r: float) -> Vector2i:
 					if soaked[a] == 0:
 						soaked[a] = 1
 						n.x += 1
+					elif hard and data[a] > 150:         # the jet carries the loose top layer off; the rest wants a brush
+						data[a] -= 3
+						if solid[(z * ny + y) * nx + x] == 2:
+							left = maxf(0.0, left - 3.0 / 255.0)
+						_changed = true
 					if data[a + 1] < WET:
 						data[a + 1] = WET
 						_changed = true
@@ -190,6 +195,10 @@ func spray(p: Vector3, r: float) -> Vector2i:
 					foam[a + 1] = true
 					_changed = true
 	return n
+
+func dirty(p: Vector3) -> bool:
+	var q := (p - origin) / cell
+	return data[_at(clampi(int(q.x), 0, nx - 1), clampi(int(q.y), 0, ny - 1), clampi(int(q.z), 0, nz - 1))] > 0
 
 ## All the gunk is off; what is left is soap.
 func scrubbed() -> void:

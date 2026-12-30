@@ -38,6 +38,20 @@ func _ready() -> void:
 	seed(int(OS.get_environment("SEED")) if OS.has_environment("SEED") else 3)
 	p = main.player
 	t = main.hand_truck
+	# a new game: out of everybody's way
+	for i in 5:
+		await get_tree().physics_frame
+	var q := PhysicsShapeQueryParameters3D.new()
+	var deck := BoxShape3D.new()
+	deck.size = Vector3(1.0, 0.8, 1.04)
+	q.shape = deck
+	q.transform = Transform3D(Basis.IDENTITY, t.global_position + Vector3(0, 0.55, 0))
+	q.exclude = [t.body.get_rid()]
+	for h in t.get_world_3d().direct_space_state.intersect_shape(q):
+		ok(false, "starts inside %s at %s" % [h.collider.get_parent().name, h.collider.global_position])
+	ok(t.global_position.distance_to(main.job_bench.global_position) > 3.0, "starts in front of the workbench")
+	t.from_save({"x": 6.7, "z": -7.3, "yaw": 0.0})
+	ok(t.global_position.distance_to(main.job_bench.global_position) > 3.0, "an old game leaves it in front of the workbench")
 	for b in main.box_root.get_children():
 		b.free()
 	for i in range(9):

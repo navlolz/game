@@ -9,7 +9,7 @@ uniform vec3 deep : source_color = vec3(0.025, 0.09, 0.11);       // what long s
 uniform vec3 cloudy : source_color = vec3(0.33, 0.38, 0.17);
 uniform float murk = 0.0;
 uniform float lamp = 1.0;
-uniform float med = 0.0;       // medicine in the water: a faint blue-green
+uniform float med = 0.0;       // medicine in the water: what is left of its blue
 varying vec3 lp;
 varying flat vec3 eye;
 
@@ -31,10 +31,10 @@ void fragment() {
 	way = clamp(there, 0.0, way);
 	float m = clamp(murk, 0.0, 1.0);
 	vec3 c = mix(deep, cloudy, smoothstep(0.0, 0.35, m));
-	c = mix(c, vec3(0.02, 0.32, 0.36), 0.45 * med);
+	c = mix(c, vec3(0.012, 0.16, 0.42), 0.8 * smoothstep(0.0, 0.5, med));
 	c *= mix(0.16, 1.0, lamp);
 	// light comes from above: the water glows a little more near the surface
 	c *= 0.72 + 0.4 * clamp((lp.y + d.y * way * 0.5) / half_size.y * 0.5 + 0.5, 0.0, 1.0);
 	ALBEDO = c;
-	ALPHA = clamp(1.0 - exp(-way * (0.38 + 7.0 * m * m + 1.2 * m + 0.28 * med)), 0.0, 0.93);
+	ALPHA = clamp(1.0 - exp(-way * (0.38 + 7.0 * m * m + 1.2 * m + 0.62 * med)), 0.0, 0.93);
 }

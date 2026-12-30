@@ -1326,8 +1326,12 @@ var med_tint := 0.0:          # the faint colour of the medicine, fades as it we
 		if water_mat:
 			water_mat.set_shader_parameter("med", v)
 
-func treat(hours := 24.0) -> bool:
+var dye_cloud: Node3D          # medicine that is still swirling about
+## colour: false when the dye is still swirling about (dye_cloud.gd adds it bit by bit).
+func treat(hours := 24.0, colour := true) -> bool:
 	td.medicated = maxf(td.medicated, hours)
+	if colour:
+		td["dye"] = maxf(td.get("dye", 0.0), hours / 24.0)
 	refresh_visuals()
 	return true
 
@@ -1481,6 +1485,11 @@ func sim(hours: float, night := false) -> void:
 			f.sick = false
 			died.append(f)
 	_sim_breeding(hours, q, bio)
+	if float(td.get("dye", 0.0)) > 0.0:         # the blue goes long before the medicine does: light and the filter take it
+		var fade := 0.12 + (0.1 if lamp_on() and not night else 0.0) + (0.05 * int(td.filter) if not Game.power_out else 0.0)
+		td.dye = float(td.dye) * exp(-fade * hours)
+		if td.dye < 0.03 and not is_instance_valid(dye_cloud):
+			td.erase("dye")
 	if td.medicated > 0.0:
 		td.medicated = maxf(0.0, td.medicated - hours)
 	if td.fert > 0.0:
@@ -1558,7 +1567,7 @@ func refresh_visuals() -> void:
 	water_mat.set_shader_parameter("murk", clampf(dirt * 0.9 + alg * 0.3, 0.0, 1.0))
 	water_mat.set_shader_parameter("lamp", 1.0 if lamp_on() else 0.0)
 	if not cared_for:
-		med_tint = clampf(td.medicated / 24.0, 0.0, 1.0)
+		med_tint = minf(1.0, td.get("dye", 0.0))
 	back_mat.set_shader_parameter("lamp", 1.0 if lamp_on() else 0.0)
 	glass_mat.set_shader_parameter("algae", alg)
 	glass_mat.set_shader_parameter("inv_tank", Projection(global_transform.affine_inverse()) if is_inside_tree() else Projection.IDENTITY)
@@ -1744,7 +1753,47 @@ func body_overlap(a, b) -> Vector3:      # which way and how far a has to move t
 		way = Vector3(-da.z, 0, da.x)
 	return way.normalized() * (r - d)
 
+## A snail's shell: hard and round, and it doesn't move for anybody. How far fish f has to go to be clear of snail s.
+func shell_overlap(f, s) -> Vector3:
+	var r: float = s.L * s.grow_scale * 0.46
+	var g: float = f.grow_scale
+	var mid: Vector3 = s.transform * (s.body_root.transform * Vector3(0, s.L * 0.45, s.L * 0.05))
+	var off: Vector3 = f.position - mid
+	if off.length() > r + f.L * g * 0.75:
+		return Vector3.ZERO
+	var w: float = maxf(f._bw, f.L * 0.1) * g * 0.5
+	var h: float = maxf(f._bh, f.L * 0.1) * g * 0.5
+	var line: Vector3 = -f.transform.basis.z.normalized() * f.L * g * 0.46
+	var at := off + line * clampf(-off.dot(line) / line.length_squared(), -1.0, 1.0)
+	var d := at.length()
+	var way := at / d if d > 0.0005 else Vector3.UP
+	var clear := r + lerpf(w, h, absf(way.y))
+	return way * (clear - d) if d < clear else Vector3.ZERO
+
+func _clear_of_shells(delta: float) -> void:
+	if cam_d > 8.0:                       # too far off to see
+		return
+	var shells := []
+	for f in fish_nodes:
+		if is_instance_valid(f) and f.sp.shape == "snail" and not f.is_queued_for_deletion():
+			shells.append(f)
+	if shells.is_empty():
+		return
+	for f in fish_nodes:
+		if not is_instance_valid(f) or f.crawler or f.state in ["hiding", "go_hide", "leave_hide", "mate"]:
+			continue
+		for s in shells:
+			var push := shell_overlap(f, s)
+			if push == Vector3.ZERO:
+				continue
+			f.position = clamp_point(f.position + push.limit_length(delta * maxf(0.35, f.vel.length() * 1.6)), f._edge if f._edge >= 0.0 else f.L * 0.5)
+			var way := push.normalized()                      # it slides along the shell, not on into it
+			var into: float = f.vel.dot(way)
+			if into < 0.0:
+				f.vel -= way * into
+
 func _spread_fish(delta: float) -> void:
+	_clear_of_shells(delta)
 	var live := []
 	for f in fish_nodes:
 		if is_instance_valid(f) and not f.data.dead and not f.state in NO_SPACE and f._bw > 0.0:

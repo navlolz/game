@@ -100,16 +100,40 @@ func _ready() -> void:
 	await empty(g, 3)
 	ok(g.stage == g.WATCH and absf(g.given - had) < 0.5, "poured %.1f of %.1f" % [g.given, had])
 	ok(g.spots.size() >= 3, "all in one spot")
-	ok(g._puffs.size() > 5, "no colour in the water")
-	for p in g._puffs:
-		ok(absf(p.n.position.x) < t.W * 0.5 and p.n.position.y < t.water_h and p.n.position.y > 0.0, "colour outside the tank")
+	var dye = g.dye
+	ok(dye.parcels.size() > 100 and absf(dye.loose() - g.given / g.dose) < 0.08, "%d parcels, %.2f doses loose" % [dye.parcels.size(), dye.loose()])
+	# the camera
+	var c0: Vector3 = g.cam.position
+	g._zoom(0.5)
+	g.view_move.y -= 0.1
+	await frames(60)
+	ok(g.cam.position.distance_to(c0) > 0.1, "the camera doesn't zoom")
+	ok(g.cam.position.z > t.D * 0.5 or g.cam.position.y > t.water_h, "the camera is in the water: %s" % g.cam.position)
+	g._reset_view()
+	for p in dye.parcels:
+		ok(absf(p.p.x) < t.W * 0.5 and p.p.y < t.water_h and p.p.y > 0.0, "colour outside the tank")
 	await frames(240)
 	main.hud.close_panel()
 	await frames(10)
 	ok(Game.backstock.medicine == 2 and t.td.medicated >= 23.9, "medicated %.1f, left %d" % [t.td.medicated, Game.backstock.medicine])
 	ok(t.sick_count() < t.td.fish.size(), "a perfect dose helps nobody")
 	ok(get_viewport().get_camera_3d() == main.player.cam, "camera stuck")
-	ok(t.med_tint > 0.9, "tint %.2f" % t.med_tint)
+	ok(is_instance_valid(dye) and dye.loose() > 0.4, "the dye is gone as soon as you look away")
+	ok(t.med_tint < 0.5, "evenly blue at once: %.2f" % t.med_tint)
+	for k in 7:
+		await frames(360)
+		print("  tint %.2f loose %.2f" % [t.td.get("dye", -1.0), dye.loose() if is_instance_valid(dye) else -1.0])
+	var tint: float = t.med_tint
+	print("dye ", t.td.get("dye"), " medicated ", t.td.medicated, " cared ", t.cared_for)
+	ok(not is_instance_valid(dye) and tint > 0.5, "after a minute: cloud %s, tint %.2f" % [is_instance_valid(dye), tint])
+	for h in 5:
+		t.sim(1.0)
+	t.refresh_visuals()
+	ok(t.med_tint < tint * 0.55, "the blue doesn't fade: %.2f" % t.med_tint)
+	for h in 14:
+		t.sim(1.0)
+	t.refresh_visuals()
+	ok(t.med_tint == 0.0, "still blue the next day: %.2f" % t.med_tint)
 	# too little
 	sicken()
 	main.start_medicine(t)

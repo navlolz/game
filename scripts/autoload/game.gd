@@ -17,7 +17,7 @@ const NIGHT_MIN := 17 * 60    # from 5 PM, turning the sign to CLOSED ends the d
 const LATE_MIN := 23 * 60 + 59   # at midnight the store closes no matter what
 const BILL_PERIOD := 3
 
-var sec_per_game_min := 0.6   # 13 game hours ~ 7.8 real minutes
+var sec_per_game_min := 0.92  # 13 game hours ~ 12 real minutes; main.customer_rate() keeps the number of shoppers a day as it was
 
 var store_name := "Coral Cove Aquatics"
 var decor: Dictionary = Data.DECOR_START.duplicate(true)   # items: what's been placed where

@@ -16,12 +16,22 @@ var reviewed := false
 var account := {}            # their FinFeed account (regulars come back with the same one)
 var has_basket := false      # one from the rack by the door
 var job := {}                # here for an order from the jobs board: it's waiting at the till
+# one at a time at a shelf or an aquarium: whoever comes second waits behind the first
+var line_node = null         # whose line they are in
+var line_no := 0             # their number
+var lined := false           # waiting, not at the front yet
+var place := Vector3.INF     # where they stand, or are going to stand
+var _line_t := 0.0
+var _ahead_n := -1
+static var _numbers := 0
+const PERSONAL := 0.66       # metres between two people
 var hands_mode := "carry"   # carry = basket + bags, counter = items put down, paid = shopping bag + bags
 
 func setup(p_main, p_wants: Array) -> void:
 	main = p_main
 	wants = p_wants
 	walk_speed = randf_range(1.2, 1.6)
+	polite = true
 	var shirts := [Color("2f3e56"), Color("3b3b3f"), Color("7a2e36"), Color("5b6b3a"), Color("9aa0a6"), Color("e9e6df"),
 		Color("c9a227"), Color("2d6e73"), Color("4a6fa5"), Color("c48b9f"), Color("2f5233"), Color("1d1d1f"),
 		Color("b5651d"), Color("6d5f8a"), Color("d8cbb3")]
@@ -77,10 +87,12 @@ func _basket_process(delta: float) -> void:
 		if state == "take_basket":
 			_next_item()
 		else:
+			_step_out()
 			state = "leave"
 			go_to(main.exit_point)
 
 func _next_item() -> void:
+	_step_out()
 	if Game.locked_out:
 		wants.clear()
 	if wants.is_empty():
@@ -119,6 +131,78 @@ func _next_item() -> void:
 			return
 		target_node = t
 	go_to(target_node.approach_point())
+
+func _step_out() -> void:
+	line_node = null
+	lined = false
+	place = Vector3.INF
+	_ahead_n = -1
+
+func _ahead_of_me() -> int:
+	var n := 0
+	for c in main.customers:
+		if is_instance_valid(c) and c != self and c.line_node == line_node and c.line_no < line_no:
+			n += 1
+	return n
+
+## Room to stand at p, without standing in anybody?
+func _room_at(p: Vector3) -> bool:
+	for c in main.customers:
+		if is_instance_valid(c) and c != self and c.place != Vector3.INF and Vector2(c.place.x - p.x, c.place.z - p.z).length() < PERSONAL:
+			return false
+	return true
+
+func _on_floor(p: Vector3, from: Vector3) -> bool:
+	var q := NavigationServer3D.map_get_closest_point(main.nav_map, p)
+	return Vector2(q.x - p.x, q.z - p.z).length() < 0.12 and _clear(from, p)
+
+## Where number n in the line stands: the front one right before it, the others behind, or beside if there is no floor.
+func _place_for(n: int, front: Vector3) -> Vector3:
+	var back: Vector3 = front - line_node.global_position
+	back.y = 0.0
+	back = back.normalized() if back.length() > 0.01 else Vector3.BACK
+	var side := Vector3(-back.z, 0, back.x)
+	if n == 0:
+		for x in [0.0, 0.45, -0.45, 0.7, -0.7]:
+			if _room_at(front + side * x) and (x == 0.0 or _on_floor(front + side * x, front)):
+				return front + side * x
+		return front
+	for far in [n, n + 1, n + 2]:
+		for a in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:
+			var p: Vector3 = front + back.rotated(Vector3.UP, a) * 0.8 * far
+			if _room_at(p) and _on_floor(p, front):
+				return p
+	return global_position if _room_at(global_position) else front + back * 0.8 * n
+
+## On the way to something: takes a number once they are near, and waits for their turn.
+func _line_process(delta: float) -> void:
+	var node = target_node if state == "to_item" else main.basket_rack
+	if node == null or not is_instance_valid(node):
+		if lined:
+			_step_out()
+			arrived = true
+		return
+	var front: Vector3 = node.approach_point() if state == "to_item" else node.stand_point()
+	if line_node != node:
+		if Vector2(global_position.x - front.x, global_position.z - front.z).length() > 2.6:
+			return
+		_step_out()
+		line_node = node
+		_numbers += 1
+		line_no = _numbers
+		_line_t = 0.0
+	_line_t -= delta
+	if _line_t > 0.0:
+		return
+	_line_t = 0.25
+	var n := _ahead_of_me()
+	if n == _ahead_n:
+		return
+	_ahead_n = n
+	lined = n > 0
+	place = _place_for(n, front)
+	if Vector2(place.x - goal.x, place.z - goal.z).length() > 0.02:
+		go_to(place)
 
 func _delay_next() -> void:
 	state = "thinking"
@@ -420,6 +504,7 @@ func finish_checkout() -> void:
 	_leave()
 
 func _leave() -> void:
+	_step_out()
 	if not reviewed and main.social != null:
 		reviewed = true
 		main.social.customer_left_store(self)
@@ -501,6 +586,13 @@ func _build_umbrella() -> Node3D:
 
 func _process(delta: float) -> void:
 	walk_process(delta)
+	if state in ["to_item", "to_basket", "return_basket"]:
+		_line_process(delta)
+		if lined:
+			if arrived and is_instance_valid(line_node):
+				face(line_node.global_position)
+			_umbrella_process(delta)
+			return
 	_umbrella_process(delta)
 	match state:
 		"to_basket", "return_basket":

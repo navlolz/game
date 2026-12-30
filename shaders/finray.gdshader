@@ -8,6 +8,9 @@ uniform int mark = 0;            // 1 rows of spots, 2 bands, 3 dark at the base
 uniform float solid = 0.6;       // how see-through the skin is
 uniform float amp = 0.004;
 uniform float seed = 0.0;
+uniform vec4 swim = vec4(0.0);     // as in fish.gdshader, but in metres
+uniform float len = 0.0;           // of the fish: set for the fins on the body
+uniform float trail = 0.0;         // tail: how far the water holds its edge back (metres)
 uniform float fold = 0.0;
 uniform float smooth_skin = 0.0;   // sharks: thick skin, no rays showing
 varying float side;
@@ -18,6 +21,12 @@ void vertex() {
 	VERTEX.y *= mix(1.0, 1.0 - 0.7 * fold, step(UV2.y, -0.5));
 	float wave = sin(TIME * 5.0 + seed - v * 3.5 + UV.x * 4.0) * v * v;
 	VERTEX.x += wave * amp * (1.0 - 0.6 * fold);
+	if (len > 0.0 && side < 0.5) {      // the fins on the back and belly go along with the body
+		float z = VERTEX.z / len;
+		float k = clamp((z + 0.2) / 0.67, 0.0, 1.0);
+		VERTEX.x += (swim.x * sin(swim.y - swim.w * (z - 0.47) - v * 0.5) + swim.z) * k * k;
+	}
+	VERTEX.x += trail * v * v * (1.0 - 0.6 * fold);
 	if (UV2.y > 0.5) {      // side fins scull back and forth
 		float flap = sin(TIME * 7.0 + seed + sign(VERTEX.x) * 0.6) * v;
 		VERTEX.x += sign(VERTEX.x) * flap * amp * 2.4;

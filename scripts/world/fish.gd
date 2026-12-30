@@ -41,6 +41,8 @@ var pecks_left := 0
 var mate = null
 var _edge := -1.0             # how near the glass its middle may come
 var date: Dictionary = {}
+var swimmer: FishSwim
+var _fins_mat: ShaderMaterial
 var curl := 0.0              # bends the back half of the body to one side
 var roll := 0.0              # leans over on its side
 var ease_t := 0.0            # just parted: turns away calmly for a moment
@@ -170,7 +172,10 @@ static var _detail_cache := {}
 
 func _build_details(h: float, w: float, fin_col: Color) -> void:
 	if look.has("body"):
-		FishLook.add(body_root, FishLook.fins(self, h, w))
+		var part := FishLook.fins(self, h, w)
+		_fins_mat = part[1].duplicate()          # its own: they bend with this fish
+		_fins_mat.set_shader_parameter("len", L)
+		FishLook.add(body_root, [part[0], _fins_mat])
 		if Game.is_fry(data):
 			_fry_face = Node3D.new()
 			body_root.add_child(_fry_face)
@@ -2513,24 +2518,15 @@ func _process(frame_delta: float) -> void:
 		position.y = minf(position.y, _highest())
 	_update_fold(delta)
 	var swim := clampf(vel.length() / maxf(speed, 0.01), 0.15, 1.6)
-	if tail_pivot:
-		tail_pivot.rotation.y = sin(t * (6.0 + swim * 9.0) + phase) * (0.25 + 0.25 * swim) * (1.0 - 0.5 * fin_fold)
-		if quiver > 0.0:        # courting or digging in: bent into an S and trembling
-			tail_pivot.rotation.y = (0.5 if state == "court" else 0.0) + sin(t * 46.0) * 0.22 * quiver
-		elif state == "graze":
-			tail_pivot.rotation.y *= 0.4
-		tail_pivot.rotation.y += curl * 0.6
-		if _bw > 0.0 and sp.shape != "ray":
-			# the back half of the body sways with the tail instead of staying rigid
-			var bend := (tail_pivot.rotation.y * 0.22 + curl * 0.16) * L
-			body_mat.set_shader_parameter("bend", bend / _bw)
-			tail_pivot.position.x = bend * 0.85
+	if swimmer == null:
+		swimmer = FishSwim.new(String(sp.shape), phase)
+	var long := L * grow_scale
+	swimmer.step(delta, vel.length(), long, -transform.basis.z, curl, quiver * 0.5, maxf(fin_fold * 0.5, 0.6 if state == "graze" else 0.0))
+	pose_tail()
 	for i in range(wings.size()):
 		# stingray wings ripple up and down as it glides
 		var side := -1.0 if i == 0 else 1.0
-		wings[i].rotation.z = side * sin(t * (2.5 + swim * 2.0) + phase) * (0.12 + 0.12 * swim)
-	if sp.shape == "ray" and tail_pivot:
-		tail_pivot.rotation.y *= 0.3
+		wings[i].rotation.z = side * sin(swimmer.steps + phase) * (0.12 + 0.12 * swim)
 	body_root.position.y = sin(t * 2.0 + phase) * L * 0.03 * (1.0 - sink) * (0.0 if state in ["graze", "mate", "guard", "brood"] else 1.0)
 	if sink > 0.0:
 		body_root.position.y -= sink * maxf(0.0, position.y - tank.floor_y())
@@ -2541,6 +2537,26 @@ func _process(frame_delta: float) -> void:
 	if data.sick:
 		tilt = 0.5 + sin(t * 1.3) * 0.2
 	body_root.rotation.z = lerpf(body_root.rotation.z, tilt + roll, delta * (2.0 if state != "mate" else 4.0))
+
+## Body, tail and fins as the swimmer has them at this moment.
+func pose_tail() -> void:
+	if tail_pivot and sp.shape == "ray":
+		tail_pivot.rotation.y = swimmer.fin * 0.5
+	elif tail_pivot and _bw <= 0.0:
+		tail_pivot.rotation.y = (swimmer.sway() * sin(swimmer.phase) + swimmer.turn) * 2.5
+	elif tail_pivot:
+		var wide: float = swimmer.sway() * L
+		var turned: float = swimmer.turn * L
+		body_mat.set_shader_parameter("swim", Vector4(wide / _bw, swimmer.phase, turned / _bw, swimmer.k))
+		if _fins_mat and tank.cam_d < 9.0:
+			_fins_mat.set_shader_parameter("swim", Vector4(wide, swimmer.phase, turned, swimmer.k))
+		tail_pivot.position.x = swimmer.stalk * L
+		# x sideways, z back: turning the pivot by a moves the fin's edge to +x
+		tail_pivot.rotation.y = swimmer.slope() + swimmer.fin
+		body_root.rotation.y = -wide * 0.35 / L * sin(swimmer.phase + 1.2)          # the head gives a little the other way
+		if tank.cam_d < 5.0:                  # the soft edge only shows from close by
+			for m in fin_mats:
+				m.set_shader_parameter("trail", (swimmer.tip * 0.45 - swimmer.fin * 0.15) * L * 0.35 * swimmer.soft)
 
 ## The mouth wipes a clean track through the algae wherever it goes over the glass.
 var _ate_at := Vector3.INF

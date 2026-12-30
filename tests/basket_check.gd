@@ -65,7 +65,7 @@ func _ready() -> void:
 				continue
 			seen[c.state] = true
 			held += 1 if c.has_basket else 0
-			if c.state in ["queue", "waiting"] and c.has_basket and not c.cart.is_empty() and c.hands_mode == "carry":
+			if c.state in ["to_queue", "queue", "waiting"] and c.has_basket and not c.cart.is_empty() and c.hands_mode == "carry":
 				full += 1
 				if not shots.has("full"):
 					shots["full"] = true
@@ -82,7 +82,7 @@ func _ready() -> void:
 		if bad > 3 or main.customers.is_empty():
 			break
 	ok(low <= 10, "nobody took a basket (%d left)" % low)
-	ok(full > 0, "nobody queued with shopping in the basket")
+	ok(full > 0, "nobody carried shopping to the till in the basket")
 	ok(seen.has("return_basket") and seen.has("drop_basket"), "nobody put one back")
 	ok(main.customers.is_empty(), "%d shoppers never left: %s" % [main.customers.size(), main.customers.map(func(c): return c.state)])
 	ok(rack.left() == 12, "%d baskets at the end" % rack.left())

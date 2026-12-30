@@ -342,9 +342,14 @@ func products() -> int:
 func to_save() -> Dictionary:
 	return {"x": global_position.x, "z": global_position.z, "yaw": yaw}
 
+const START := Vector3(3.3, 0, -6.75)     # against the front wall: clear of the door, the deliveries and the workbench
+
 func from_save(d: Dictionary) -> void:
-	var x := float(d.get("x", 6.7))
-	var z := float(d.get("z", -7.3))
+	var x := float(d.get("x", START.x))
+	var z := float(d.get("z", START.z))
+	if absf(x - 6.7) < 0.02 and absf(z + 7.3) < 0.02:       # where it used to start: in front of the workbench
+		x = START.x
+		z = START.z
 	if is_finite(x) and is_finite(z) and x > -8.0 and x < main.right_x() and z > -11.0 and z < 30.0:
 		position = Vector3(x, 0, z)
 		yaw = float(d.get("yaw", 0.0))

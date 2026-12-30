@@ -297,6 +297,8 @@ func toggle_like(post: Dictionary) -> void:
 	post.likes = int(post.likes) + (1 if post.liked else -1)
 	if post.liked:
 		Sfx.play("like", -4.0)
+		if post.get("own", false):          # yours: only the heart, no thanks from anybody
+			return
 		if not post.get("like_counted", false):
 			post.like_counted = true
 			Game.track("likes_given")

@@ -8,6 +8,7 @@ extends RefCounted
 ##  * Bottom dwellers lie still and hope for the best until it is nearly on top of them. Shrimp flick away backwards.
 ##  * Corydoras, loaches, mollies and goldfish soon find out that it stirs up food, and swim along behind it.
 ##  * Big cichlids, damsels and clownfish think the place is theirs: they face it and make a rush at it.
+##  * Neither lasts: after a few seconds behind it, or two or three rushes, they have seen enough and go back to their day.
 ##  * They get used to it: the longer it goes on without hurting them, the closer they let it come.
 
 const FOLLOW := ["cory", "clown_loach", "kuhli_loach", "molly", "fancy_goldfish", "comet"]
@@ -34,7 +35,8 @@ func _init(t, b, r: float, start: Vector3) -> void:
 
 func _of(f) -> Dictionary:
 	if not mind.has(f):
-		mind[f] = {"nerve": 1.0, "react": -1.0, "wait": 0.0, "rush": randf_range(0.5, 2.0), "trail": 0.0, "side": randf_range(-0.9, 0.9)}
+		mind[f] = {"nerve": 1.0, "react": -1.0, "wait": 0.0, "rush": randf_range(1.0, 4.0), "trail": 0.0, "side": randf_range(-0.9, 0.9),
+			"keen": randf_range(3.0, 7.0), "temper": randi_range(2, 3), "later": randf_range(0.0, 5.0)}
 	return mind[f]
 
 ## The tube comes down through the surface.
@@ -82,11 +84,12 @@ func _one(f, delta: float) -> void:
 	if late:
 		reach *= 0.55
 	reach = minf(reach, tank.W * 0.3) + tube_r
+	m.later -= delta
 	if f.data.sp in FOLLOW and m.nerve < 0.75 and coming < 0.3:
 		if _trail(f, m, delta):
 			return
 		reach = tube_r + f.L * 0.4 + 0.012          # not worried any more, only out of its way
-	elif f.data.sp in BOLD and not Game.is_fry(f.data):
+	elif f.data.sp in BOLD and m.temper > 0 and not Game.is_fry(f.data):
 		if d < reach * 1.5 + f.L and coming < 0.5:
 			_stand_up(f, m, delta, away, d)
 			return
@@ -165,16 +168,19 @@ func _beside(f, p: Vector3) -> Vector3:
 
 ## Behind the tube, nose to the stirred-up gravel. True while it does.
 func _trail(f, m: Dictionary, delta: float) -> bool:
+	if m.keen <= 0.0 or m.later > 0.0:            # bored with it, or hasn't noticed yet
+		return false
 	m.trail -= delta
-	if m.trail < -2.5:
-		m.trail = randf_range(4.0, 8.0) if randf() < 0.85 else -1.0
+	if m.trail < -3.0:
+		m.trail = randf_range(2.5, 5.0)
 	if m.trail <= 0.0 or _still > 2.5 or f.state in ["eat", "chew", "spew"]:
 		return false
+	m.keen -= delta
 	var dir := Vector3(v.x, 0, v.z)
 	if dir.length() > 0.05:
 		m["dir"] = dir.normalized()
 	var back: Vector3 = -(m.get("dir", Vector3.RIGHT) as Vector3)
-	var to: Vector3 = at + back.rotated(Vector3.UP, m.side * 1.2) * (tube_r + 0.03 + f.L * (0.75 + 0.5 * absf(m.side)))
+	var to: Vector3 = at + back.rotated(Vector3.UP, m.side * 1.2) * (tube_r + 0.07 + f.L * (1.0 + 0.6 * absf(m.side)))
 	to.y = tank.floor_y() + f.L * (0.12 if f.sp.zone == "bottom" else 0.45)
 	to = tank.clamp_point(to, f.L * 0.5)
 	if not _clear_way(f.position, to) and _flat(f.position - at) < tube_r + f.L:
@@ -182,7 +188,7 @@ func _trail(f, m: Dictionary, delta: float) -> bool:
 	if m.wait <= 0.0:
 		trails += 1
 		m.wait = 0.3
-	f.be_wary(to, clampf(1.1 + f.position.distance_to(to) * 9.0, 1.1, 2.9), 0.4, at, true)          # hurries when it falls behind
+	f.be_wary(to, clampf(0.6 + f.position.distance_to(to) * 3.5, 0.6, 1.3), 0.4, at, true)          # no hurry: it ambles along
 	return true
 
 ## Its own ground: face it, back off only when pushed, and now and then a rush at it.
@@ -190,7 +196,8 @@ func _stand_up(f, m: Dictionary, delta: float, away: Vector3, d: float) -> void:
 	m.rush -= delta
 	var y: float = clampf(tank.floor_y() + f.L * 0.7, tank.floor_y() + 0.02, tank.water_h - 0.03)
 	if m.rush <= 0.0:
-		m.rush = randf_range(1.8, 4.0)
+		m.rush = randf_range(3.0, 5.5)
+		m.temper -= 1
 		m.wait = 0.35
 		rushes += 1
 		_go(f, tank.clamp_point(Vector3(at.x, y, at.z) + away * (tube_r + f.L * 0.62), f.L * 0.5), 4.0, 0.35)

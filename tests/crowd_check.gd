@@ -27,7 +27,7 @@ func _count(ads: int) -> int:
 	for i in range(60 * 45):      # settle in
 		await _hold()
 	var before: int = Game.today.customers
-	for i in range(60 * 150):
+	for i in range(60 * 330):
 		await _hold()
 	return int(Game.today.customers) - before
 

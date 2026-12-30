@@ -133,10 +133,42 @@ func _rules() -> void:
 		await frames(1)
 	bot.button(r, MOUSE_BUTTON_RIGHT, false, mid)
 	ok(Quaternion(n.global_basis.orthonormalized()).angle_to(Quaternion(was.basis.orthonormalized())) > 0.3, "right doesn't turn it")
+	# the water goes where the mouse is, at once, and really wets the part there
+	bot.move(r, mid)
+	bot.space(r, true)
+	await frames(6)
+	for q in [Vector2(-30, 0), Vector2(30, 0), Vector2(0, 20), Vector2(700, 0)]:
+		bot.move(r, mid + q)
+		await frames(2)
+		var h: Vector3 = r._ray(r.held, r._mouse)
+		var wet: Array = r.water._ends.slice(-SprayWater.RAYS).filter(func(e): return e[1])
+		var end: Vector3 = wet[0][0] if not wet.is_empty() else Vector3.INF
+		if h != Vector3.INF and end != Vector3.INF:
+			var there: Vector2 = r.cam.unproject_position(r.to_global(end))
+			ok(r.water.hits >= 1, "the water misses")
+			ok(there.distance_to(r._mouse) < 90.0, "the water lands %.0f pixels away" % there.distance_to(r._mouse))
+			ok(r.held.map.data[r.held.map._at(int((h.x - r.held.map.origin.x) / r.held.map.cell), int((h.y - r.held.map.origin.y) / r.held.map.cell), int((h.z - r.held.map.origin.z) / r.held.map.cell)) + 1] > 0, "dry where the water lands")
+		elif q.x > 300.0:
+			ok(r.water.hits == 0, "hits something beside the part")
+	bot.space(r, false)
+	await frames(30)
+	ok(r.bottle.power <= 0.0 and r.water._bits.is_empty(), "goes on spraying")
 	r.good_enough()
 	ok(r.parts[0].done and float(j.clean.lid) < 0.9, "good enough")
-	Game.backstock = {"repair_kit": 1}
+	# the part comes while you sit there: the button works at once
 	r.pick_up(r.parts[3])
+	await frames(30)
+	ok(r.act.text.begins_with("Order one") and not r.act.disabled, "can't order it here: " + r.act.text)
+	var cash := Game.money
+	Game.money = 500.0
+	r._act()
+	await frames(20)
+	ok(jobs.coming("repair_kit") > 0 and r.act.disabled and r.act.text.begins_with("On its way"), "ordered, but: " + r.act.text)
+	Game.pending_orders.clear()
+	Game.money = cash
+	Game.backstock = {"repair_kit": 1}
+	await frames(40)
+	ok(not r.act.disabled and r.act.text.begins_with("Fit a new one"), "the part is here, but: " + r.act.text)
 	ok(r.swap() and not r.swap(), "swap")
 	await frames(90)
 	main.hud.close_panel()

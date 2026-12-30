@@ -3,12 +3,13 @@ extends Node3D
 ## The spray bottle at the repair bench: warm soapy water that softens gunk, and rinses the suds off again. The nozzle
 ## points to -X at the origin, the bottle hangs below it, about 25 cm tall.
 
-const PUMP := 0.3            # seconds between squeezes while you hold it
+const PUMP := 0.34           # seconds between squeezes while you hold it
 var trigger: Node3D
-var mist: CPUParticles3D
 var _t := 0.0
 var _squeeze := 0.0
 var _hiss: AudioStreamPlayer
+var _patter: AudioStreamPlayer      # the water on the part
+var power := 0.0             # how hard it comes out right now
 
 func _ready() -> void:
 	var g := Pen.new()
@@ -59,51 +60,38 @@ func _ready() -> void:
 	var q := Pen.new()
 	q.tube([Vector3(0, 0, 0), Vector3(-0.004, -0.012, 0), Vector3(-0.002, -0.026, 0), Vector3(-0.007, -0.04, 0)], [0.0045, 0.0048, 0.0044, 0.0038], Color(0.95, 0.5, 0.12), 14)
 	q.commit(trigger, RepairBuild.clean_mat(0.35))
-	mist = CPUParticles3D.new()
-	mist.amount = 90
-	mist.lifetime = 0.26
-	mist.emitting = false
-	mist.local_coords = false
-	mist.direction = Vector3(-1, 0, 0)
-	mist.spread = 13.0
-	mist.gravity = Vector3(0, -0.5, 0)
-	mist.scale_amount_min = 0.3
-	mist.scale_amount_max = 1.2
-	add_child(mist)
-	_hiss = AudioStreamPlayer.new()
-	_hiss.bus = "SFX"
-	_hiss.stream = Sfx.sounds.get("run_water")
-	_hiss.volume_db = -80.0
-	add_child(_hiss)
+	_hiss = _sound(1.65)
+	_patter = _sound(1.1)
 	visible = false
 
-## Every frame. True at the moment a squirt leaves the nozzle. far = how far away the part is, in the bench's space.
-func work(delta: float, on: bool, far: float) -> bool:
-	_t -= delta
-	_squeeze = move_toward(_squeeze, 0.0, delta * 5.0)
-	var shot := on and _t <= 0.0
-	if shot:
-		_t = PUMP
-		_squeeze = 1.0
-		if _hiss.stream != null and not _hiss.playing:
-			_hiss.play(randf() * 2.0)
-	trigger.rotation.z = 0.5 * sin(_squeeze * PI)
-	var s := scale.x
-	mist.emitting = on and _squeeze > 0.35
-	mist.initial_velocity_min = far / mist.lifetime * 0.85
-	mist.initial_velocity_max = far / mist.lifetime * 1.15
-	if mist.mesh == null or absf(float(mist.mesh.get_meta("s")) - s) > s * 0.15:
-		var m := SphereMesh.new()
-		m.radius = 0.0016 * s
-		m.height = 0.0032 * s
-		m.radial_segments = 6
-		m.rings = 3
-		m.material = Mk.clear_mat(Color(0.93, 0.98, 1.0, 0.5))
-		m.set_meta("s", s)
-		mist.mesh = m
-	# a soft breath with every squeeze: the running-water recording, higher and swelling in and out
-	_hiss.pitch_scale = 1.65
-	_hiss.volume_db = linear_to_db(maxf(0.0001, 0.16 * sin(clampf(_squeeze, 0.0, 1.0) * PI)))
-	if not on and _squeeze <= 0.0 and _hiss.playing:
-		_hiss.stop()
-	return shot
+func _sound(pitch: float) -> AudioStreamPlayer:
+	var a := AudioStreamPlayer.new()
+	a.bus = "SFX"
+	a.stream = Sfx.sounds.get("run_water")
+	a.volume_db = -80.0
+	a.pitch_scale = pitch
+	add_child(a)
+	return a
+
+## Every frame. on = you hold it, hits = share of the water that lands on the part. The spray goes on for as long as you
+## hold it, a little stronger with every squeeze.
+func work(delta: float, on: bool, hits: float) -> float:
+	_t = _t + delta if on else 0.0
+	var pump := 0.5 + 0.5 * cos(_t / PUMP * TAU)
+	power = move_toward(power, (0.72 + 0.28 * pump) if on else 0.0, delta * 9.0)
+	_squeeze = move_toward(_squeeze, (0.55 + 0.45 * pump) if on else 0.0, delta * 8.0)
+	trigger.rotation.z = 0.5 * _squeeze
+	# the running-water recording: higher and very soft for the nozzle, and lower where it lands
+	_level(_hiss, power * 0.1, delta)
+	_level(_patter, power * hits * 0.13, delta)
+	return power
+
+func _level(a: AudioStreamPlayer, to: float, delta: float) -> void:
+	if a.stream == null:
+		return
+	var v := move_toward(db_to_linear(a.volume_db), to, delta * 0.9)
+	a.volume_db = linear_to_db(maxf(0.0001, v))
+	if v > 0.001 and not a.playing:
+		a.play(randf() * 2.0)
+	elif v <= 0.001 and a.playing:
+		a.stop()

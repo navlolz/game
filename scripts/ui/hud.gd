@@ -2070,9 +2070,6 @@ func _post_card(post: Dictionary, width: float) -> Control:
 	like.pressed.connect(func():
 		main.social.toggle_like(post)
 		upd.call())
-	if post.get("own", false):
-		like.disabled = true
-		like.text = "%d likes" % int(post.likes)
 	v.add_child(_hbox([like]))
 	return card
 
