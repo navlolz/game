@@ -23,8 +23,10 @@ func _ready() -> void:
 		if not only.is_empty() and not q[0] in only:
 			continue
 		Sfx.gfx.merge({"msaa": q[1], "smaa": q[2], "upscale": q[3], "scale": q[4]}, true)
-		Sfx.apply_graphics()
 		RenderingServer.render_loop_enabled = true
+		Sfx.apply_graphics()
+		while Sfx._preparing:
+			await get_tree().process_frame
 		for k in range(12 if q[3] == 2 else 3):         # FSR 2 gathers its picture over many frames
 			await RenderingServer.frame_post_draw
 		var im := vp.get_texture().get_image()

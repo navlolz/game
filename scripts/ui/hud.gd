@@ -540,7 +540,7 @@ func _start(load_save: bool, how_hard := 1) -> void:
 	l.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	l.grow_vertical = Control.GROW_DIRECTION_BOTH
 	load_scr.add_child(l)
-	var tip := _lbl("The first start can take a few seconds.", 18, Color(1, 1, 1, 0.68))
+	var tip := _lbl("The first start with FSR 2.2 can take a minute or so." if Sfx.upscaler() == 2 else "The first start can take a few seconds.", 18, Color(1, 1, 1, 0.68))
 	tip.set_anchors_preset(Control.PRESET_CENTER)
 	tip.position.y += 50
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

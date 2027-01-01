@@ -52,6 +52,9 @@ func _smooth(vp: Viewport) -> void:
 		return
 	var best := 2 if ClassDB.class_has_integer_constant("Viewport", "SCREEN_SPACE_AA_SMAA") else 1      # 1 = FXAA, before Godot 4.5
 	var up := upscaler()
+	if up == 2 and not fsr2_ready:
+		up = 1                      # until it is
+		_prepare_fsr2()
 	vp.set("screen_space_aa", best if gfx.smaa and up != 2 else 0)
 	if up == 2:
 		vp.msaa_3d = Viewport.MSAA_DISABLED         # FSR 2 smooths the edges itself, from many frames
@@ -63,6 +66,47 @@ func _smooth(vp: Viewport) -> void:
 func can_fsr2() -> bool:
 	return can_smooth() and (not RenderingServer.has_method("get_current_rendering_method") \
 		or RenderingServer.call("get_current_rendering_method") == "forward_plus")
+
+var fsr2_ready := false
+var _preparing := false
+
+## FSR 2 has to know where everything moved, and for that Godot builds a second version of every shader in the game, all of
+## them in the one frame that first needs them. That can take half a minute the first time on a computer (then they are kept
+## on the disk), and can't be done on the side: the picture stands still. So say so first, and switch behind that.
+func _prepare_fsr2() -> void:
+	if _preparing:
+		return
+	_preparing = true
+	if not is_node_ready():
+		await ready
+	var cover := CanvasLayer.new()
+	cover.layer = 120
+	var back := ColorRect.new()
+	back.color = Color(0.035, 0.05, 0.075)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(back)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 12)
+	back.add_child(box)
+	for t in [["Getting FSR 2.2 ready...", 28, 1.0], ["The first time can take up to a minute, and the picture stands still. After that it's quick.", 18, 0.68]]:
+		var l := Label.new()
+		l.text = t[0]
+		l.add_theme_font_override("font", Retro.HEAD if t[1] > 20 else Retro.mono())
+		l.add_theme_font_size_override("font_size", t[1])
+		l.add_theme_color_override("font_color", Color(1, 1, 1, t[2]))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(l)
+	add_child(cover)
+	for i in range(3):                          # until it is really on the screen
+		await RenderingServer.frame_post_draw
+	fsr2_ready = true
+	apply_graphics()                            # whatever is picked by now
+	for i in range(5):
+		await RenderingServer.frame_post_draw
+	cover.queue_free()
+	_preparing = false
 
 func upscaler() -> int:
 	var up := clampi(int(gfx.upscale), 0, 2)

@@ -215,7 +215,7 @@ external art assets.
   want **Shark Food** (frozen squid and shrimp chunks); flakes barely count for them.
 - **Controls / Keybinds** (main menu or pause menu): click an action, press a new key. A key already in use swaps over; "Reset to defaults" restores everything. On-screen hints follow your keys.
 - **Graphics settings** (pause menu or main menu): Low / Medium / High presets, or set shadows, glow,
-  anti-aliasing (MSAA and SMAA), AMD FSR upscaling (FSR 2.2 with its Native AA, Quality, Balanced and Performance steps, or FSR 1), render resolution, bubble & water effects, how many ceiling lights, a frame rate limit and
+  anti-aliasing (MSAA and SMAA), AMD FSR upscaling (FSR 2.2 with its Native AA, Quality, Balanced and Performance steps, or FSR 1; the first time FSR 2.2 comes on, its shaders have to be built, which takes up to a minute behind a "Getting FSR 2.2 ready" screen), render resolution, bubble & water effects, how many ceiling lights, a frame rate limit and
   V-Sync one by one. Lower settings help weaker computers. Settings are remembered.
 - **Ray-traced tanks** (Graphics settings): the inside of the aquarium glass and the underside of the water are mirrors. The two
   tanks nearest you (one on Medium) reflect the real fish models, fins, mouths and all; tanks further off use simple shapes.
