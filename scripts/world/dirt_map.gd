@@ -21,7 +21,8 @@ var total := 0.0
 var left := 0.0
 var foam := {}
 var soaked := PackedByteArray()        # 1 = sprayed: the gunk is soft
-var suds := {}                         # soap that stays until it is rinsed off
+var suds := {}                         # soap that stays until it is rinsed off: how much of it is left there, 0..1
+var soap := 0.0                        # all of it together
 var tex: ImageTexture
 var _changed := false
 var _t := 0.0
@@ -159,14 +160,15 @@ func scrub(p: Vector3, r: float, power: float) -> float:
 				if had - now > (14 if wet else 7):
 					data[a + 1] = 255
 					foam[a + 1] = true
-					if now == 0 and solid[(z * ny + y) * nx + x] == 2:
-						suds[a + 1] = true
+					if now == 0 and solid[(z * ny + y) * nx + x] == 2 and not suds.has(a + 1):
+						suds[a + 1] = 1.0
+						soap += 1.0
 	left = maxf(0.0, left - got)
 	return got
 
-## A squirt from the bottle: gunk soaks it up and goes soft, soap on what is clean already runs off. Returns [cells
-## soaked, cells rinsed].
-func spray(p: Vector3, r: float, hard := false) -> Vector2i:       # hard = straight from the nozzle
+## A squirt from the bottle: gunk soaks it up and goes soft, soap on what is clean already thins out and runs down.
+## wash = how much of it goes at once. Returns [cells soaked, cells rinsed].
+func spray(p: Vector3, r: float, hard := false, wash := 1.0) -> Vector2i:       # hard = straight from the nozzle
 	var q := (p - origin) / cell
 	var rc := r / cell
 	var n := Vector2i.ZERO
@@ -188,13 +190,37 @@ func spray(p: Vector3, r: float, hard := false) -> Vector2i:       # hard = stra
 					if data[a + 1] < WET:
 						data[a + 1] = WET
 						_changed = true
-				elif suds.has(a + 1) or data[a + 1] < WET:
-					if suds.erase(a + 1):
-						n.y += 1
+				elif suds.has(a + 1):
+					var d := Vector3(x + 0.5, y + 0.5, z + 0.5).distance_to(q) / rc
+					var was: float = suds[a + 1]
+					var now := was - wash * (1.0 - 0.6 * d)
+					n.y += 1
+					if now > 0.02:
+						suds[a + 1] = now
+						soap -= was - now
+						data[a + 1] = _foamy(now)
+					else:
+						suds.erase(a + 1)
+						soap -= was
+						data[a + 1] = WET
+						# some of it slides on down before it is gone
+						if y > 0 and solid[(z * ny + y - 1) * nx + x] == 2 and was > 0.0 and randf() < 0.35:
+							var b := _at(x, y - 1, z)
+							if data[b] == 0:
+								var more := minf(1.0 - float(suds.get(b + 1, 0.0)), 0.3)
+								suds[b + 1] = float(suds.get(b + 1, 0.0)) + more
+								soap += more
+								foam[b + 1] = true
+					foam[a + 1] = true
+					_changed = true
+				elif data[a + 1] < WET:
 					data[a + 1] = WET
 					foam[a + 1] = true
 					_changed = true
 	return n
+
+static func _foamy(k: float) -> int:
+	return int(lerpf(WET + 6, SOAP, k))
 
 func dirty(p: Vector3) -> bool:
 	var q := (p - origin) / cell
@@ -217,6 +243,7 @@ func wipe_all() -> void:
 	for a in suds:
 		foam[a] = true
 	suds.clear()
+	soap = 0.0
 	_changed = true
 
 ## Foam pops within a second; the water under it takes a while to dry.
@@ -227,7 +254,7 @@ func process(delta: float) -> void:
 		var dry := maxi(1, int(_t * 26.0))
 		_t = 0.0
 		for a in foam.keys():
-			var keep := SOAP if suds.has(a) else (WET if soaked[a - 1] == 1 and data[a - 1] > 0 else 0)
+			var keep := _foamy(suds[a]) if suds.has(a) else (WET if soaked[a - 1] == 1 and data[a - 1] > 0 else 0)
 			var v := maxi(keep, data[a] - (pop if data[a] > 130 else dry))
 			if keep > 0 and v == keep:       # stays like this until something happens to it
 				foam.erase(a)

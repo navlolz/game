@@ -41,7 +41,7 @@ func look(from: Vector3, at: Vector3) -> void:
 	p.cam.rotation.x = p.pitch
 	await wait(45)
 func reaches(q: Vector3) -> bool:
-	var path := NavigationServer3D.map_get_path(main.get_world_3d().navigation_map, Vector3(0, 0, 5.0), q, true)
+	var path: PackedVector3Array = main.floor_map.way(Vector3(0, 0, 5.0), q)
 	return not path.is_empty() and Vector2(path[-1].x - q.x, path[-1].z - q.z).length() < 0.35
 func key(k: int) -> void:
 	var e := InputEventKey.new()

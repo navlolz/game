@@ -118,6 +118,12 @@ func _ready() -> void:
 			await shot(a[0] + "_run")
 			if "pack" in steps:
 				r.pack_up()
+				if r.draining:
+					while r.draining and r._water.scale.y > 0.5:
+						await get_tree().process_frame
+					await shot("%s_drain" % a[0])
+					while r.pack == null:
+						await get_tree().process_frame
 				for t in [40, 45, 40]:
 					await frames(t)
 					await shot("%s_pack%d" % [a[0], t if t != 40 or r.pack.k > 9 else (1 if r.pack.taping else 0)])

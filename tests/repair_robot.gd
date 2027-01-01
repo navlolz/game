@@ -107,7 +107,7 @@ static func play(host: Node, r, note := {}) -> bool:
 		return true
 	r._act()
 	for k in range(200):
-		if r.pack.taping:
+		if r.pack != null and r.pack.taping:
 			break
 		await secs(host, 0.05)
 	# pulls the tape across

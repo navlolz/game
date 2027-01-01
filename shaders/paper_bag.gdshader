@@ -5,7 +5,7 @@ render_mode cull_disabled;
 uniform vec4 color : source_color = vec4(0.66, 0.5, 0.33, 1.0);
 uniform vec3 size = vec3(0.2, 0.24, 0.3);
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { return fract(sin(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1) * 43758.5453); }
 float vnoise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);

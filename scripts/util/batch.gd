@@ -169,7 +169,7 @@ static func _build_fused(found: Array) -> Array:
 		if arr.size() < Mesh.ARRAY_MAX or arr[Mesh.ARRAY_VERTEX] == null or arr[Mesh.ARRAY_NORMAL] == null:
 			continue
 		var m: StandardMaterial3D = f[2]
-		var emit: String = "%s*%.2f" % [m.emission.to_html(), m.emission_energy_multiplier] if m.emission_enabled else ""
+		var emit: String = "%s*%.2f*%.1f" % [m.emission.to_html(), m.emission_energy_multiplier, Mk.glow] if m.emission_enabled else ""
 		var key := "%d_%d_%d_%.1f_%.1f_%.1f_%s" % [m.transparency, m.cull_mode, m.shading_mode, m.roughness, m.metallic, m.metallic_specular, emit]
 		var gk := "%s|%d" % [key, mi.cast_shadow]
 		if not groups.has(gk):
@@ -217,4 +217,6 @@ static func _fused_mat(key: String, like: StandardMaterial3D) -> StandardMateria
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
 	_fused_mats[key] = m
+	if m.emission_enabled:
+		Mk.glowing(m)
 	return m

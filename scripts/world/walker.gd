@@ -1,5 +1,5 @@
 extends Node3D
-## Base for people that walk on the navigation mesh (customers & employees).
+## Base for people that walk about the shop (customers & employees). FootMap finds their way.
 
 var main
 var path := PackedVector3Array()
@@ -74,8 +74,9 @@ var goal := Vector3.ZERO
 var repath_t := 0.0
 var waiting_path := false
 
-func go_to(target: Vector3) -> void:
+func go_to(target: Vector3, short := 0.0) -> void:
 	goal = target
+	stop_short = short
 	_nav_seen = main.nav_version
 	path_i = 0
 	arrived = false
@@ -84,18 +85,37 @@ func go_to(target: Vector3) -> void:
 	_try_path()
 
 func _try_path() -> void:
-	var p := PackedVector3Array()
-	if NavigationServer3D.map_get_iteration_id(main.nav_map) > 0:
-		p = NavigationServer3D.map_get_path(main.nav_map, global_position, goal, true)
+	var p: PackedVector3Array = main.way(global_position, goal, self)
 	if p.is_empty():
 		repath_t = 0.4
 		return
 	waiting_path = false
 	path = p
+	for i in range(path.size()):
+		path[i].y = global_position.y
 	path_i = 0
-	# the goal lies off the floor map: the last bit straight on, but never through a shelf or a wall
-	if path.size() > 0 and Vector2(path[-1].x, path[-1].z).distance_to(Vector2(goal.x, goal.z)) > 0.6 and _clear(path[-1], goal):
-		path.append(goal)
+	var end := path[-1]
+	var on := Vector2(end.x - goal.x, end.z - goal.z).length()
+	if stop_short > 0.0:
+		_shorten(stop_short)
+	elif on > 0.6 and _clear(end, goal):
+		path.append(goal)          # off the map: the last bit straight on, but never through a shelf or a wall
+
+var stop_short := 0.0        # stay this far from the goal (to pick up something that lies there)
+
+func _shorten(by: float) -> void:
+	while path.size() > 1 and Vector2(path[-2].x - goal.x, path[-2].z - goal.z).length() < by:
+		path.resize(path.size() - 1)
+	if path.size() < 2:
+		if Vector2(global_position.x - goal.x, global_position.z - goal.z).length() < by + 0.05:
+			path.clear()
+		return
+	var a := path[-2]
+	for k in range(1, 21):
+		var q := a.lerp(path[-1], k / 20.0)
+		if Vector2(q.x - goal.x, q.z - goal.z).length() < by:
+			path[-1] = q
+			return
 
 var _nav_seen := 0
 
@@ -167,7 +187,8 @@ func walk_process(delta: float) -> void:
 			_animate(false, delta)
 			return
 	_wait_total = 0.0
-	_around_truck(delta)
+	_look_ahead(delta)
+	_give_way(delta)
 	if not arrived and _nav_seen != main.nav_version:
 		_nav_seen = main.nav_version
 		_repath_in = 0.15          # somebody moved the furniture: look for the way again
@@ -202,29 +223,38 @@ func walk_process(delta: float) -> void:
 
 var _repath_in := 0.0
 
-## Someone left the hand truck in the way: step around it. Only the body moves aside, the route stays.
+## Every now and then: is something lying across the next few steps that wasn't there, or did somebody stop there?
+var _look_t := randf() * 0.4
+func _look_ahead(delta: float) -> void:
+	_look_t -= delta
+	if _look_t > 0.0 or arrived or waiting_path or path.is_empty():
+		return
+	_look_t = 0.4
+	var here := Vector2(global_position.x, global_position.z)
+	for t in main.in_the_way(self, goal):
+		var at := Vector2(t[0].x, t[0].z)
+		var r: float = t[1] - 0.12 if t[2] == INF else 0.42
+		if at.distance_to(here) > 1.9 or at.distance_to(here) < r:
+			continue
+		for d: float in [0.35, 0.7, 1.05, 1.4]:
+			var p := _ahead(d)
+			if at.distance_to(Vector2(p.x, p.z)) < r:
+				_try_path()
+				_look_t = 0.8
+				return
+
+## A step aside for people who come the other way. Only the body moves aside, the route stays.
 var _aside := Vector3.ZERO
-func _around_truck(delta: float) -> void:
+func _give_way(delta: float) -> void:
 	var want := Vector3.ZERO
-	var t = main.hand_truck
-	if t != null and not arrived and face_dir.length() > 0.01:
-		var to: Vector3 = global_position - t.global_position
-		to.y = 0.0
-		if to.length() < 1.5:
-			var dir := face_dir.normalized()
-			var side := Vector3(-dir.z, 0, dir.x)
-			var off := to.dot(side)
-			var ahead := absf(to.dot(dir))
-			if absf(off) < 0.95 and ahead < 1.4:
-				if _aside.length() > 0.05:
-					side *= signf(_aside.dot(side))
-				elif off < 0.0:
-					side = -side
-				want = side * (0.95 - to.dot(side)) * clampf((1.4 - ahead) / 0.6, 0.0, 1.0)
-	if want == Vector3.ZERO and polite and not arrived and face_dir.length() > 0.01:
+	if polite and not arrived and face_dir.length() > 0.01:
 		want = _around_people()
 	if want != Vector3.ZERO or _aside.length() > 0.001:
-		_aside = _aside.move_toward(want, delta * 1.6)
+		_aside = _aside.move_toward(want, delta * 1.2)
+		for k in range(4):         # never into the furniture
+			if main.floor_map == null or main.floor_map.room(global_position + _aside) >= FootMap.BODY or main.floor_map.room(global_position) < FootMap.BODY:
+				break
+			_aside *= 0.6
 
 var polite := false          # steps round shoppers and colleagues (staff)
 
@@ -251,7 +281,7 @@ func _around_people() -> Vector3:
 	if best == Vector3.ZERO:
 		return best
 	var p := global_position + best
-	var q := NavigationServer3D.map_get_closest_point(main.nav_map, p)
+	var q: Vector3 = main.floor_map.closest(p) if main.floor_map != null else global_position
 	return Vector3(q.x - global_position.x, 0, q.z - global_position.z)
 
 var _wait_total := 0.0

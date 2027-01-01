@@ -8,7 +8,7 @@ uniform bool reeded = true;
 varying vec3 lp;
 varying vec3 ln;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { return fract(sin(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1) * 43758.5453); }
 float relief(vec2 q) {
 	float r = length(q);
 	float h = smoothstep(0.86, 0.9, r) * smoothstep(1.0, 0.96, r);                 // rim

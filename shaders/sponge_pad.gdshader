@@ -3,7 +3,7 @@ shader_type spatial;
 uniform float grime = 0.0;
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
-float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float h3(vec3 p) { return fract(sin(round(dot(p, vec3(127.1, 311.7, 74.7)) * 10.0) * 0.1) * 43758.5453); }
 float pores(vec3 p) {
 	vec3 i = floor(p);
 	float d = 1.0;

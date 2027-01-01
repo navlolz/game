@@ -10,7 +10,7 @@ void vertex() {
 	VERTEX.x += sway * 0.035 * h * h;
 	VERTEX.z += sway * 0.02 * h * h;
 }
-float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float h1(vec2 p) { return fract(sin(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1) * 43758.5453); }
 void fragment() {
 	float r = h1(floor(wp.xz * 3.0));
 	vec3 root = vec3(0.08, 0.18, 0.05);

@@ -22,9 +22,9 @@ vec3 shop_light(vec3 p, vec3 n) {
 	}
 	return vec3(1.0, 0.80, 0.56) * sum * lamps;
 }
-// light from the two neon tubes that run along the top of the walls (left, back and right)
+// light from the two neon tubes that run along the top of the walls (all four sides)
 vec3 cove_light(vec3 p) {
-	float w = min(min(p.x - shop_l, shop_r - p.x), p.z + 6.0);
+	float w = min(min(p.x - shop_l, shop_r - p.x), min(p.z + 6.0, 6.0 - p.z));
 	vec2 d = vec2(max(w, 0.0), 3.24 - p.y);
 	float g = 1.0 / (1.0 + dot(d, d) * 9.0);
 	return (neon_a.rgb * 0.8 + neon_b.rgb * 0.35) * g * neon;

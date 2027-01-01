@@ -50,13 +50,14 @@ static func neon(col: Color) -> StandardMaterial3D:
 		m.emission = col
 		m.roughness = 0.3
 		_neon[k] = m
+		Mk.glowing(m)
 	return _neon[k]
 
 ## Signs and shop rooms glow once it gets dark.
 static func set_dark(dark: bool) -> void:
 	material().set_shader_parameter("night", 1.0 if dark else 0.0)
 	for k in _neon:
-		_neon[k].emission_energy_multiplier = 1.9 if dark else 0.7
+		_neon[k].emission_energy_multiplier = (1.9 if dark else 0.7) * Mk.glow
 
 static func sign_rect(id: String) -> Rect2:
 	var i := IDS.find(id)

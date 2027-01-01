@@ -3,7 +3,7 @@ shader_type spatial;
 varying vec3 lp;
 varying vec3 ln;
 void vertex() { lp = VERTEX; ln = NORMAL; }
-float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+float h(vec2 p) { return fract(sin(round(dot(p, vec2(41.3, 289.1)) * 10.0) * 0.1) * 43758.5); }
 float n(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);

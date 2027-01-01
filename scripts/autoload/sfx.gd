@@ -1,6 +1,7 @@
 extends Node
 ## All game audio. Most is synthesized in code: effects, tank bubbling loops and store music. The repair bench uses
-## real recordings (assets/sounds, all public domain).
+## real recordings, and so does the money at the till (assets/sounds, all public domain).
+## No bursts of noise that start at once: that is what a gunshot is, however short and quiet.
 ## Sfx.play("kaching")  /  Sfx.play_3d("splash", pos)  /  Sfx.bubble_player() for a looping 3D tank sound.
 
 const RATE := 22050
@@ -17,15 +18,15 @@ var mouse_sens := 1.0       # look-speed multiplier, 0.1..3 (kept with the other
 # ------------------------------------------------------------------ graphics settings
 signal graphics_changed
 const GFX_PRESETS := {
-	"Low": {"textures": false, "shadows": false, "glow": false, "msaa": 0, "smaa": false, "fsr": true, "scale": 0.67, "effects": 0.35, "lights": false, "raytrace": false},
-	"Medium": {"textures": true, "shadows": true, "glow": false, "msaa": 0, "smaa": true, "fsr": true, "scale": 0.85, "effects": 0.7, "lights": true, "raytrace": true},
-	"High": {"textures": true, "shadows": true, "glow": true, "msaa": 1, "smaa": true, "fsr": true, "scale": 1.0, "effects": 1.0, "lights": true, "raytrace": true},
+	"Low": {"textures": false, "shadows": false, "glow": false, "msaa": 0, "smaa": false, "upscale": 1, "scale": 0.67, "effects": 0.35, "lights": false, "raytrace": false},
+	"Medium": {"textures": true, "shadows": true, "glow": false, "msaa": 0, "smaa": true, "upscale": 2, "scale": 0.67, "effects": 0.7, "lights": true, "raytrace": true},
+	"High": {"textures": true, "shadows": true, "glow": true, "msaa": 1, "smaa": true, "upscale": 0, "scale": 1.0, "effects": 1.0, "lights": true, "raytrace": true},
 }
 ## shadows / glow / lights (extra ceiling lights) on-off, msaa 0=off 1=2x 2=4x, scale = 3D render
-## resolution 0.5..1, smaa = smooths what multisampling misses (edges inside textures and shaders), fsr = a smaller render
-## resolution is sharpened up to full size by AMD FSR (any graphics card) instead of just stretched, effects = how many bubbles and water specks (0.2..1), fps cap 0 = unlimited.
-var gfx := {"shadows": true, "glow": true, "msaa": 1, "smaa": true, "fsr": true, "scale": 1.0, "effects": 1.0, "lights": true,
-	"vsync": true, "fps": 0, "fov": 72.0, "fullscreen": false, "raytrace": true, "textures": true, "hdr": false}
+## resolution 0.5..1, smaa = smooths what multisampling misses (edges inside textures and shaders), upscale = AMD FSR
+## (0 off, 1 = FSR 1, 2 = FSR 2.2), effects = how many bubbles and water specks (0.2..1), fps cap 0 = unlimited.
+var gfx := {"shadows": true, "glow": true, "msaa": 1, "smaa": true, "upscale": 0, "scale": 1.0, "effects": 1.0, "lights": true,
+	"vsync": true, "fps": 0, "fov": 72.0, "fullscreen": false, "raytrace": true, "textures": true, "hdr_out": true}
 
 ## Scales a particle count by the effects setting (never below 1).
 func fx(n: int) -> int:
@@ -50,61 +51,106 @@ func _smooth(vp: Viewport) -> void:
 	if not can_smooth():
 		return
 	var best := 2 if ClassDB.class_has_integer_constant("Viewport", "SCREEN_SPACE_AA_SMAA") else 1      # 1 = FXAA, before Godot 4.5
-	vp.set("screen_space_aa", best if gfx.smaa else 0)
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if gfx.fsr and float(gfx.scale) < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
+	var up := upscaler()
+	vp.set("screen_space_aa", best if gfx.smaa and up != 2 else 0)
+	if up == 2:
+		vp.msaa_3d = Viewport.MSAA_DISABLED         # FSR 2 smooths the edges itself, from many frames
+	vp.scaling_3d_mode = [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_FSR, Viewport.SCALING_3D_MODE_FSR2][up]
 	vp.fsr_sharpness = 0.3
 
-## HDR for screens that can do it (OLED and such). Needs Godot 4.7 or newer; on Windows it needs the DirectX 12 driver,
-## which Godot picks when it starts: that is written to override.cfg, and the switch works from the next start on.
+## AMD FSR, on any graphics card: 0 = off, 1 = FSR 1 (sharpens up one smaller picture), 2 = FSR 2.2 (rebuilds the full
+## picture out of many frames and where everything moved; Forward+ only).
+func can_fsr2() -> bool:
+	return can_smooth() and (not RenderingServer.has_method("get_current_rendering_method") \
+		or RenderingServer.call("get_current_rendering_method") == "forward_plus")
+
+func upscaler() -> int:
+	var up := clampi(int(gfx.upscale), 0, 2)
+	if up == 2 and not can_fsr2():
+		up = 1
+	return 0 if up == 1 and float(gfx.scale) > 0.999 else up
+
+## AMD's own steps: [name, FSR version, render resolution].
+const FSR_STEPS := [["Off", 0, 1.0], ["FSR 2.2 Native AA", 2, 1.0], ["FSR 2.2 Quality", 2, 0.67], ["FSR 2.2 Balanced", 2, 0.59], ["FSR 2.2 Performance", 2, 0.5], ["FSR 1 Quality", 1, 0.67]]
+
+func set_fsr(step: int) -> void:
+	gfx.upscale = FSR_STEPS[step][1]
+	set_gfx("scale", FSR_STEPS[step][2])
+
+func fsr_step() -> int:
+	for i in range(FSR_STEPS.size()):
+		if FSR_STEPS[i][1] == int(gfx.upscale) and (FSR_STEPS[i][1] == 0 or absf(FSR_STEPS[i][2] - float(gfx.scale)) < 0.03):
+			return i
+	return -1
+
+## What is really going on, read back from the renderer.
+func fsr_note() -> String:
+	var vp := get_viewport()
+	var full := Vector2(get_window().size)
+	var part := (full * vp.scaling_3d_scale).round()
+	match vp.scaling_3d_mode:
+		Viewport.SCALING_3D_MODE_FSR2:
+			if vp.scaling_3d_scale > 0.999:
+				return "FSR 2.2 is on: full resolution, smoothed over many frames"
+			return "FSR 2.2 is on: %dx%d drawn, rebuilt to %dx%d" % [part.x, part.y, full.x, full.y]
+		Viewport.SCALING_3D_MODE_FSR:
+			return "FSR 1 is on: %dx%d drawn, sharpened up to %dx%d" % [part.x, part.y, full.x, full.y]
+	return "FSR is off"
+
+## HDR for screens that can do it (OLED and such). Needs Godot 4.7 or newer, and on Windows the DirectX 12 driver
+## (project.godot asks for it; without it Godot falls back to Vulkan, which has no HDR there). It comes on by itself
+## when the screen is in HDR mode and off again when it isn't.
 var hdr_on := false                     # the picture really goes out in HDR now
-const HDR_FILE := "override.cfg"
-const HDR_MARK := "; written by the HDR switch in Graphics Settings, removed when it is switched off"
+var hdr_test := false                   # the tests: as if the screen could do it
+var _hdr_look := 0.0
 
 func can_hdr() -> bool:
 	return can_smooth() and not OS.has_feature("web") and get_window().has_method("set_hdr_output_requested")
-
-func _hdr_path() -> String:
-	return "res://" + HDR_FILE if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join(HDR_FILE)
 
 func _wrong_driver() -> bool:
 	return OS.get_name() == "Windows" and RenderingServer.has_method("get_current_rendering_driver_name") \
 		and RenderingServer.call("get_current_rendering_driver_name") != "d3d12"
 
-## Turns the switch: true when the game has to be started again for it.
-func set_hdr(on: bool) -> bool:
-	if OS.get_name() == "Windows":
-		var p := _hdr_path()
-		var ours := not FileAccess.file_exists(p) or FileAccess.get_file_as_string(p).begins_with(HDR_MARK)
-		if ours and on:
-			var f := FileAccess.open(p, FileAccess.WRITE)
-			if f:
-				f.store_string(HDR_MARK + "\n\n[rendering]\n\nrendering_device/driver.windows=\"d3d12\"\n")
-		elif ours and FileAccess.file_exists(p):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
-	set_gfx("hdr", on)
-	return on and _wrong_driver()
+func _hdr_screen() -> bool:
+	return hdr_test or (not _wrong_driver() and DisplayServer.has_method("window_is_hdr_output_supported") \
+		and DisplayServer.call("window_is_hdr_output_supported", get_window().get_window_id()))
 
 func _apply_hdr(vp: Viewport) -> void:
-	if not can_hdr():
-		hdr_on = false
-		return
-	var w := get_window()
-	var want: bool = gfx.hdr and not _wrong_driver()
-	if want and DisplayServer.has_method("window_is_hdr_output_supported"):
-		want = DisplayServer.call("window_is_hdr_output_supported", w.get_window_id())
+	var want: bool = can_hdr() and gfx.hdr_out and _hdr_screen()
 	if want == hdr_on:
 		return
 	hdr_on = want
 	vp.use_hdr_2d = want
-	w.call("set_hdr_output_requested", want)
+	get_window().call("set_hdr_output_requested", want)
+	# lamps, neon, the glitter in the water: far brighter than white paper, as they really are
+	RenderingServer.global_shader_parameter_set("glare", 2.6 if want else 1.0)
+	Mk.set_glow(1.7 if want else 1.0)
+
+## Windows' HDR switch can be turned while the game runs, and the window can move to another screen.
+func _watch_hdr(delta: float) -> void:
+	_hdr_look += delta
+	if _hdr_look < 1.0:
+		return
+	_hdr_look = 0.0
+	if can_hdr() and (bool(gfx.hdr_out) and _hdr_screen()) != hdr_on:
+		apply_graphics()
+
+## How many times brighter than white the screen can go right now (1 = no HDR).
+func hdr_room() -> float:
+	return float(get_window().call("get_output_max_linear_value")) if hdr_on and get_window().has_method("get_output_max_linear_value") else 1.0
 
 ## What the settings say under the switch.
 func hdr_note() -> String:
-	if not gfx.hdr:
+	if not gfx.hdr_out:
 		return "For OLED and other HDR screens"
 	if _wrong_driver():
-		return "Start the game again to finish switching HDR on"
-	return "HDR is on" if hdr_on else "This screen isn't in HDR mode: turn on HDR in Windows first"
+		return "HDR needs DirectX 12, but the game is running on Vulkan. Update Windows and the graphics driver, or pick D3D12 in Godot's project settings"
+	if not hdr_on:
+		return "The screen isn't in HDR mode. In Windows: Settings > System > Display > Use HDR"
+	var room := hdr_room()
+	if room < 1.05:
+		return "HDR is on, but there is no room above white: turn down \"SDR content brightness\" in the Windows HDR settings"
+	return "HDR is on: lights go up to %.1f times as bright as white" % room
 
 ## Window-wide settings here; the store (shadows, glow, lights, effects) listens to graphics_changed.
 func apply_graphics() -> void:
@@ -139,7 +185,7 @@ const SETTINGS_PATH := "user://settings.cfg"
 
 ## Recordings, each with its takes: play() never uses the same take twice running.
 const TAKES := {"brush_wet": 0, "brush_dry": 0, "run_pump": 0, "run_water": 0, "unscrew": 1, "screw_in": 1, "screw_drop": 1, "fit": 2, "clamp": 1,
-	"plastic": 4, "glass": 2, "water_in": 1, "squelch": 1, "switch": 1}
+	"plastic": 4, "glass": 2, "water_in": 1, "squelch": 1, "switch": 1, "bill": 3, "coin": 3, "drawer": 1}
 var _take := {}
 
 func _load_takes() -> void:
@@ -261,6 +307,8 @@ func _load_settings() -> void:
 		mouse_sens = clampf(float(cf.get_value("controls", "mouse_sens", mouse_sens)), 0.1, 3.0)
 		for k in gfx:
 			gfx[k] = cf.get_value("graphics", k, gfx[k])
+		if not cf.has_section_key("graphics", "upscale") and float(gfx.scale) < 0.999:      # saved before FSR 2 came
+			gfx.upscale = 1
 
 func _apply_volumes() -> void:
 	for pair in [["Music", music_volume], ["SFX", sfx_volume]]:
@@ -342,7 +390,7 @@ func _build_sounds() -> void:
 	await _breathe()
 	b = _buf(0.26)      # cardboard flaps
 	_noise(b, 0, 0.1, 0.5, 30.0, 0.75, 0.01)
-	_noise(b, int(0.11 * RATE), 0.14, 0.42, 26.0, 0.8, 0.012)
+	_noise(b, 0.11, 0.14, 0.42, 26.0, 0.8, 0.012)
 	sounds.carton = _wav(b)
 	await _breathe()
 	b = _buf(1.4)
@@ -351,19 +399,9 @@ func _build_sounds() -> void:
 	sounds.chime = _wav(b)
 	await _breathe()
 	b = _buf(0.8)
-	_noise(b, 0, 0.06, 0.5, 40.0, 0.3)
-	_tone(b, 0.05, 0.75, 1568, 1568, 0.25, 6.0, 0.3)
-	_tone(b, 0.05, 0.75, 2093, 2093, 0.2, 6.0, 0.3)
+	_tone(b, 0.0, 0.75, 1568, 1568, 0.16, 6.0, 0.2)
+	_tone(b, 0.09, 0.7, 2093, 2093, 0.14, 6.0, 0.2)
 	sounds.kaching = _wav(b)
-	await _breathe()
-	b = _buf(0.25)
-	_tone(b, 0, 0.25, 2600, 2600, 0.22, 18.0, 0.4)
-	_tone(b, 0, 0.25, 3700, 3700, 0.12, 22.0)
-	sounds.coin = _wav(b)
-	await _breathe()
-	b = _buf(0.14)
-	_noise(b, 0, 0.14, 0.35, 18.0, 0.2)
-	sounds.bill = _wav(b)
 	await _breathe()
 	b = _buf(0.18)
 	_tone(b, 0, 0.18, 880, 990, 0.3, 14.0)
@@ -464,7 +502,7 @@ func _build_sounds() -> void:
 	for k in range(16):
 		_tone(b, k * 0.055, 0.045, 520, 560, 0.07, 30.0, 0.0)
 		_noise(b, k * 0.055, 0.045, 0.06, 40.0, 0.4)
-	_noise(b, 0.95, 0.12, 0.22, 25.0, 0.2)
+	_noise(b, 0.92, 0.17, 0.12, 14.0, 0.5, 0.05)      # the paper tears off
 	sounds.printer = _wav(b)
 	await _breathe()
 	# vending machine: a geared motor turning the spiral once
@@ -624,7 +662,8 @@ func _midi(n: float) -> float:
 
 var _melody := []
 
-func _process(_d: float) -> void:
+func _process(d: float) -> void:
+	_watch_hdr(d)
 	if _music_pos >= _music_len:
 		return
 	if _melody.is_empty():

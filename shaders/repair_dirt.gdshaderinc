@@ -37,7 +37,7 @@ void vertex() {
 	vcol = vcol * vec3(0.9, 0.88, 0.84) + vec3(0.053, 0.052, 0.032) * (abs(COLOR.a - 0.4) < 0.03 ? 0.1 : 1.0);      // plastic is never pitch black under a lamp
 }
 
-float h31(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float h31(vec3 p) { return fract(sin(round(dot(p, vec3(127.1, 311.7, 74.7)) * 10.0) * 0.1) * 43758.5453); }
 float vn(vec3 p) {
 	vec3 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);

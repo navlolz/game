@@ -135,6 +135,11 @@ func _build() -> void:
 	water_mat.set_shader_parameter("half_size", Vector3(W - 0.012, water_h, D - 0.012) * 0.5)
 	if is_salt():
 		water_mat.set_shader_parameter("deep", Color(0.02, 0.07, 0.15))
+	var tint := ShaderMaterial.new()
+	tint.shader = preload("res://shaders/water_tint.gdshader")
+	tint.set_shader_parameter("half_size", Vector3(W - 0.012, water_h, D - 0.012) * 0.5)
+	if Sfx.can_smooth():           # the Compatibility renderer draws this far too dark
+		water_mat.next_pass = tint
 	var water := Mk.box(water_root, Vector3(W - 0.012, water_h, D - 0.012), water_mat, Vector3(0, water_h * 0.5, 0))
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.layers = WATER_LAYER
@@ -170,6 +175,10 @@ func _build() -> void:
 	light.spot_angle_attenuation = 0.6
 	light.spot_attenuation = 0.6
 	light.shadow_enabled = false
+	light.shadow_bias = 0.006              # everything here is small: the usual settings swallow the shadow of a leaf
+	light.shadow_normal_bias = 0.25
+	light.shadow_blur = 0.8
+	light.light_size = 0.012               # crisp next to the leaf, softer further away
 	light.light_cull_mask = 0xFFFFF & ~WATER_LAYER
 	add_child(light)
 	spill = OmniLight3D.new()
@@ -186,7 +195,6 @@ func _build() -> void:
 		q.size = Vector2(W * 0.94, water_h - 0.06)
 		var rm := ShaderMaterial.new()
 		rm.shader = RAYS_SHADER
-		rm.set_shader_parameter("seed", float(k) * 7.3 + randf() * 10.0)
 		var mi := MeshInstance3D.new()
 		mi.mesh = q
 		mi.material_override = rm
@@ -1302,6 +1310,7 @@ func water_change() -> bool:
 		Game.emit_signal("notify", "Water is shut off! Pay the water bill.", Color(1, 0.4, 0.4))
 		return false
 	td.dirt = td.dirt * 0.3
+	td.bloom = float(td.get("bloom", 0.0)) * 0.3
 	td.algae = td.algae * 0.85
 	Game.today.water_changes += 1
 	Game.track("cleanings")
@@ -1418,7 +1427,9 @@ func sim(hours: float, night := false) -> void:
 		filt_mult *= 0.75
 	if Game.power_out:
 		filt_mult *= 2.0
-	var dirt_rate := (0.4 + 2.6 * bio + 3.0 * dead_count()) * filt_mult
+	# a full tank with the starter filter wants its water changed about twice in a week, a lightly stocked one hardly ever.
+	# A dead fish rots, and that spoils the water fast.
+	var dirt_rate := (0.1 + 0.45 * bio + 1.5 * dead_count()) * filt_mult
 	if td.get("skimmer", false) and not Game.power_out:
 		dirt_rate *= 0.6
 	if night:
@@ -1430,9 +1441,23 @@ func sim(hours: float, night := false) -> void:
 	var eaters := 0.0
 	for f in alive:
 		eaters += Data.FISH[f.sp].algae
-	var algae_rate: float = (1.0 * light_g + td.dirt * 0.02) * maxf(0.25, 1.0 - td.plants.size() * 0.07) * maxf(0.2, 1.0 - eaters)
-	if Game.upgrade_level("uv_sterilizers") > 0:
+	# Film on the glass: it settles slowly on clean glass, then spreads faster (a lag of days in the studies, the peak
+	# after weeks). Light and waste feed it, live plants take that food away.
+	var shade := maxf(0.25, 1.0 - td.plants.size() * 0.07)
+	var uv: bool = Game.upgrade_level("uv_sterilizers") > 0
+	var algae_rate: float = (light_g + td.dirt * 0.015) * lerpf(0.22, 0.45, clampf(td.algae / 25.0, 0.0, 1.0)) * shade * maxf(0.2, 1.0 - eaters)
+	if uv:
 		algae_rate *= 0.7
+	# Green water is something else: algae drifting in the water. They only bloom when there is plenty of waste AND
+	# light, double again and again, and fade when either runs out. UV light kills them.
+	var bloom := float(td.get("bloom", 0.0))
+	var food := clampf((td.dirt - 35.0) / 40.0, 0.0, 1.0) * clampf(light_g, 0.0, 1.3) * shade
+	if food > 0.1 and not uv:
+		bloom = maxf(bloom, 1.0)
+		bloom += bloom * (1.0 - bloom / 100.0) * 0.12 * food * hours
+	else:
+		bloom *= exp(-(0.2 if uv else 0.03) * hours)
+	td.bloom = clampf(bloom if bloom > 0.05 else 0.0, 0.0, 100.0)
 	td.algae = clampf(td.algae + algae_rate * hours, 0.0, 100.0)
 	_regrow_algae(hours)
 	var q := quality()
@@ -1564,7 +1589,9 @@ func refresh_visuals() -> void:
 		return
 	var dirt: float = clampf(td.dirt / 100.0, 0.0, 1.0)
 	var alg: float = clampf(td.algae / 100.0, 0.0, 1.0)
-	water_mat.set_shader_parameter("murk", clampf(dirt * 0.9 + alg * 0.3, 0.0, 1.0))
+	var green := clampf(float(td.get("bloom", 0.0)) / 100.0, 0.0, 1.0)
+	water_mat.set_shader_parameter("murk", clampf(dirt * 0.62 + green * 0.55, 0.0, 1.0))
+	water_mat.set_shader_parameter("green", green)
 	water_mat.set_shader_parameter("lamp", 1.0 if lamp_on() else 0.0)
 	if not cared_for:
 		med_tint = minf(1.0, td.get("dye", 0.0))
@@ -1587,17 +1614,32 @@ func refresh_visuals() -> void:
 	spill.light_color = lt.color
 	spill.light_energy = lt.energy * 0.35
 	# murky water swallows the light: weaker ripples and shafts
-	var clarity := 1.0 - clampf(dirt * 0.8 + alg * 0.3, 0.0, 0.85)
-	var ray_s: float = (lt.energy * 0.042 * clarity) if on else 0.0
+	var clarity := 1.0 - clampf(dirt * 0.6 + green * 0.4 + alg * 0.2, 0.0, 0.85)
+	# clean water scatters next to nothing; what floats in it makes the shafts show, until there is so much that it swallows them
+	# and only a lamp that is close to a point, over a moving surface, draws shafts and a web of light at all; the simple
+	# ones are frosted panels: soft, even light
+	var chop := _chop(float(lt.get("point", 0.0)))
+	var ray_s: float = minf(chop.w * 1.5, 1.0) * minf(chop.z * 3.0, 1.0) * (lt.energy * (0.19 + 0.16 * dirt) * clarity) if on else 0.0
+	var soft: float = lt.get("soft", 0.4)
+	var top: float = water_root.global_position.y + water_h
 	for r in rays:
 		r.visible = ray_s > 0.0
 		r.material_override.set_shader_parameter("color", lt.color)
 		r.material_override.set_shader_parameter("strength", ray_s)
+		r.material_override.set_shader_parameter("murk", dirt)
+		r.material_override.set_shader_parameter("soft", soft)
+		r.material_override.set_shader_parameter("surface_y", top)
+		r.material_override.set_shader_parameter("mid", Vector2(water_root.global_position.x, water_root.global_position.z))
+		r.material_override.set_shader_parameter("reach", water_h)
+		r.material_override.set_shader_parameter("chop", chop)
 	# pale reef sand already reflects most of the light: keep its ripples from blowing out to white
 	var sub_c: Color = Data.SUBSTRATE_COLORS.get(td.substrate, Color(0.6, 0.55, 0.45))
 	var pale := clampf((sub_c.get_luminance() - 0.55) / 0.4, 0.0, 1.0)
-	_sub_set("caustic", (lt.energy * 0.85 * clarity * (1.0 - 0.6 * pale)) if on else 0.0)
+	_sub_set("caustic", (lt.energy * 1.1 * clarity * (1.0 - 0.6 * pale)) if on else 0.0)
 	_sub_set("caustic_color", lt.color)
+	_sub_set("surface_y", top)
+	_sub_set("lamp_soft", soft)
+	_sub_set("chop", chop)
 	# frosted diffuser panel under the hood: milky when off, glowing in the light's colour when on
 	if not light_strip.material_override is ShaderMaterial:
 		var pm := ShaderMaterial.new()
@@ -1865,7 +1907,7 @@ func get_bed() -> GravelBed:
 		_sub_mat.set_shader_parameter("half_size", Vector2(W - 0.014, D - 0.014) * 0.5)
 		_sub_mat.set_shader_parameter("bumpy", 1.0)
 		bed.set_far(cam_d + W)
-		for k in ["dirt", "caustic", "caustic_color", "heat", "heat_pos"]:
+		for k in ["dirt", "caustic", "caustic_color", "surface_y", "lamp_soft", "chop", "heat", "heat_pos"]:
 			var v = _sub_mat.get_shader_parameter(k)
 			if v != null:
 				bed.look(k, v)
@@ -2195,6 +2237,23 @@ func _set_flow(tank_local: Vector3, dir: Vector3, power: float, halfw: float) ->
 	flow_dir = dir.normalized()
 	flow_power = power
 	flow_halfw = halfw
+
+## How much the surface moves, and from where: the filter's outflow, bubbles that burst, a wavemaker.
+func _chop(point: float) -> Vector4:
+	var hard := 0.0
+	var from := Vector3(flow_src.x, 0, flow_src.z)
+	if _powered:
+		hard = minf(flow_power / 0.13, 1.0)
+		if int(td.filter) == 1:              # the sponge filter's bubbles break at the top
+			hard = 0.5
+		if td.get("wave", false):
+			hard = 1.0
+		if td.air:
+			if hard < 0.05:
+				from = Vector3(-W * 0.3, 0, -D * 0.3)
+			hard = minf(hard + 0.3, 1.0)
+	var w := water_root.to_global(from) if is_inside_tree() else from
+	return Vector4(w.x, w.z, hard, point)
 
 ## Current velocity at a water-local point: a jet from the outflow that spreads and weakens
 ## as it crosses the tank, plus a slow return flow along the bottom.
@@ -2950,8 +3009,9 @@ func _update_mirrors(everything: bool) -> void:
 	var lc: Color = lt.color
 	var gc: Color = Data.SUBSTRATE_COLORS.get(String(td.substrate), Color(0.6, 0.5, 0.4))
 	var bc := Color(0.02, 0.025, 0.03) if not is_salt() else Color(0.015, 0.024, 0.045)
-	var murk := clampf(float(td.dirt) * 0.009 + float(td.algae) * 0.003, 0.0, 1.0)
-	var wc := (Color(0.1, 0.17, 0.2) if not is_salt() else Color(0.07, 0.15, 0.27)).lerp(Color(0.42, 0.46, 0.28), murk)
+	var green := clampf(float(td.get("bloom", 0.0)) / 100.0, 0.0, 1.0)
+	var murk := clampf(float(td.dirt) * 0.0062 + green * 0.55, 0.0, 1.0)
+	var wc := (Color(0.1, 0.17, 0.2) if not is_salt() else Color(0.07, 0.15, 0.27)).lerp(Color(0.44, 0.42, 0.32).lerp(Color(0.36, 0.5, 0.2), minf(1.0, green * 1.6)), murk)
 	_mirror_mat.set_shader_parameter("lamp", 1.0 if on else 0.0)
 	for pair in [["lamp_color", lc], ["gravel", gc], ["back", bc], ["water_col", wc]]:
 		_mirror_mat.set_shader_parameter(pair[0], Vector3(pair[1].srgb_to_linear().r, pair[1].srgb_to_linear().g, pair[1].srgb_to_linear().b))

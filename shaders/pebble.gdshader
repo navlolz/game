@@ -2,8 +2,12 @@ shader_type spatial;
 // Loose stones and sand grains on top of the gravel bed. No two are alike: each one is bent out of a ball by its own
 // number, chipped flat in places, and has its own minerals. Same light ripples, dirt and heater glow as the bed
 // underneath; they shrink away at a distance, where the bed's own texture takes over.
+global uniform float glare;
 uniform float grow = 1.0;
 uniform float dirt = 0.0;
+uniform float surface_y = 1.0;      // height of the water above it (world)
+uniform float lamp_soft = 0.4;
+uniform vec4 chop = vec4(0.0);       // see caustics.gdshaderinc
 uniform float caustic = 0.0;
 uniform vec4 caustic_color : source_color = vec4(1.0);
 uniform vec3 heat_pos = vec3(0.0);
@@ -142,7 +146,10 @@ void fragment() {
 		EMISSION += (col + 0.06) * vec3(1.0, 0.33, 0.09) * heat * pow(clamp(1.0 - hd / 0.42, 0.0, 1.0), 1.7);
 	}
 	if (caustic > 0.0) {
-		float c = caustics(wp.xz * 9.0, TIME * 0.9) * (1.0 - 0.45 * wave_on) + wave_light(wp) * 0.8;
-		EMISSION += min(col * caustic_color.rgb * c * caustic * (1.0 - dirt * 0.7), vec3(0.35));
+		float dim;
+		float c = caustics(wp.xz, surface_y - wp.y, TIME, lamp_soft + dirt * 0.6, chop, dim) * (1.0 - 0.45 * wave_on) + wave_light(wp) * 0.8;
+		ALBEDO *= 1.0 - dim * min(caustic * 1.6, 1.0) * (1.0 - dirt * 0.7);
+		// part of the colour, not a glow of its own: no light gets to where a leaf throws its shadow
+		ALBEDO += min(col * caustic_color.rgb * c * caustic * (1.0 - dirt * 0.7) * mix(1.0, glare, 0.9 * clamp(c, 0.0, 1.0)), vec3(0.35 * glare));
 	}
 }

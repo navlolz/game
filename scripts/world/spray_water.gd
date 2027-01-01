@@ -9,6 +9,7 @@ const STREAKS := 130
 const PUFFS := 26
 const BEADS := 190
 const RUNS := 12
+const WASH := 17.0              # how fast the jet thins the suds
 
 var game                        # the repair game: _ray(), bits, cam, _mud
 var _soft: MultiMesh
@@ -78,12 +79,12 @@ func step(delta: float, p: Dictionary, power: float, from: Vector3, at: Vector3,
 	var n := Vector2i.ZERO
 	hits = 0
 	if power > 0.05:
-		n = _shoot(p, from, at, wide, power)
+		n = _shoot(delta, p, from, at, wide, power)
 	_move(delta, p)
 	_draw(from, at, wide, power)
 	return n
 
-func _shoot(p: Dictionary, from: Vector3, at: Vector3, wide: float, power: float) -> Vector2i:
+func _shoot(delta: float, p: Dictionary, from: Vector3, at: Vector3, wide: float, power: float) -> Vector2i:
 	var n := Vector2i.ZERO
 	var cam: Camera3D = game.cam
 	var mouse: Vector2 = game._mouse
@@ -108,7 +109,7 @@ func _shoot(p: Dictionary, from: Vector3, at: Vector3, wide: float, power: float
 		hits += 1
 		var l: Vector3 = game.to_local(p.node.to_global(h))
 		_end([l, true])
-		var got: Vector2i = p.map.spray(h, maxf(wide * 0.36, p.map.cell * 1.25), true)
+		var got: Vector2i = p.map.spray(h, maxf(wide * 0.36, p.map.cell * 1.25), true, delta * power * WASH)
 		n += got
 		var muddy: bool = got.x > 0 or p.map.dirty(h)
 		var c: Color = Color(game._mud.lerp(Color(0.7, 0.75, 0.72), 0.3), 0.6) if muddy else Color(0.85, 0.93, 0.97, 0.34)
@@ -175,7 +176,7 @@ func _move(delta: float, p: Dictionary) -> void:
 			continue
 		q.l = h
 		if Engine.get_process_frames() % 4 == i % 4:
-			p.map.spray(h, p.map.cell * 0.8)
+			p.map.spray(h, p.map.cell * 0.8, false, 0.04)
 
 func _draw(from: Vector3, at: Vector3, wide: float, power: float) -> void:
 	var cam: Camera3D = game.cam

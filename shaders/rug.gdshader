@@ -5,7 +5,7 @@ uniform vec4 a : source_color = vec4(0.93, 0.62, 0.16, 1.0);
 uniform vec4 b : source_color = vec4(0.88, 0.36, 0.13, 1.0);
 uniform vec4 c : source_color = vec4(0.36, 0.12, 0.1, 1.0);
 uniform vec4 d : source_color = vec4(0.93, 0.86, 0.7, 1.0);
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { return fract(sin(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1) * 43758.5453); }
 float cover(float s, float aa) { return clamp(0.5 - s / aa, 0.0, 1.0); }
 void fragment() {
 	vec2 p = UV;

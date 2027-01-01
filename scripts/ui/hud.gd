@@ -845,21 +845,64 @@ func _open_graphics() -> void:
 	else:
 		row.call("Anti-aliasing", aa)
 		if Sfx.can_smooth():
-			for item in [["Extra smooth edges (SMAA)", "smaa"], ["Sharp upscaling (FSR)", "fsr"]]:
+			for item in [["Extra smooth edges (SMAA)", "smaa"]]:
 				var cb := CheckButton.new()
 				cb.button_pressed = bool(Sfx.gfx[item[1]])
 				var key: String = item[1]
 				cb.toggled.connect(func(on): Sfx.set_gfx(key, on))
 				row.call(item[0], cb)
+		if Sfx.can_smooth():
+			var pick := OptionButton.new()
+			for i in range(Sfx.FSR_STEPS.size()):
+				pick.add_item(Sfx.FSR_STEPS[i][0])
+				pick.set_item_disabled(i, Sfx.FSR_STEPS[i][1] == 2 and not Sfx.can_fsr2())
+			pick.item_selected.connect(Sfx.set_fsr)
+			row.call("Upscaling (AMD FSR)", pick)
+			var says := _lbl("", 14, Color(1, 1, 1, 0.68))
+			v.add_child(says)
+			var tell := func():
+				says.text = Sfx.fsr_note()
+				if not pick.get_popup().visible:
+					pick.selected = Sfx.fsr_step()
+			tell.call()
+			Sfx.graphics_changed.connect(tell)
+			says.tree_exiting.connect(func(): Sfx.graphics_changed.disconnect(tell))
 		if Sfx.can_hdr():
 			var cb := CheckButton.new()
-			cb.button_pressed = bool(Sfx.gfx.hdr)
-			var word := _lbl(Sfx.hdr_note(), 14, Color(1, 1, 1, 0.68))
-			cb.toggled.connect(func(on):
-				Sfx.set_hdr(on)
-				word.text = Sfx.hdr_note())
+			cb.button_pressed = bool(Sfx.gfx.hdr_out)
+			var word := _lbl("", 14, Color(1, 1, 1, 0.68))
+			word.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			row.call("HDR", cb)
 			v.add_child(word)
+			# plain white next to the brightest the screen can do: if the right half isn't brighter, it isn't HDR
+			var strip := HBoxContainer.new()
+			strip.add_theme_constant_override("separation", 0)
+			var bright: ColorRect
+			for t in ["White", "HDR white"]:
+				bright = ColorRect.new()
+				bright.custom_minimum_size = Vector2(0, 40)
+				bright.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				strip.add_child(bright)
+				var l := _lbl(t, 14, Color(0.1, 0.12, 0.16))
+				l.set_anchors_preset(Control.PRESET_FULL_RECT)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				bright.add_child(l)
+			v.add_child(strip)
+			var show := func():
+				word.text = Sfx.hdr_note()
+				strip.visible = Sfx.hdr_on
+				var k := minf(Sfx.hdr_room(), 8.0)
+				bright.color = Color(k, k, k).linear_to_srgb()
+			show.call()
+			cb.toggled.connect(func(on):
+				Sfx.set_gfx("hdr_out", on)
+				show.call())
+			var look := Timer.new()            # Windows can switch HDR while this is open
+			look.wait_time = 0.5
+			look.autostart = true
+			look.timeout.connect(show)
+			strip.add_child(look)
 		sliders.push_front(["Render resolution", "scale", 0.5, 1.0])
 	for item in sliders:
 		var sl := HSlider.new()

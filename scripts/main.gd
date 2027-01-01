@@ -27,9 +27,6 @@ var player
 var env: Environment
 var sky_mat: ShaderMaterial
 var sun: DirectionalLight3D
-var nav_region: NavigationRegion3D
-var nav_template: NavigationMesh
-var nav_map: RID
 var shell: Node3D
 var fixture_root: Node3D
 var box_root: Node3D
@@ -143,8 +140,10 @@ func _apply_graphics() -> void:
 		env.glow_enabled = bool(Sfx.gfx.glow)
 		# in HDR the brights keep going up instead of flattening out at white
 		env.tonemap_mode = Environment.TONE_MAPPER_REINHARDT if Sfx.hdr_on else Environment.TONE_MAPPER_FILMIC
-		env.tonemap_exposure = 1.5 if Sfx.hdr_on else 1.0
-		env.tonemap_white = 6.0 if Sfx.hdr_on else 1.0
+		env.tonemap_exposure = 1.9 if Sfx.hdr_on else 1.0        # the middle tones come out as they do without HDR
+		env.tonemap_white = 10.0 if Sfx.hdr_on else 1.0
+		env.glow_hdr_threshold = 2.6 if Sfx.hdr_on else 1.4      # the screen does the shining: less bloom
+		env.glow_intensity = 0.25 if Sfx.hdr_on else 0.4
 	if sun:
 		sun.shadow_enabled = bool(Sfx.gfx.shadows)
 	if sky_mat:
@@ -154,17 +153,6 @@ func _apply_graphics() -> void:
 			t.refresh_equipment()
 
 func _build_world() -> void:
-	nav_map = get_world_3d().navigation_map
-	# Default cell size (0.25) on purpose: custom map cell sizes break navigation on newer Godot versions.
-	var nm := NavigationMesh.new()
-	nm.agent_radius = 0.25
-	nm.agent_height = 1.75
-	nm.agent_max_climb = 0.25
-	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-	nm.geometry_collision_mask = 1
-	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN
-	nm.geometry_source_group_name = "navsrc"
-	nav_template = nm
 	_build_outdoors()
 	shell = Node3D.new()
 	add_child(shell)
@@ -649,7 +637,8 @@ func _build_neon(lx: float, rx: float, h: float, accent: Color, sw: float, sy: f
 	neon_mat.albedo_color = nc.lerp(Color.WHITE, 0.5)
 	neon_mat.emission_enabled = true
 	neon_mat.emission = nc.lerp(Color.WHITE, 0.25)
-	neon_mat.emission_energy_multiplier = 2.5
+	neon_mat.emission_energy_multiplier = 2.5 * Mk.glow
+	Mk.glowing(neon_mat)
 	neon_glow_mat = ShaderMaterial.new()
 	neon_glow_mat.shader = preload("res://shaders/neon_glow.gdshader")
 	neon_glow_mat.set_shader_parameter("color", nc)
@@ -919,7 +908,7 @@ func _ceiling_lamps(x: float, rx: float, row: float, h: float) -> void:
 
 ## Two neon tubes round the top of the walls.
 func _neon_cove(lx: float, rx: float) -> void:
-	for w in [[Vector3(lx + 0.012, 0, 0), PI * 0.5, -5.9, 5.9], [Vector3(0, 0, -5.988), 0.0, lx + 0.1, rx - 0.1], [Vector3(rx - 0.012, 0, 0), -PI * 0.5, -5.9, 5.9]]:
+	for w in [[Vector3(lx + 0.012, 0, 0), PI * 0.5, -5.9, 5.9], [Vector3(0, 0, -5.988), 0.0, lx + 0.1, rx - 0.1], [Vector3(rx - 0.012, 0, 0), -PI * 0.5, -5.9, 5.9], [Vector3(0, 0, 5.988), PI, -rx + 0.1, -lx - 0.1]]:
 		var n := Node3D.new()
 		shell.add_child(n)
 		n.position = w[0]
@@ -1377,36 +1366,80 @@ func rebake_nav() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_bake_pending = false
-	if nav_template == null:
-		return
-	var rx := right_x()
-	var nm: NavigationMesh = nav_template.duplicate()
-	nm.filter_baking_aabb = AABB(Vector3(-16, -1, -12), Vector3(rx + 32, 5, 25))
-	var src := NavigationMeshSourceGeometryData3D.new()
-	NavigationServer3D.parse_source_geometry_data(nm, src, self)
+	var things := []
+	for b in get_tree().get_nodes_in_group("navsrc"):
+		if b.is_queued_for_deletion() or not b.is_inside_tree():
+			continue
+		for c in b.get_children():
+			if c is CollisionShape3D and c.shape is BoxShape3D:
+				var x: Transform3D = c.global_transform.orthonormalized()
+				# edges and corner trims stick out a little further than the box people bump into, leaves a lot
+				var brim := 0.14 if b.get_parent() is Node3D and b.get_parent().has_meta("decor") and b.get_parent().item.kind == "plant" else 0.04
+				var half: Vector3 = c.shape.size * 0.5 + Vector3(brim, 0, brim)
+				if x.origin.y + half.y > 0.15 and x.origin.y - half.y < 1.7:       # not the ground, not the ceiling
+					things.append([x, half])
 	_bake_id += 1
-	if nav_region == null:
-		NavigationServer3D.bake_from_source_geometry_data(nm, src)      # the first one, behind the loading screen
-		_use_nav(nm, _bake_id)
+	if floor_map == null:
+		_use_map(_draw_map(things, right_x()), _bake_id)      # the first one, behind the loading screen
 	else:
 		# on another thread: placing a plant or a shelf must not freeze the game
-		NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _use_nav.bind(nm, _bake_id))
+		var id := _bake_id
+		var rx := right_x()
+		_done_drawing(false)
+		_drawing.append(WorkerThreadPool.add_task(func(): _use_map.call_deferred(_draw_map(things, rx), id)))
 
+var _drawing := []           # maps being drawn on other threads
+
+## Hands the finished jobs back; with all = true it waits for the rest too. The store must not go away under them.
+func _done_drawing(all: bool) -> void:
+	for t in _drawing.duplicate():
+		if all or WorkerThreadPool.is_task_completed(t):
+			WorkerThreadPool.wait_for_task_completion(t)
+			_drawing.erase(t)
+
+func _exit_tree() -> void:
+	_done_drawing(true)
+
+static func _draw_map(things: Array, rx: float) -> FootMap:
+	var m := FootMap.new()
+	m.build(things, rx)
+	return m
+
+var floor_map: FootMap
 var _bake_id := 0
 var nav_version := 0         # people on their way look for a new route when it changes
 
-func _use_nav(nm: NavigationMesh, id: int) -> void:
+func _use_map(m: FootMap, id: int) -> void:
 	if id != _bake_id:
 		return      # a newer one is on its way
-	# Swap in a brand-new region each time: updating an existing region's mesh
-	# never reaches the navigation server on newer Godot versions (4.5+).
-	var old := nav_region
-	nav_region = NavigationRegion3D.new()
-	nav_region.navigation_mesh = nm
-	add_child(nav_region)
+	floor_map = m
 	nav_version += 1
-	if old != null:
-		old.queue_free()
+
+## What lies or stands about right now, for somebody (`who`) on the way to `goal`: loose boxes and the hand truck
+## can't be walked through; people who stand still are better given some room.
+func in_the_way(who, goal: Vector3) -> Array:
+	var out := []
+	for b in box_root.get_children():
+		if b.is_queued_for_deletion() or b == player.held or not b is Node3D or b.global_position.y > 1.2:
+			continue
+		var p: Vector3 = b.global_position
+		if "collision_layer" in b and b.collision_layer == 0:
+			continue          # in somebody's arms
+		if Vector2(p.x - goal.x, p.z - goal.z).length() > 0.2:
+			out.append([p, 0.47, INF])
+	if hand_truck != null and hand_truck.is_inside_tree():
+		out.append([hand_truck.global_position, 0.55, INF])
+	for o in customers + staff_nodes + [player]:
+		if o != who and is_instance_valid(o) and (o == player or o.arrived) and Vector2(o.global_position.x - goal.x, o.global_position.z - goal.z).length() > 0.3:
+			out.append([o.global_position, 0.6, 7.0])
+	return out
+
+## The way from a to b for `who`. If boxes block every way, the way as it would be without them.
+func way(a: Vector3, b: Vector3, who = null) -> PackedVector3Array:
+	if floor_map == null:
+		return PackedVector3Array()
+	var p := floor_map.way(a, b, in_the_way(who, b))
+	return p if not p.is_empty() else floor_map.way(a, b)
 
 func on_held_changed() -> void:
 	var b = player.held if player != null else null
@@ -1537,33 +1570,35 @@ func find_tank_task(emp) -> Dictionary:
 ## side when something (or somebody) is in the way.
 func stand_at(piece, from: Vector3, who = null) -> Vector3:
 	var mid: Vector3 = piece.approach_point()
-	if NavigationServer3D.map_get_iteration_id(nav_map) == 0:
+	if floor_map == null:
 		return mid
 	var side: Vector3 = piece.global_basis.x.normalized()
 	var room := 0.45
 	if "W" in piece:
 		room = maxf(0.3, piece.W * 0.5 - 0.15)
-	var best := mid
-	var best_cost := INF
+	var spots := []
 	for k: float in [0.0, 0.5, -0.5, 1.0, -1.0]:
 		var p := mid + side * room * k
-		var q := NavigationServer3D.map_get_closest_point(nav_map, p)
+		var q := floor_map.closest(p)
 		var off := Vector2(q.x - p.x, q.z - p.z).length()
 		if off > 0.3:
 			continue
 		q.y = mid.y
-		var way := NavigationServer3D.map_get_path(nav_map, from, q, true)
-		if way.is_empty() or Vector2(way[-1].x - q.x, way[-1].z - q.z).length() > 0.3:
-			continue
-		var cost := absf(k) * 0.4 + off * 2.0
-		for i in range(1, way.size()):
-			cost += way[i].distance_to(way[i - 1])
+		var cost := absf(k) * 0.4 + off * 2.0 + from.distance_to(q)
 		for o in customers + staff_nodes + [player]:
 			if o != who and is_instance_valid(o) and Vector2(o.global_position.x - q.x, o.global_position.z - q.z).length() < 0.6:
 				cost += 1.5
-		if cost < best_cost:
-			best_cost = cost
-			best = q
+		for b in box_root.get_children():
+			if Vector2(b.global_position.x - q.x, b.global_position.z - q.z).length() < 0.5 and b.global_position.y < 1.0:
+				cost += 3.0
+		spots.append([cost, q])
+	spots.sort_custom(func(a, b): return a[0] < b[0])
+	var best := mid
+	for s in spots:
+		var to := way(from, s[1], who)
+		if not to.is_empty() and Vector2(to[-1].x - s[1].x, to[-1].z - s[1].z).length() < 0.3:
+			best = s[1]
+			break
 	return best
 
 ## Where the aquarist waits when no tank needs work: the back room, next to the storage rack.
@@ -2188,7 +2223,7 @@ func _update_daylight() -> void:
 		env.ambient_light_energy = 0.2 + 0.3 * elev + 0.25 * storm * elev   # overcast: soft light from the whole sky
 	var dark_out := night or elev < 0.18
 	if neon_mat:
-		neon_mat.emission_energy_multiplier = 4.5 if dark_out else 1.6
+		neon_mat.emission_energy_multiplier = (4.5 if dark_out else 1.6) * Mk.glow
 		neon_glow_mat.set_shader_parameter("strength", 0.55 if dark_out else 0.05)
 	TownArt.set_dark(dark_out)
 	for sl in sign_lamps:

@@ -19,9 +19,25 @@ static func mat(color: Color, rough := 0.8, metal := 0.0, emit := 0.0) -> Standa
 	if emit > 0.0:
 		m.emission_enabled = true
 		m.emission = color
-		m.emission_energy_multiplier = emit
+		m.emission_energy_multiplier = emit * glow
+		glowing(m)
 	_mats[key] = m
 	return m
+
+## In HDR everything that shines by itself shines brighter; this keeps track of who does.
+static var glow := 1.0
+static var _glowing := []
+
+static func glowing(m: StandardMaterial3D) -> void:
+	_glowing.append(weakref(m))
+
+static func set_glow(k: float) -> void:
+	for w in _glowing:
+		var m = w.get_ref()
+		if m:
+			m.emission_energy_multiplier *= k / glow
+	_glowing = _glowing.filter(func(w): return w.get_ref() != null)
+	glow = k
 
 ## A lit sign or strip: like mat(), but it goes dark in a power cut.
 static var _lit := {}
@@ -35,7 +51,8 @@ static func lit_mat(color: Color, emit: float) -> StandardMaterial3D:
 		m.roughness = 0.4
 		m.emission_enabled = true
 		m.emission = color
-		m.emission_energy_multiplier = emit if _powered else 0.0
+		m.emission_energy_multiplier = emit * glow if _powered else 0.0
+		glowing(m)
 		_lit[key] = [m, emit]
 	return _lit[key][0]
 
@@ -53,7 +70,7 @@ static func power(on: bool) -> void:
 		return
 	_powered = on
 	for k in _lit:
-		_lit[k][0].emission_energy_multiplier = _lit[k][1] if on else 0.0
+		_lit[k][0].emission_energy_multiplier = _lit[k][1] * glow if on else 0.0
 	Engine.get_main_loop().call_group("lit_sign", "set_modulate", Color(1.35, 1.0, 0.4) if on else Color(0.3, 0.24, 0.14))
 
 static func clear_mat(color: Color) -> StandardMaterial3D:

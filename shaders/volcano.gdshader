@@ -3,12 +3,13 @@ shader_type spatial;
 // the crater and creeping down a few gullies. The lava has a cooling dark crust that drifts slowly
 // downhill and cracks open to show the bright glow underneath.
 // UV.x = around the cone (0..1), UV.y = 0 at the foot .. 1 at the rim, 1..1.35 down into the crater.
+global uniform float glare;
 uniform vec4 rock : source_color = vec4(0.22, 0.17, 0.15, 1.0);
 uniform vec4 streams = vec4(0.08, 0.41, 0.73, 0.0);   // gully angles (fraction of a turn)
 uniform vec4 reach = vec4(0.25, 0.45, 0.6, 1.0);      // how far down each stream gets (v)
 uniform float glow = 1.0;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { return fract(sin(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1) * 43758.5453); }
 float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
@@ -66,5 +67,5 @@ void fragment() {
 	col = mix(col, mix(vec3(0.08, 0.05, 0.04), lava_col, hot), lava);
 	ALBEDO = col;
 	ROUGHNESS = mix(rough, 0.5, lava * (1.0 - crust));
-	EMISSION = lava_col * lava * hot * 2.4 * glow;
+	EMISSION = lava_col * lava * hot * 2.4 * glow * mix(1.0, glare, 0.6);
 }

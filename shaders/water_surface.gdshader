@@ -3,6 +3,7 @@ shader_type spatial;
 // (hardly at all looking straight down, fully at a glance). From afar, simple ripples from the filter do.
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
 
+global uniform float glare;
 uniform vec2 src = vec2(0.8, 0.1);      // outflow position in UV space
 uniform vec2 size = vec2(1.0, 0.5);     // surface size in metres (for round ripples)
 uniform vec2 flow = vec2(0.0, 1.0);     // current direction (UV space)
@@ -54,12 +55,12 @@ void fragment() {
 		// the shop above: a dim ceiling with the neon's glow along the walls
 		vec3 shop = mix(vec3(0.14, 0.095, 0.06), vec3(0.035, 0.035, 0.06), smoothstep(0.1, 0.8, rd.z));
 		room = mix(shop, vec3(0.035, 0.04, 0.05), lid);
-		vec3 near_c = mix(room, lamp_col * 0.8, in_lamp * lamp);
+		vec3 near_c = mix(room, lamp_col * 0.8 * glare, in_lamp * lamp);
 		// a mirrored lamp is so much brighter than the water that even two percent of it shows
 		float near_a = clamp(f + in_lamp * lamp * (0.05 + f) + min(length(sl) * 0.9, 0.22), 0.0, 0.92);
 		// from below: only the glitter where a slope throws the lamp towards you
 		float glit = smoothstep(0.1, 0.45, 0.5 - w.a + length(sl) * 0.35) * lamp;
-		near_c = mix(lamp_col * 0.85, near_c, above);
+		near_c = mix(lamp_col * 0.85 * glare, near_c, above);
 		near_a = mix(glit * 0.45, near_a, above);
 		col = mix(col, near_c, wave_on);
 		a = mix(a, near_a, wave_on);

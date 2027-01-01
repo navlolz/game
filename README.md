@@ -37,9 +37,11 @@ external art assets.
   at the back door about 11 game minutes later (4 with Express Delivery).
 - **Light switches:** the wall switch beside the back-room doors turns the store lights (E) and every aquarium light (F)
   on and off; F on a tank switches just that one.
-- **Looks:** tank lights shine down through the water with rippling caustics on the gravel and soft
-  light shafts; the street has neighbouring shops, parked cars, a crosswalk, curved street lights that come
-  on at dusk, real grass, a brick store front with striped awnings, a lit sign and automatic glass doors.
+- **Looks:** tank light is worked out like real light. Water swallows red first, so long ways through it look bluer. Plants, wood
+  and fish throw shadows that move with them. A web of light on the gravel and shafts in the water only appear when they
+  would in a real tank: under a lamp that is nearly a point (Pro Reef LED, a little with the Reef Panel) and a surface kept
+  moving by a filter, air stone or wavemaker. The simple frosted LED panels give soft, even light.
+- **Green water** needs a tank that has been left dirty and lit for about a week; plants, water changes and a UV sterilizer hold it back.
 - **Dev console:** press **`** (backtick, left of the 1 key) and type **help**. Commands: `money 5000`, `level 5`,
   `rep 90`, `unlock`, `deliver`, `time 17:30`, `night`, `speed 4`, `spawn neon tetra 6`, `fish tetra` (lists
   fish ids), `dirty 80`, `algae 50`, `clean`, `hungry`, `feed`, `sick`, `heal`, `info`, `customer 3`, `clear`.
@@ -213,13 +215,14 @@ external art assets.
   want **Shark Food** (frozen squid and shrimp chunks); flakes barely count for them.
 - **Controls / Keybinds** (main menu or pause menu): click an action, press a new key. A key already in use swaps over; "Reset to defaults" restores everything. On-screen hints follow your keys.
 - **Graphics settings** (pause menu or main menu): Low / Medium / High presets, or set shadows, glow,
-  anti-aliasing (MSAA and SMAA), render resolution with AMD FSR upscaling, bubble & water effects, how many ceiling lights, a frame rate limit and
+  anti-aliasing (MSAA and SMAA), AMD FSR upscaling (FSR 2.2 with its Native AA, Quality, Balanced and Performance steps, or FSR 1), render resolution, bubble & water effects, how many ceiling lights, a frame rate limit and
   V-Sync one by one. Lower settings help weaker computers. Settings are remembered.
 - **Ray-traced tanks** (Graphics settings): the inside of the aquarium glass and the underside of the water are mirrors. The two
   tanks nearest you (one on Medium) reflect the real fish models, fins, mouths and all; tanks further off use simple shapes.
-- **HDR** (Graphics settings, Godot 4.7 or newer): for OLED and other HDR screens, off by default. On Windows, turn on HDR for the screen in Windows
-  first; the game then writes a small `override.cfg` that picks DirectX 12 and has to be started again. Should it not
-  start any more, delete that file.
+- **HDR** (Graphics settings, Godot 4.7 or newer): comes on by itself when the screen is in HDR mode. On Windows switch that on under
+  Settings > System > Display > Use HDR. Lamps, neon, sun and glints then go brighter than white. The settings page says how much
+  brighter your screen can go and shows plain white next to HDR white: if both look the same, HDR isn't getting through. The
+  game starts on DirectX 12 on Windows, because Vulkan has no HDR there; in Godot's project settings it can be set back.
 - **Save & Quit to Main Menu** in the pause menu saves and goes back to the title screen.
 - **Save files:** **Download Save File** in the pause menu saves your game to a file on your computer, and
   **Load Save File...** (pause menu or main menu) loads it back, photos included. Handy for the web version if

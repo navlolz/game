@@ -2,7 +2,7 @@ shader_type spatial;
 // dark drop ceiling: speckled tiles in a thin metal grid
 #include "res://shaders/shoplight.gdshaderinc"
 varying vec3 wp;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { return fract(sin(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1) * 43758.5453); }
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 u = wp.xz / 0.8;

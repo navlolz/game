@@ -5,7 +5,7 @@ uniform vec4 b : source_color = vec4(0.55, 0.62, 0.66, 1.0);
 uniform float tile = 1.0;
 uniform int mode = 0;
 varying vec3 wp;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { return fract(sin(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1) * 43758.5453); }
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 uv = wp.xz / tile;

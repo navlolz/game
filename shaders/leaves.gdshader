@@ -7,7 +7,7 @@ varying vec3 wpos;
 // one colour per leaf card: passed flat (not blended across the card), which also keeps some
 // WebGL rasterisers from producing invalid values that showed up as white specks
 varying flat vec3 card;
-float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float h1(vec2 p) { return fract(sin(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1) * 43758.5453); }
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wpos = w;

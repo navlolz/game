@@ -2,7 +2,7 @@ shader_type spatial;
 // Cork board: pressed granules in different browns, dark gaps between them, old pin holes.
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
-vec2 h2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+vec2 h2(vec2 p) { return fract(sin(vec2(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1, round(dot(p, vec2(269.5, 183.3)) * 10.0) * 0.1)) * 43758.5453); }
 void fragment() {
 	vec2 p = lp.xy * 260.0;
 	vec2 ip = floor(p), fp = fract(p);

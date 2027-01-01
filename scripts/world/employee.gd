@@ -121,7 +121,7 @@ func _aquarist(delta: float) -> void:
 			if task.kind == "fishbox":
 				state = "to_fishbox"
 				wait_t = 25.0
-				go_to(task.box.global_position)
+				go_to(task.box.global_position, 0.55)
 				return
 			state = "going"
 			go_to(main.stand_at(task.tank, global_position, self))
@@ -154,7 +154,7 @@ func _aquarist(delta: float) -> void:
 					or wait_t <= 0.0 or not is_instance_valid(task.tank):
 				_release_task()
 				return
-			if arrived or global_position.distance_to(b.global_position) < 1.0:
+			if arrived or global_position.distance_to(b.global_position) < 0.75:
 				b.freeze = true
 				b.collision_layer = 0
 				b.collision_mask = 0
@@ -258,12 +258,12 @@ func _stocker(delta: float) -> void:
 			if task.get("kind", "stock") == "trash":
 				state = "to_flat"
 				wait_t = 25.0
-				go_to(task.flat.global_position)
+				go_to(task.flat.global_position, 0.55)
 				return
 			if task.get("kind", "stock") == "haul":
 				state = "to_box"
 				wait_t = 25.0
-				go_to(task.box.global_position)
+				go_to(task.box.global_position, 0.55)
 				return
 			state = "to_storage"
 			go_to(main.storage_point)
@@ -279,7 +279,7 @@ func _stocker(delta: float) -> void:
 			if not is_instance_valid(task.box) or task.box.get_parent() != main.box_root or wait_t <= 0.0:
 				_release_stock()   # the player took it, or it can't be reached
 				return
-			if arrived or global_position.distance_to(task.box.global_position) < 1.0:
+			if arrived or global_position.distance_to(task.box.global_position) < 0.75:
 				# pick the box up; its contents count as stored right away (safe if the game saves now)
 				var b = task.box
 				Game.backstock[b.content.id] = Game.backstock.get(b.content.id, 0) + int(b.content.count)
@@ -315,14 +315,14 @@ func _stocker(delta: float) -> void:
 				if not flats.is_empty():
 					_to_bin()
 				return
-			if arrived or global_position.distance_to(task.flat.global_position) < 0.9:
+			if arrived or global_position.distance_to(task.flat.global_position) < 0.7:
 				_take_flat(task.flat)
 				var more = main.recycling.next_loose(global_position)
 				if more != null and flats.size() < 6:
 					more.set_meta("claimed", true)
 					task.flat = more
 					wait_t = 25.0
-					go_to(more.global_position)
+					go_to(more.global_position, 0.55)
 				else:
 					task = {}
 					_to_bin()

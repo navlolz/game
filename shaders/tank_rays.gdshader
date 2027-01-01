@@ -86,7 +86,7 @@ float hit_capsule(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float r) {
 	return h > 0.0 ? -b - sqrt(h) : -1.0;
 }
 
-float n3(vec3 p) { return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float n3(vec3 p) { return fract(sin(round(dot(floor(p), vec3(127.1, 311.7, 74.7)) * 10.0) * 0.1) * 43758.5453); }
 
 // the same stones as the real floor: domed cells in mixed tones, dark in the gaps
 vec3 stones(vec2 uv) {
@@ -220,7 +220,7 @@ vec3 trace(vec3 ro, vec3 rd, vec3 first) {
 		vec3 hit = ro + rd * best;
 		if (best == far.y && rd.y < 0.0) {                   // gravel
 			vec3 g = stones(hit.xz) * 1.15;
-			g *= light * 0.8 + 0.55 * lamp * caustics(hit.xz * 9.0, TIME * 0.9) * (1.0 - murk);
+			g *= light * 0.8;
 			return seen + through * mix(fog, g * lamp_color, keep);
 		}
 		if (best == far.z && rd.z < 0.0) { return seen + through * mix(fog, back, keep); }   // painted back pane

@@ -316,6 +316,7 @@ func _c_clean(_a: Array) -> void:
 	if t:
 		t.td.dirt = 0.0
 		t.td.algae = 0.0
+		t.td.bloom = 0.0
 		t.td.fish = t.td.fish.filter(func(f): return not f.dead)
 		_refresh(t)
 		_out("Tank is spotless.")

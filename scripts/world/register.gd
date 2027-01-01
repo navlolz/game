@@ -547,7 +547,7 @@ func finish(c, received: float) -> void:
 	Game.earn(received)
 	Game.today.customers += 1
 	Game.track("customers")
-	Sfx.play_3d("kaching", global_position + Vector3(0, 1.2, 0), -14.0 if player_busy else -22.0)
+	Sfx.play_3d("kaching", global_position + Vector3(0, 1.2, 0), -16.0 if player_busy else -22.0)
 	for it in c.cart:
 		if it.kind == "fish":
 			Game.today.fish_sold += it.qty
@@ -720,7 +720,7 @@ func _taken() -> void:
 func take_cash() -> void:
 	if phase != "pay_cash":
 		return
-	_snd("bill", -11.0)
+	_snd("bill", -14.0)
 	_taken()
 	for n in cash_nodes:
 		var tw: Tween = n.create_tween()
@@ -747,7 +747,7 @@ func change_counted() -> float:
 func add_change(v: float) -> void:
 	if phase != "change":
 		return
-	_snd("coin" if ItemVis.is_coin(v) else "bill", -15.0, randf_range(0.95, 1.08))
+	_snd("coin" if ItemVis.is_coin(v) else "bill", -15.0 if ItemVis.is_coin(v) else -13.0, randf_range(0.95, 1.08))
 	var p := ItemVis.money_piece(v)
 	var nb := 0
 	var nc := 0
@@ -903,13 +903,16 @@ func _entry_text() -> String:
 	return "$%d.%02d" % [cents / 100, cents % 100]
 
 func _open_drawer() -> void:
-	create_tween().tween_property(drawer, "position:x", DRAWER_OPEN_X, 0.25)
+	create_tween().tween_property(drawer, "position:x", DRAWER_OPEN_X, 0.4).set_trans(Tween.TRANS_SINE)
+	_snd("drawer", -15.0)
 	_set_areas(drawer_areas, true)
 
 func _close_drawer() -> void:
 	if drawer == null:
 		return
-	create_tween().tween_property(drawer, "position:x", DRAWER_CLOSED_X, 0.25)
+	if drawer.position.x > lerpf(DRAWER_CLOSED_X, DRAWER_OPEN_X, 0.5) == (DRAWER_OPEN_X > DRAWER_CLOSED_X):
+		_snd("drawer", -18.0, 0.9)
+	create_tween().tween_property(drawer, "position:x", DRAWER_CLOSED_X, 0.35).set_trans(Tween.TRANS_SINE)
 	_set_areas(drawer_areas, false)
 
 func _update_displays() -> void:

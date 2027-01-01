@@ -119,12 +119,12 @@ var SUBSTRATE_COLORS := {
 
 var LIGHT_TIERS := [
 	{"name": "No light", "color": Color(0.6, 0.65, 0.7), "energy": 0.0, "growth": 0.4},
-	{"name": "Basic LED", "color": Color(0.95, 0.97, 1.0), "energy": 0.6, "growth": 1.0},
-	{"name": "Full Spectrum", "color": Color(1.0, 0.97, 0.9), "energy": 0.9, "growth": 1.6},
-	{"name": "RGB Color", "color": Color(0.85, 0.5, 1.0), "energy": 0.8, "growth": 1.2},
-	{"name": "Reef Panel", "color": Color(0.45, 0.6, 1.0), "energy": 1.0, "growth": 1.5},
-	{"name": "Actinic Blue Strip", "color": Color(0.3, 0.38, 1.0), "energy": 0.75, "growth": 1.1},
-	{"name": "Pro Reef LED", "color": Color(0.62, 0.74, 1.0), "energy": 1.35, "growth": 2.2},
+	{"name": "Basic LED", "color": Color(0.95, 0.97, 1.0), "energy": 0.6, "growth": 1.0, "soft": 0.38, "point": 0.0},
+	{"name": "Full Spectrum", "color": Color(1.0, 0.97, 0.9), "energy": 0.9, "growth": 1.6, "soft": 0.3, "point": 0.15},
+	{"name": "RGB Color", "color": Color(0.85, 0.5, 1.0), "energy": 0.8, "growth": 1.2, "soft": 0.35, "point": 0.1},
+	{"name": "Reef Panel", "color": Color(0.45, 0.6, 1.0), "energy": 1.0, "growth": 1.5, "soft": 0.5, "point": 0.3},
+	{"name": "Actinic Blue Strip", "color": Color(0.3, 0.38, 1.0), "energy": 0.75, "growth": 1.1, "soft": 0.6, "point": 0.0},
+	{"name": "Pro Reef LED", "color": Color(0.62, 0.74, 1.0), "energy": 1.35, "growth": 2.2, "soft": 0.22, "point": 1.0},
 ]
 ## Light tiers that corals can live under (anything else and they slowly bleach).
 const REEF_LIGHTS := [4, 5, 6]

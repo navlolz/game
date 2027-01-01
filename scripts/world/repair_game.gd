@@ -654,8 +654,8 @@ func _later(secs: float, p: Dictionary) -> void:
 func _scrubbed_off(p: Dictionary) -> void:
 	job.clean[p.d.id] = 1.0
 	p.map.scrubbed()
-	p["rinse"] = p.map.suds.size()
-	if int(p.rinse) < 12:
+	p["rinse"] = maxf(p.map.soap, 1.0)
+	if p.map.suds.size() < 12:
 		_spotless(p)
 		return
 	Sfx.play("click", -16.0, 1.5)
@@ -666,7 +666,7 @@ func _sprayed(n: Vector2i) -> void:
 	var p: Dictionary = held
 	if n.x + n.y > 0:
 		_idle = 0.0
-	if p.has("rinse") and p.map.suds.size() < float(p.rinse) * 0.22:
+	if p.has("rinse") and p.map.soap < float(p.rinse) * 0.14:
 		_spotless(p)
 	elif n.x > 0 and not p.has("sprayed"):
 		p["sprayed"] = true
@@ -1066,7 +1066,9 @@ func switch_on() -> void:
 	_refresh()
 
 func can_pack() -> bool:
-	return pack == null and _on >= 1.3
+	return pack == null and not draining and _on >= 1.3
+
+var draining := false
 
 ## It works: into a box with it.
 func pack_up() -> void:
@@ -1075,11 +1077,44 @@ func pack_up() -> void:
 	var tw := create_tween()
 	tw.tween_property(_hum, "volume_db", -60.0, 0.3)
 	Sfx.play("switch", -10.0, 0.9)
+	if job.gear == "tank":
+		_drain()
+	else:
+		_box_it()
+
+## Nobody carries an aquarium full of water: the lamp goes off, the water runs out, the last drops are wiped away.
+func _drain() -> void:
+	draining = true
+	_light.light_energy = 0.0
+	_tube.visible = false
+	Sfx.play("siphon", -15.0, 1.0)
+	_refresh()
+	var s: Vector3 = body().d.size
+	var low := 0.012
+	var tall: float = s.y - 0.06
+	var tw := create_tween()
+	tw.tween_method(func(k: float):
+		if is_instance_valid(_water):
+			_water.scale.y = maxf(k, 0.004)
+			_water.position.y = low + tall * 0.5 * maxf(k, 0.004)
+			# it swirls and sways while it sinks
+			_water.rotation.z = sin(k * 26.0) * 0.012 * k, 1.0, 0.0, 1.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		_water.queue_free()
+		_shine(body()))
+	tw.tween_interval(0.5)
+	tw.tween_callback(func():
+		draining = false
+		_box_it())
+
+var _water: MeshInstance3D       # in the aquarium that is being tried out
+var _light: OmniLight3D
+var _tube: MeshInstance3D
+
+func _box_it() -> void:
 	for n in root.get_children():            # light and water of an aquarium, the glow of a heater
 		if not n in _before:
 			n.queue_free()
-	if job.gear == "tank":
-		Sfx.play("water_in", -18.0, 0.6)
 	for n in get_children():                 # the test aquarium, hoses and cords slide off to the right
 		if n is Node3D and not n in _before and not n.is_queued_for_deletion():
 			if n is CPUParticles3D:
@@ -1281,6 +1316,7 @@ func _effects() -> void:
 			var s: Vector3 = body().d.size
 			var water := Mk.box(root, Vector3(s.x - 0.02, s.y - 0.06, s.z - 0.02), Mk.clear_mat(Color(0.35, 0.7, 0.85, 0.2)), Vector3(0, 0.012, 0))
 			water.scale.y = 0.02
+			_water = water
 			water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var tw := create_tween()
 			tw.tween_property(water, "scale:y", 1.0, 1.5)
@@ -1292,8 +1328,10 @@ func _effects() -> void:
 			l.light_energy = 0.0
 			l.position = Vector3(0, s.y - 0.03, 0)
 			root.add_child(l)
+			_light = l
 			var tube := Mk.box(root, Vector3(s.x - 0.08, 0.004, 0.02), Mk.mat(Color(1, 1, 1), 0.5, 0.0, 3.0), Vector3(0, s.y - 0.0045, 0))
 			tube.visible = false
+			_tube = tube
 			for t in [0.5, 0.62, 0.9]:      # it flickers once before it stays on
 				tw.parallel().tween_callback(func():
 					tube.visible = not tube.visible
@@ -1340,7 +1378,7 @@ func _sheet(at: Vector3, w: float, fall: float) -> void:
 
 func _run(delta: float) -> void:
 	running += delta
-	if not power or pack != null:
+	if not power or pack != null or draining:
 		return
 	_on += delta
 	_hum.volume_db = lerpf(-40.0, -9.0, clampf(_on * 1.6, 0.0, 1.0)) - 30.0 * clampf(_on - 5.0, 0.0, 1.0)
@@ -1504,7 +1542,7 @@ func _refresh() -> void:
 
 func _update_meter() -> void:
 	if held != null and held.has("rinse") and not held.done:
-		var w: float = clampf((1.0 - held.map.suds.size() / float(held.rinse)) / 0.78, 0.0, 1.0)
+		var w: float = clampf((1.0 - held.map.soap / float(held.rinse)) / 0.86, 0.0, 1.0)
 		bar.put(w, Fun.BLUE)
 		num.text = "%d%%" % int(w * 100.0)
 	elif held != null and held.map != null:
@@ -1530,6 +1568,8 @@ func _hint() -> void:
 		t = _said
 	elif not ready_to_work:
 		t = "Clearing the bench..."
+	elif draining:
+		t = "Letting the water out..."
 	elif pack != null:
 		t = "Packed! %s will love that." % job.who if pack.done else ("Hold the left button and pull the tape to the right" if pack.taping else "Into the box with it...")
 	elif running >= 0.0:

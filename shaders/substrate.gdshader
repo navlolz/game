@@ -1,11 +1,15 @@
 shader_type spatial;
 // Aquarium gravel / sand: individual stones (Voronoi cells) with their own tone, rounded shading
 // and dark gaps between them. Projected in world space so it never stretches.
+global uniform float glare;
 uniform vec4 color : source_color = vec4(0.66, 0.55, 0.38, 1.0);
 uniform float grain = 0.008;      // stone size in metres
 uniform float sandy = 0.0;        // 1 = fine sand: tiny grains, no gaps
 uniform float dirt = 0.0;
 uniform float mixed = 0.5;        // how much stone colours vary
+uniform float surface_y = 1.0;      // height of the water above it (world)
+uniform float lamp_soft = 0.4;
+uniform vec4 chop = vec4(0.0);       // see caustics.gdshaderinc
 uniform float caustic = 0.0;      // strength of the light ripples (0 when the tank light is off)
 uniform vec3 heat_pos = vec3(0.0); // a heater that's on warms the stones around it (world position)
 uniform vec3 heat_twin = vec3(1e4); // its reflection in the glass beside it, for the mirrored bed (fish_mirror.gd)
@@ -41,28 +45,46 @@ void vertex() {
 }
 
 vec2 h2(vec2 p) {
-	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+	p = vec2(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1, round(dot(p, vec2(269.5, 183.3)) * 10.0) * 0.1);
 	return fract(sin(p) * 43758.5453);
 }
 float h1(vec2 p) {
-	return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743);
+	return fract(sin(round(dot(p, vec2(41.3, 289.1)) * 10.0) * 0.1) * 15731.743);
 }
 
 void fragment() {
 	vec2 uv = abs(wn.y) > 0.5 ? wp.xz : (abs(wn.x) > 0.5 ? wp.zy : wp.xy);
-	vec2 p = uv / grain;
+	vec2 p = uv / (grain * mix(1.3, 1.0, sandy));
 	vec2 ip = floor(p);
 	vec2 fp = fract(p);
-	float f1 = 8.0;
-	float f2 = 8.0;
+	// rounded stones lying on each other, not tiles: every one its own size, shape, turn and colour; the highest shows
+	float top = -1.0;
 	vec2 cell = vec2(0.0);
+	vec2 lean = vec2(0.0);
+	float second = -1.0;
 	for (int y = -1; y <= 1; y++) {
 		for (int x = -1; x <= 1; x++) {
-			vec2 g = vec2(float(x), float(y));
-			vec2 o = 0.05 + 0.9 * h2(ip + g);
-			float d = length(g + o - fp);
-			if (d < f1) { f2 = f1; f1 = d; cell = ip + g; }
-			else if (d < f2) { f2 = d; }
+			for (int lay = 0; lay < 2; lay++) {
+				vec2 g = vec2(float(x), float(y));
+				vec2 id = ip + g + float(lay) * 57.0;
+				vec2 o = h2(id);
+				float turn = h1(id + 3.0) * 6.283;
+				vec2 v = g + o - fp;
+				v = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * v;
+				vec2 size = mix(vec2(0.5, 0.42), vec2(0.95, 0.72), h1(id + 5.0));
+				vec2 q = v / size;
+				float hgt = 1.0 - dot(q, q);
+				if (hgt <= 0.0) continue;
+				hgt = sqrt(hgt) * (0.7 + 0.3 * size.x) + 0.35 * h1(id + 11.0) - (lay == 1 ? 0.3 : 0.0);
+				if (hgt > top) {
+					second = top;
+					top = hgt;
+					cell = id;
+					lean = mat2(vec2(cos(turn), -sin(turn)), vec2(sin(turn), cos(turn))) * (q / size);
+				} else {
+					second = max(second, hgt);
+				}
+			}
 		}
 	}
 	float r = h1(cell);
@@ -70,9 +92,15 @@ void fragment() {
 	vec3 col = color.rgb * (1.0 - mixed * 0.45 + mixed * 0.75 * r);
 	col = mix(col, col * vec3(1.12, 0.96, 0.84), mixed * step(0.6, r2));     // warm stones
 	col = mix(col, col * vec3(0.88, 0.95, 1.08), mixed * step(r2, 0.2));     // cool stones
-	float stone = smoothstep(0.01, 0.1, f2 - f1);
-	float dome = 1.0 - 0.45 * smoothstep(0.0, 0.75, f1);                     // lit tops, darker edges
-	vec3 gravel = col * dome * mix(0.3, 1.0, stone);
+	col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.03, 1.0, 0.95), mixed * 0.75 * h1(cell + 29.0) * (1.0 - sandy));      // greyer ones among them
+	float stone = smoothstep(-0.4, 0.75, top);
+	float under = mix(0.5, 1.0, smoothstep(0.0, 0.2, top - second));       // a soft shade where one lies on another
+	vec3 gravel = col * mix(0.5, 1.12, stone) * under * (0.8 + 0.4 * fract(r2 * 5.3)) * (0.93 + 0.14 * h1(floor(uv / 0.0009)));
+	float near_by = clamp(1.6 - length(fwidth(uv / grain)) * 1.6, 0.0, 1.0);
+	if (sandy < 0.5 && top > 0.0) {
+		vec3 bump = normalize(wn - (abs(wn.y) > 0.5 ? vec3(lean.x, 0.0, lean.y) : (abs(wn.z) > 0.5 ? vec3(lean.x, lean.y, 0.0) : vec3(0.0, lean.y, lean.x))) * 0.55 * near_by);
+		NORMAL = normalize((VIEW_MATRIX * vec4(bump, 0.0)).xyz);
+	}
 	// sand: a fine speckle instead of stones
 	float sp = h1(floor(uv / 0.0012));
 	float sp2 = h1(floor(uv / 0.0021) + 9.0);
@@ -127,7 +155,10 @@ void fragment() {
 	}
 	// light rippling across the bottom from the tank light above the moving surface
 	if (caustic > 0.0) {
-		float c = caustics(wp.xz * 9.0, TIME * 0.9) * (1.0 - 0.45 * wave_on) + wave_light(wp) * 0.8;
-		EMISSION += min(col * caustic_color.rgb * c * caustic * (1.0 - dirt * 0.7), vec3(0.35));
+		float dim;
+		float c = caustics(wp.xz, surface_y - wp.y, TIME, lamp_soft + dirt * 0.6, chop, dim) * (1.0 - 0.45 * wave_on) + wave_light(wp) * 0.8;
+		ALBEDO *= 1.0 - dim * min(caustic * 1.6, 1.0) * (1.0 - dirt * 0.7);
+		// part of the colour, not a glow of its own: no light gets to where a leaf throws its shadow
+		ALBEDO += min(col * caustic_color.rgb * c * caustic * (1.0 - dirt * 0.7) * mix(1.0, glare, 0.9 * clamp(c, 0.0, 1.0)), vec3(0.35 * glare));
 	}
 }

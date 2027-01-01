@@ -65,11 +65,13 @@ func walk(to: Vector3, near := 0.3) -> bool:
 	var tries := 0
 	while tries < 4:
 		tries += 1
-		var path := NavigationServer3D.map_get_path(main.nav_map, p.global_position, to, true)
+		while main.floor_map == null:
+			await get_tree().process_frame
+		var path: PackedVector3Array = main.floor_map.way(p.global_position, to)
 		for k in range(10):
 			if path.is_empty():
 				await wait(0.1)
-				path = NavigationServer3D.map_get_path(main.nav_map, p.global_position, to, true)
+				path = main.floor_map.way(p.global_position, to)
 		if path.is_empty():
 			path = PackedVector3Array([to])
 		elif Vector2(path[-1].x - to.x, path[-1].z - to.z).length() > 0.05:
@@ -134,7 +136,7 @@ func around_truck(path: PackedVector3Array) -> PackedVector3Array:
 			var best := Vector3.INF
 			for k in range(12):
 				var w := c + Vector3(cos(k * TAU / 12.0), 0, sin(k * TAU / 12.0)) * 1.05
-				var on := NavigationServer3D.map_get_closest_point(main.nav_map, w)
+				var on: Vector3 = main.floor_map.closest(w)
 				if Vector2(on.x - w.x, on.z - w.z).length() < 0.1 and Vector2(w.x, w.z).distance_to(n) < Vector2(best.x, best.z).distance_to(n):
 					best = w
 			if best != Vector3.INF:

@@ -9,7 +9,7 @@ uniform float flowing = 0.0;
 uniform float tube_frac = 0.2;   // share of the path that is the wide gravel tube
 uniform float tube_part = 0.0;   // 1 = this is the gravel tube (UV.y runs top->bottom)
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) { return fract(sin(round(dot(p, vec2(127.1, 311.7)) * 10.0) * 0.1) * 43758.5453); }
 float vnoise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);

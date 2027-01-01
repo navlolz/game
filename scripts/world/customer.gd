@@ -153,8 +153,7 @@ func _room_at(p: Vector3) -> bool:
 	return true
 
 func _on_floor(p: Vector3, from: Vector3) -> bool:
-	var q := NavigationServer3D.map_get_closest_point(main.nav_map, p)
-	return Vector2(q.x - p.x, q.z - p.z).length() < 0.12 and _clear(from, p)
+	return main.floor_map != null and main.floor_map.fits(p) and main.floor_map.straight(main.floor_map.closest(from), p)
 
 ## Where number n in the line stands: the front one right before it, the others behind, or beside if there is no floor.
 func _place_for(n: int, front: Vector3) -> Vector3:

@@ -923,6 +923,7 @@ func finish() -> void:
 		var before: float = tank.td.dirt
 		var left := 1.0 - cleaned_fraction()
 		tank.td.dirt = clampf(start_dirt * left * (1.0 - 0.3 * bucket_fill), 0.0, 100.0)
+		tank.td.bloom = float(tank.td.get("bloom", 0.0)) * (1.0 - 0.4 * bucket_fill)
 		tank.td.algae = tank.td.algae * 0.9
 		Game.today.water_changes += 1
 		Game.track("cleanings")
